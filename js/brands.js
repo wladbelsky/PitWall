@@ -16,3 +16,5 @@ const BRANDS = [
   { name: 'CADENZZO', what: 'audio', bg: 0x17191d, fg: 0xf4f6f8, mark: 2, face: 1 }, { name: 'WOLLSTRIM', what: 'electrics', bg: 0xffd21a, fg: 0x123a5e, mark: 3, face: 0 },
   { name: 'YARRICKS', what: 'freight', bg: 0x1f6fb8, fg: 0xffffff, mark: 3, face: 1 }, { name: 'OLLIVERNE', what: 'food', bg: 0x7fb02a, fg: 0x14301a, mark: 1, face: 3 }
 ];
+/* the series everybody races in: its name and its two partners (BRANDS) are on the number plate of every car */
+const SERIES = { name: 'ORBENTA GT', bg: 0x14161a, fg: 0xffffff, mark: 0xe0301e, by: [0, 2] };

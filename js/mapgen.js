@@ -9,18 +9,22 @@ const MAP = {
   half: 0, n: 0, v: 0, h: null, forest: null, conifer: null, dry: null, edge: null, trap: null, tar: null, trees: null,
   /* hills, about −1..1; `lam` m across */
   unit(x, z) {
-    const s = this.s, l = this.lam; x += this.ox; z += this.oz;
+    const s = this.s, l = this.lam, d = this.tilt ? (x * this.tc + z * this.ts) / this.ext : 0, t = this.tilt ? -this.tilt * d / (1 + 0.45 * Math.abs(d)) : 0; x += this.ox; z += this.oz;
     const wx = x + gnoise(x / (l * 0.6), z / (l * 0.6), s + 9) * l * 0.16, wz = z + gnoise(x / (l * 0.6), z / (l * 0.6), s + 10) * l * 0.16;
-    return gnoise(wx / l, wz / l, s) * 0.76 + gnoise(wx / l * 2.3, wz / l * 2.3, s + 1) * 0.2 + gnoise(x / l * 5.3, z / l * 5.3, s + 2) * 0.05;
+    return gnoise(wx / l, wz / l, s) * 0.76 + gnoise(wx / l * 2.3, wz / l * 2.3, s + 1) * 0.2 + gnoise(x / l * 5.3, z / l * 5.3, s + 2) * 0.05 + t;
   },
   /* the land as it was before the track; past the map it rises into the hills of the horizon */
   natural(x, z) {
-    const r = Math.max(Math.abs(x), Math.abs(z)) / this.half, far = smoothstep(0.85, 3.2, r);
+    const r = Math.max(Math.abs(x), Math.abs(z)) / this.half, far = smoothstep(0.85, this.B.rise, r);
     let y = this.A * this.unit(x, z) + gnoise(x / 46, z / 46, this.s + 3) * 0.35;
-    if (far > 0) y += far * (this.hills * (0.35 + 0.65 * Math.abs(gnoise(x / 1500, z / 1500, this.s + 4)) * 2) + gnoise(x / 620, z / 620, this.s + 5) * this.hills * 0.3);
+    if (far > 0) {   // round hills or sharp ranges (ridge), in steps where the rock lies flat (mesa)
+      const K = this.B.ridge, a = Math.abs(gnoise(x / 1500, z / 1500, this.s + 4)), b = gnoise(x / 620, z / 620, this.s + 5), r = (1 - Math.min(1, a * 1.7)) ** 2 * 0.95 + (1 - Math.min(1, Math.abs(b) * 1.9)) ** 2 * 0.42 + gnoise(x / 260, z / 260, this.s + 12) * 0.16 + gnoise(x / 105, z / 105, this.s + 13) * 0.05 * K;
+      y += this.steps(far * this.hills * lerp(0.35 + 1.3 * a + b * 0.3, 0.12 + r, K));
+    }
     return y;
   },
   /* the smaller hills the track keeps clear of: rounded knolls and sharper ridges */
+  steps(y) { const t = this.B.mesa; if (!t) return y; const q = y / t, i = Math.floor(q); return lerp(y, (i + smoothstep(0.62, 0.95, q - i)) * t, 0.85); },
   knolls(x, z) { const a = gnoise(x / 330, z / 330, this.s + 6), b = 1 - Math.abs(gnoise(x / 520 + 3.3, z / 520, this.s + 7)) * 2; return this.rough * (a * 0.75 + Math.max(0, b) ** 2 * 0.85 + gnoise(x / 120, z / 120, this.s + 8) * 0.16); },
   /* the track's heights: the land along it, eased, no steeper than `g` */
   profile(Y, ds, g) {
@@ -33,10 +37,11 @@ const MAP = {
   range: a => { let lo = 1e9, hi = -1e9; for (const v of a) { lo = Math.min(lo, v); hi = Math.max(hi, v); } return hi - lo; },
   /* where in the noise the track lies, how high the hills are, the track's heights and banking */
   seat(T, p) {
-    const rng = mulberry32(p.seed ^ 0x1a2d), { N, ds } = T, ext = Math.max(T.hx, T.hz);
+    const rng = mulberry32(p.seed ^ 0x1a2d), { N, ds } = T, ext = Math.max(T.hx, T.hz), B = this.B = BIOMES[p.biome || 'woods'], el = lerp(B.lift[0], B.lift[1], p.elev), sa = mulberry32(p.seed ^ 0x5ea)() * TAU;
+    this.tilt = B.tilt; this.seaA = sa; this.tc = Math.cos(sa); this.ts = Math.sin(sa); this.ext = ext;
     this.s = Math.floor(rng() * 9000) + 11; this.lam = clamp(ext * lerp(1.05, 1.75, rng()), 520, 2300);
     this.half = Math.ceil((ext + 380) / (CHUNK_M / 2)) * CHUNK_M / 2; this.n = 2 * this.half / MAP_CELL; this.v = this.n + 1;
-    const want = lerp(4, 112, p.elev ** 1.2) * clamp(Math.sqrt(T.L / 4600), 0.7, 1.4), g = lerp(0.022, 0.125, p.elev); let best = -1e9, bo = [0, 0], br = 1;
+    const want = lerp(4, 112, el ** 1.2) * clamp(Math.sqrt(T.L / 4600), 0.7, 1.4), g = lerp(0.022, 0.125, el); let best = -1e9, bo = [0, 0], br = 1;
     for (let c = 0; c < 18; c++) {
       this.ox = rng() * 40000 - 20000; this.oz = rng() * 40000 - 20000; const U = [], m = 160; for (let k = 0; k < m; k++) { const i = Math.floor(k * N / m); U.push(this.unit(T.x[i], T.z[i])); }
       const S = smoothLoop(U, 38 / (T.L / m)), r = this.range(S); let up = 0, st = 0, ns = 0; for (let k = 0; k < m; k++) up += Math.abs(S[(k + 1) % m] - S[k]);
@@ -50,7 +55,7 @@ const MAP = {
       for (let i = 0; i < N; i++) raw[i] = this.A * this.unit(T.x[i], T.z[i]); T.y = this.profile(raw, ds, g);
       const r = this.range(T.y), k = want / r; if (Math.abs(k - 1) < 0.04) break; this.A = clamp(this.A * k, 0.5, top * 1.12);
     }
-    this.rough = lerp(1.2, 34, p.elev ** 1.1); this.hills = lerp(40, 260, p.elev) * lerp(0.8, 1.25, rng());
+    this.lowY = Array.from(T.y).sort((a, b) => a - b)[Math.floor(N * 0.2)]; this.rough = lerp(1.2, 34, el ** 1.1) * B.rough; this.hills = (lerp(40, 260, el) + (B.ridge > 0.9 ? 60 : 0)) * lerp(0.8, 1.25, rng()) * B.hills;
     const b = new Float64Array(N), bk = lerp(0.6, 1.2, rng()); for (let i = 0; i < N; i++) b[i] = clamp(T.k[i] * 5.2 * bk, -0.085, 0.085); T.bank = smoothLoop(b, 14 / ds);   // the road leans into its corners: the inside edge lower
   },
   /* the height of the asphalt o m to the right of sample i */
@@ -59,7 +64,7 @@ const MAP = {
     this.seed = p.seed; this.seat(T, p);
     const V = this.v, M = V * V, { N, ds } = T, H = this.half, h = this.h = new Float32Array(M);
     // the soft part: how far the track's heights are from the land's, spread wide on a coarse grid
-    const G = 32, gn = Math.ceil(2 * H / G) + 2, off = new Float32Array(gn * gn), dist = new Float32Array(gn * gn), st = Math.max(1, Math.round(18 / ds)), P = [];
+    const G = 32, gn = this.gn = Math.ceil(2 * H / G) + 2, off = new Float32Array(gn * gn), dist = this.dist = new Float32Array(gn * gn), st = Math.max(1, Math.round(18 / ds)), P = [];
     for (let i = 0; i < N; i += st) P.push([T.x[i], T.z[i], T.y[i] - this.natural(T.x[i], T.z[i])]);
     for (let j = 0, k = 0; j < gn; j++) for (let i = 0; i < gn; i++, k++) {
       const x = -H + i * G, z = -H + j * G; let a = 0, b = 0, dm = 1e9; for (const q of P) { const d = (q[0] - x) ** 2 + (q[1] - z) ** 2, w = 1 / ((d + 500) * (d + 500)); a += q[2] * w; b += w; if (d < dm) dm = d; }
@@ -70,6 +75,7 @@ const MAP = {
       const D = lerp(lerp(dist[q], dist[q + 1], u), lerp(dist[q + gn], dist[q + gn + 1], u), w);
       h[k] = this.natural(x, z) + lerp(lerp(off[q], off[q + 1], u), lerp(off[q + gn], off[q + gn + 1], u), w) + this.knolls(x, z) * smoothstep(22, 210, D);
     }
+    this.waters(T, p, this.B);
     // what the track asks of the land beside it. Right by the road: its nearest sample, exactly; further out the mean of all
     // samples about, the near ones counting most — so there is no step where another part of the track becomes the nearest
     const R = 96, rc = Math.ceil(R / MAP_CELL), d1 = new Float32Array(M).fill(1e9), n1 = new Int32Array(M).fill(-1), sy = new Float64Array(M), sw = new Float64Array(M), SLAB = 8;
@@ -91,7 +97,9 @@ const MAP = {
       h[k] = lerp(h[k], y, e < 2.5 ? 1 : smoothstep(-fall, 0, room[k])); E[k] = Math.min(60, e);
       trap[k] = Math.max(-6, Math.min(e - 4.5, gO[k] + 2.6)); tar[k] = Math.max(-6, Math.min(e + 2, gO[k] > tO[k] ? -6 : tO[k]));
     }
-    this.relief(); this.cover(T, p);
+    this.relief(); this.masks(p); this.city = null; this.piers = this.boats = this.mole = []; this.blocks = this.farBlocks = new Float32Array(0);
+    if (this.B.city) this.plan(T, p); else { this.settle(T, p, this.B); this.clearings(); this.fields(p, this.B); }
+    this.plant(p);
   },
   /* a field's corners rounded: n passes of a 3 × 3 mean */
   soften(a, n) { const V = this.v; for (; n > 0; n--) { const b = Float32Array.from(a); for (let j = 1; j < V - 1; j++) for (let i = 1, k = j * V + 1; i < V - 1; i++, k++) b[k] = (a[k] * 2 + a[k - 1] + a[k + 1] + a[k - V] + a[k + V] + (a[k - V - 1] + a[k - V + 1] + a[k + V - 1] + a[k + V + 1]) * 0.5) / 8; a = b; } return a; },
@@ -103,21 +111,33 @@ const MAP = {
   },
   wood(x, z) { const s = this.s, wx = x + (vnoise(x / 170, z / 170, s + 20) - 0.5) * 90, wz = z + (vnoise(x / 170, z / 170, s + 21) - 0.5) * 90; return vnoise(wx / 310, wz / 310, s + 22) * 0.58 + vnoise(wx / 120, wz / 120, s + 23) * 0.3 + vnoise(x / 42, z / 42, s + 24) * 0.12; },
   woodAt(x, z) { return smoothstep(this.ft - 0.014, this.ft + 0.02, this.wood(x, z)); },
-  /* woods, dry grass, and where the trees stand */
-  cover(T, p) {
-    const V = this.v, M = V * V, H = this.half, s = this.s, rng = mulberry32(p.seed ^ 0x7ee5), f = this.forest = new Float32Array(M), c = this.conifer = new Float32Array(M), d = this.dry = new Float32Array(M), share = this.share = lerp(0.34, 0.64, rng()), up = this.up = lerp(0.3, 0.62, rng());
+  /* woods, which trees, dry grass */
+  masks(p) {
+    const V = this.v, M = V * V, H = this.half, s = this.s, B = this.B, rng = mulberry32(p.seed ^ 0x7ee5), f = this.forest = new Float32Array(M), c = this.conifer = new Float32Array(M), d = this.dry = new Float32Array(M), share = this.share = lerp(B.share[0], B.share[1], rng()), up = this.up = lerp(B.up[0], B.up[1], rng());
     for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) { const x = -H + i * MAP_CELL, z = -H + j * MAP_CELL; f[k] = this.wood(x, z); c[k] = vnoise(x / 260, z / 260, s + 25) * 0.75 + vnoise(x / 60, z / 60, s + 27) * 0.25; d[k] = vnoise(x / 230, z / 230, s + 26); }
     const q = []; for (let k = 0; k < M; k += 41) q.push(f[k]); q.sort((a, b) => a - b); const t = this.ft = q[Math.floor(q.length * (1 - share))];   // the threshold that gives this map its share of woods
     for (let k = 0; k < M; k++) { f[k] = smoothstep(t - 0.014, t + 0.02, f[k]); c[k] = smoothstep(up - 0.05, up + 0.05, c[k]); d[k] = smoothstep(0.48, 0.76, d[k]); }
-    const SP = clamp(Math.sqrt(4 * H * H * share / 66000), 6, 9.5), out = [];
+  },
+  /* no woods where a village stands */
+  clearings() { const V = this.v, H = this.half; for (const t of this.towns) { const R = t.R * 1.15, e = Math.ceil(R / MAP_CELL), ci = Math.round((t.x + H) / MAP_CELL), cj = Math.round((t.z + H) / MAP_CELL); for (let j = Math.max(0, cj - e); j <= Math.min(V - 1, cj + e); j++) for (let i = Math.max(0, ci - e); i <= Math.min(V - 1, ci + e); i++) this.forest[j * V + i] *= smoothstep(R * 0.72, R, Math.hypot(-H + i * MAP_CELL - t.x, -H + j * MAP_CELL - t.z)); } },
+  /* where the trees stand: x, z, kind (the biome's veg: 0 main, 1 second, 2 bush, 3 lone), size 0..1, turn 0..1 */
+  plant(p) {
+    const H = this.half, B = this.B, rng = mulberry32(p.seed ^ 0x7ee6), f = this.forest, c = this.conifer, SP = clamp(Math.sqrt(4 * H * H * Math.max(0.12, this.share) / 66000), 6, 9.5), out = [];
     for (let z = -H + SP / 2; z < H; z += SP) for (let x = -H + SP / 2; x < H; x += SP) {
       const px = x + (rng() - 0.5) * SP * 0.95, pz = z + (rng() - 0.5) * SP * 0.95, a = rng(), b = rng(), e = rng(), g = rng(), F = this.sample(f, px, pz), D = this.sample(this.edge, px, pz);
-      if (D < 12 || this.sample(this.room, px, pz) > -4.5) continue;      // nothing grows on the track, its run-off or the paddock
+      if (D < 12 || this.sample(this.room, px, pz) > -8) continue;      // nothing grows on the track, its run-off or the paddock, nor where the floodlights stand
+      if (this.sea && this.sea.quay) { const t = this.offshore(px, pz); if (t > -24) { if (t < -12 && a < 0.05) out.push(px, pz, 3, e, g); continue; } }   // palms on the waterfront
+      if (this.wet(px, pz) || this.sample(this.lane, px, pz) > -2.4) continue;
+      const hs = this.built.get(Math.floor(px / 24) + ',' + Math.floor(pz / 24)); if (hs && hs.some(q => Math.hypot(q[0] - px, q[1] - pz) < q[2] + 2.5)) continue;
+      if (this.city && this.sample(this.farm, px, pz) > 0.3) { if (this.cityTree(px, pz, a)) out.push(px, pz, b < 0.85 ? 0 : 1, e * 0.45, g); continue; }
+      if (this.sample(this.farm, px, pz) > 0.4) {   // fields: only hedges and a few trees along the edges of some
+        const q = this.fieldAt(px, pz); if (q.e < SP * 0.5 && (q.col ? ((q.c * 0.37) % 1 + 1) % 1 > 0.42 : ((q.r * 0.53 + q.c * 0.29) % 1 + 1) % 1 > 0.55) && a < 0.82) out.push(px, pz, b < 0.8 ? 2 : b < 0.93 ? 0 : 3, e, g); continue;
+      }
       const con = this.sample(c, px, pz); let kind;
-      if (a < F * 0.93) kind = con > 0.5 ? (b < 0.9 ? 1 : 0) : b < 0.07 ? 1 : 0; else if (F > 0.04 && F < 0.9 && a < 0.2 + F * 0.5) kind = 2; else if (a > 0.988) kind = b < 0.5 ? 2 : 0; else continue;
+      if (a < F * 0.93) kind = con > 0.5 ? (b < 0.9 ? 1 : 0) : b < 0.07 ? 1 : 0; else if (F > 0.04 && F < 0.9 && a < 0.2 + F * 0.5) kind = 2; else if (a > 1 - B.lone) kind = b < 0.5 ? 2 : 3; else continue;
       out.push(px, pz, kind, e, g);
     }
-    this.trees = Float32Array.from(out);   // x, z, kind (0 broadleaf, 1 conifer, 2 bush), size 0..1, turn 0..1
+    this.trees = Float32Array.from(out);
   },
   sample(a, x, z) {
     const V = this.v, gx = clamp((x + this.half) / MAP_CELL, 0, this.n - 1e-3), gz = clamp((z + this.half) / MAP_CELL, 0, this.n - 1e-3), i = Math.floor(gx), j = Math.floor(gz), u = gx - i, w = gz - j, k = j * V + i;

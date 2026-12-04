@@ -1,18 +1,23 @@
 // Review sheets into review/<name>.jpg. Run in Docker:
-//   powershell -ExecutionPolicy Bypass -File tools/test.ps1 -c tools/preview.config.js [-g "over|close|hour|sheet"]
+//   powershell -ExecutionPolicy Bypass -File tools/test.ps1 -c tools/preview.config.js [-g "biome|weather|night|close|model|sheet"]
 // One picture of any query, for a quick look:  $env:SHOT = '?seed=3&cam=fly&s=400'; … -g quick
 const fs = require('fs');
 const { test } = require('../tests/support/harness');
 test.setTimeout(10 * 60 * 1000);
 test.use({ viewport: { width: 1920, height: 1080 } });
-const A = '?seed=19&len=6.5&elev=1&cx=0.6', B = '?seed=11&len=4.4&elev=0.45&cx=0.5', SHOTS = {
-  'over 1 fast flat': '?seed=7&len=5.5&elev=0.15&cx=0.1&hour=10&az=200', 'over 2 short hilly': '?seed=42&len=3.2&elev=0.6&cx=0.8&hour=16&az=60',
-  'over 3 long mountain': A + '&hour=16.5&el=32', 'over 4 medium': B + '&hour=8.5',
-  'over 5 very long': '?seed=31&len=9.5&elev=0.8&cx=0.75&hour=15.5&el=34', 'over 6 twisty': '?seed=12&len=4&elev=0.8&cx=1&hour=17&el=34',
-  'close 1 chicane': A + '&hour=10&cam=at&s=2470&d=190&el=20&az=200', 'close 2 gravel': A + '&hour=15&cam=at&s=2752&d=150&el=20&az=20',
-  'close 3 kerbs': B + '&hour=17&cam=fly&s=1150', 'close 4 woods': A + '&hour=17&cam=fly&s=4050',
-  'close 5 climb': A + '&hour=9&cam=fly&s=2180', 'close 6 start': A + '&hour=15&cam=at&s=6440&d=120&el=16&az=190',
-  'hour 1 morning': A + '&hour=5.6&cam=fly&s=3560', 'hour 2 sunset': A + '&hour=18.9&el=24&az=150', 'hour 3 night': A + '&hour=23.5&el=32'
+const W = '?seed=11&len=4.4&elev=0.45&cx=0.5', AL = '?seed=19&len=5&elev=0.9&cx=0.6&biome=alpine', RV = '?seed=61&len=3.4&elev=0.6&cx=0.8&biome=riviera&weather=fair&hour=10&cam=at&s=744', AU = '?seed=12&len=4&elev=0.8&cx=1&biome=autumn', SHOTS = {
+  'biome 1 woods': W + '&biome=woods&weather=fair&hour=16', 'biome 2 autumn': AU + '&weather=fair&hour=16', 'biome 3 alpine': AL + '&weather=fair&hour=16', 'biome 4 desert': '?seed=21&len=5&elev=0.6&cx=0.5&biome=desert&weather=clear&hour=17.5',
+  'biome 5 mediterranean': '?seed=33&len=4.5&elev=0.7&cx=0.7&biome=med&weather=clear&hour=17', 'biome 6 coast': '?seed=44&len=4.8&elev=0.6&cx=0.6&biome=coast&weather=fair&hour=15',
+  'biome 7 north': '?seed=52&len=4.6&elev=0.4&cx=0.6&biome=north&weather=fair&hour=10', 'biome 8 city': '?seed=61&len=3.6&elev=0.2&cx=0.6&biome=city&weather=fair&hour=16.5',
+  'biome 9 riviera': '?seed=77&len=3.2&elev=0.8&cx=0.9&biome=riviera&weather=clear&hour=10', 'biome 9 riviera 2': '?seed=61&len=3.4&elev=0.6&cx=0.8&biome=riviera&weather=fair&hour=16.5', 'biome 10 marina': '?seed=23&len=5&elev=0.5&cx=0.6&biome=marina&weather=clear&hour=17',
+  'night 5 riviera': '?seed=61&len=3.4&elev=0.6&cx=0.8&biome=riviera&weather=clear&hour=22', 'close 7 riviera': '?seed=61&len=3.4&elev=0.6&cx=0.8&biome=riviera&weather=fair&hour=17&cam=fly&s=1100', 'close 8 harbour': '?seed=61&len=3.4&elev=0.6&cx=0.8&biome=riviera&weather=fair&hour=17&cam=at&s=744&d=250&el=11&az=250', 'close 9 waterfront': '?seed=61&len=3.4&elev=0.6&cx=0.8&biome=riviera&weather=fair&hour=10&cam=at&s=744&d=150&el=24&az=70',
+  'model 1 yacht': RV + '&on=boat2:1&d=80&el=12&az=0', 'model 2 boats': RV + '&on=boat0:3&d=34&el=14&az=40', 'model 3 quay': RV + '&on=boat2:1&d=45&el=4&az=165', 'model 4 street': RV + '&on=block0:4&d=60&el=14&az=120', 'model 5 corner': RV + '&on=block1:2&d=60&el=14&az=120',
+  'model 6 village': W + '&biome=woods&weather=fair&hour=16&cam=at&s=900&on=house:2&d=45&el=14&az=40', 'model 7 firs': W + '&biome=woods&weather=fair&hour=16&cam=at&s=900&on=tree1&d=32&el=8&az=250', 'model 8 palm': RV + '&on=tree3&d=34&el=8&az=40',
+  'model 9 night harbour': RV.replace('hour=10', 'hour=22') + '&on=boat0:3&d=60&el=14&az=40', 'model 10 night street': RV.replace('hour=10', 'hour=22') + '&on=block0:4&d=60&el=14&az=120',
+  'weather 1 storm': W + '&biome=woods&weather=storm&hour=14', 'weather 2 fog': '?seed=52&len=4.6&elev=0.6&cx=0.6&biome=north&weather=fog&hour=7', 'weather 3 drying': AU + '&weather=drying&hour=16&cam=at&s=900&d=110&el=16&az=160', 'weather 4 rain': W + '&biome=woods&weather=rain&hour=15&cam=fly&s=1100',
+  'night 1 woods': W + '&biome=woods&weather=clear&hour=23', 'night 2 city': '?seed=61&len=3.6&elev=0.2&cx=0.6&biome=city&weather=clear&hour=23', 'night 4 city rain': '?seed=61&len=3.6&elev=0.2&cx=0.6&biome=city&weather=rain&hour=22&cam=fly&s=1900', 'close 6 city': '?seed=61&len=3.6&elev=0.2&cx=0.6&biome=city&weather=fair&hour=17&cam=fly&s=1900', 'night 3 rain': W + '&biome=woods&weather=rain&hour=22.5&cam=fly&s=1100',
+  'close 1 alpine': AL + '&weather=fair&hour=9&cam=fly&s=700', 'close 2 desert': '?seed=21&len=5&elev=0.6&cx=0.5&biome=desert&weather=clear&hour=17&cam=fly&s=2600', 'close 3 valley': W + '&biome=woods&weather=fair&hour=17&cam=at&s=3950&d=330&el=15&az=250',
+  'close 4 coast': '?seed=44&len=4.8&elev=0.6&cx=0.6&biome=coast&weather=fair&hour=18.3&cam=fly&s=2300', 'close 5 mediterranean': '?seed=33&len=4.5&elev=0.7&cx=0.7&biome=med&weather=clear&hour=17&cam=fly&s=3300'
 };
 (process.env.SHOT || '').split('|').filter(Boolean).forEach((q, i) => { SHOTS['quick ' + i] = q; });
 for (const [name, query] of Object.entries(SHOTS)) test(name, async ({ wp }) => {

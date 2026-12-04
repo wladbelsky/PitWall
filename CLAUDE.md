@@ -14,13 +14,12 @@ an existing game. Cars are our own "GT-class" archetypes; circuits are only ever
 **Stop rule: after each stage show the screenshots and STOP. Move to the next stage only when the user says so.**
 Commits and pushes only when asked (the first commit was part of the approved plan). Update the status here when a stage is finished.
 
-1. **The circuit generator** — **done, waiting for the user's word**: tracks by length, elevation and complexity, on
-   generated land, with trees and striped kerbs (also already there: gravel and asphalt run-off, the racing line and its
-   rubber, the sky, day and night by the clock, clouds' shadows).
-2. **Biomes, weather, the day**: a biome is a set of parameters (temperate woods, alpine, desert, mediterranean, coast,
-   northern conifers, parkland / town): relief, palettes, plants, sky. Rain, fog, a wet and a drying line, lit nights.
+1. **The circuit generator** — done: tracks by length, elevation and complexity, on generated land, with trees and striped
+   kerbs, run-off, the racing line and its rubber, the sky, day and night by the clock.
+2. **Biomes, weather, the day** — done: ten biomes (two of them seaside street circuits, asked for by the user), villages / lanes / fields / lakes / the sea,
+   six kinds of weather, a track that gets wet and dries, floodlights and lit houses at night (the masts of stage 3 are here already).
 3. **Trackside objects, generated**: pit lane and garages, start grid and gantry, grandstands, towers, marshal posts,
-   barriers / tyres / fences, bridges, boards, floodlight masts, the paddock. Parametric, varied by the seed; a showroom page.
+   barriers / tyres / fences, bridges, boards, the paddock. Parametric, varied by the seed; a showroom page.
 4. **Cars**: several body archetypes of our own (front-, mid-, rear-engined…) with variations; a livery shader (schemes,
    colours, numbers, sponsors' decals); showroom.
 5. **Driving and cameras**: the racing line and speed profile, a field of 20–30 cars, fights, overtakes, mistakes, pit stops
@@ -56,21 +55,29 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   `THREE.TSL` and the add-ons in `tools/three-entry.js`, rebuilt by `tools/build_three.ps1`; never edit it.
 - `WebGPURenderer`, node materials only; WebGL 2 is the fallback (`?gl=webgl2`, what the tests run on).
 - **Colour management is on** (unlike Motherbase): colours in sRGB hex, lit in linear light, ACES at the end of `PIPE`.
-- 1 unit = 1 m, y up. Load order: `noise → trackgen → mapgen → core → terrain → trackmesh → main`.
+- 1 unit = 1 m, y up. Load order: `noise → biomes → trackgen → mapgen → places → city → core → sky → plants → terrain → trackmesh → town → boats → lights → main`.
 
 | File | Contents |
 |---|---|
 | `js/noise.js` | maths, `mulberry32`, `hash2`, `vnoise` (0..1), `gnoise` (−1..1), `smoothLoop` — **pure** |
+| `js/biomes.js` | `BIOMES`: a biome is a row of parameters over `BIOME0`, and nothing else — **pure** |
 | `js/trackgen.js` | `TRACKGEN`: the plan of a circuit — **pure** |
 | `js/mapgen.js` | `MAP`: the land, the track's heights, woods; `groundH` — **pure** |
+| `js/places.js` | adds to `MAP`: the sea, lakes, lanes, villages and their houses, fields — **pure** |
+| `js/city.js` | the city biome's plan, adds to `MAP`: the street grid (a formula, also in the ground's shader), blocks, towers, park walks — **pure** |
 | `js/core.js` | `CFG`, URL parameters, the sun, `SKY_KEYS`, generated textures `TEX`, shared uniforms `U`, `aaLine` / `aaEdge` |
-| `js/terrain.js` | `TERRAIN`: ground chunks and their shader, the horizon, the woods and their grains of detail; `PALETTE` |
-| `js/trackmesh.js` | `TRACKMESH`: asphalt (rubber, lines, grid) and kerbs |
-| `js/main.js` | scene, sky / haze / clouds' shadows (`skyNodes`), cameras, time of day, the loop |
+| `js/sky.js` | `SKY` (`SKY.at(direction)`: background, air, what water and wet asphalt mirror; haze, mist, clouds' shadows), `WEATHER` and `WX`, the rain |
+| `js/plants.js` | `PLANTS` / `PLANT`: every species in three or four grains of detail, their materials |
+| `js/terrain.js` | `TERRAIN`: ground chunks and their shader, the horizon, the woods (`gather`: each tree near the camera in the grain its own distance asks for) |
+| `js/trackmesh.js` | `TRACKMESH`: asphalt (rubber, lines, grid, water and what it mirrors) and kerbs |
+| `js/town.js` | `WATER` (lakes, the sea), `TOWN` (all houses; windows, doors, shops, tiles are in the shader, by `FACE`; balconies and awnings by the track are geometry) |
+| `js/boats.js` | `YARD`: the boats built from smooth patches, four grains of detail; `BOATS`: the harbour drawn — the quay, pontoons, boats, the mole |
+| `js/lights.js` | `LIGHTS`: floodlight masts, street lamps, the map of their light |
+| `js/main.js` | scene, cameras, time of day, the loop |
 | `tracks.html`, `js/sheet.js` | many circuits at once, flat, with their height profiles and numbers |
 
 ### How a circuit is made
-- **Pure**: no THREE, DOM, Date or `Math.random` in the three pure files (a test throws on it): a seed is the same track
+- **Pure**: no THREE, DOM, Date or `Math.random` in the pure files (a test throws on it): a seed is the same track
   everywhere, and a race can be worked out without a screen.
 - `TRACKGEN.build({ seed, len, elev, cx })`. `plan` tries sub-seeds and keeps the best of the first `TG.good` that work
   (`score`: corners a km, share of slow ones, one long straight, one hard corner). One try (`attempt`): the outline of a
@@ -85,21 +92,38 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   a union or a weighted mean over all samples near a place, never "the nearest sample's"**: that one tore at the inside of corners.
 - The ground shader reads distances from a texture (`TERRAIN.field`: m from the road's edge, the gravel, the asphalt run-off): edges stay sharp.
 
+### The land, the weather, the night
+- **A new biome is a row in `BIOMES`** (relief, woods, crops, houses, plants, weather, palette, how the whole-track view frames it). A seed
+  rolls its biome (`TRACKGEN.roll`); `p.biome` names one.
+- Everything on the land keeps clear of the track by `MAP.room` (m inside the run-off, negative outside). Lanes never cross the track.
+- **The city** (redone at the user's word: the first one, villages of boxes on a lawn, was judged poor): a park inside the loop, dense blocks outside it to the
+  horizon, towers behind the track as the camera sees it, nothing tall enough to hide the track. Traffic is painted on the streets by the shader.
+- **Street circuits** (`street` in a biome): blocks round the track, **never inside it** (the user: a city inside the loop looks strange; that is park), little run-off and all of it asphalt, paved verges; with `sea` a quay, a harbour
+  (`MAP.harbour`) and a land that falls to it (`tilt`). Own circuits in that spirit, never a copy of a real one.
+- Fields are one grid worked out twice from the same numbers: `MAP.fieldAt` (hedges) and the ground's shader. Change both.
+- `WEATHER.set(kind)`; `cur` eases to it. `wet` fills in rain and dries; `line` is how dry the racing line is. Later the race sets the weather.
+- **Models are seen close** (the user: boxy yachts show): nothing near the track is a bare box. Detail costs nothing far away: `TOWN.lod` swaps to a plain shader, `TERRAIN.veg` / `pools` to coarser models.
+  The shaders of the other grains compile when first seen: warm them up once the camera can cut (stage 5).
+- **The lamps are not lights**: `LIGHTS` bakes a map from above and one directional light straight down takes its colour from it, so
+  anything lit gets it (cars too) at the cost of one texture read.
+
 ## Running & testing
 - Browser preview: `python -m http.server 8771` here → `/` and `/tracks.html` (`?set=seeds&from=1&n=16`). URL parameters:
-  `?seed= ?len= ?elev= ?cx=` (what is left out is rolled from the seed), `?hour=`, `?cam=over|fly|at` (`?s=` metres along the lap, `?d=`
-  distance), `?az= ?el= ?zoom=`, `?gl=webgl2`, `?exp=`.
+  `?seed= ?len= ?elev= ?cx=` (what is left out is rolled from the seed), `?hour=`, `?biome=` (woods autumn alpine desert med coast north city riviera marina), `?weather=` (clear fair overcast rain storm fog drying), `?cam=over|fly|at` (`?s=` metres along the lap, `?d=`
+  distance; `?on=boat2:3` the fourth nearest great yacht to `s`, also `boat0 boat1 house block5 tree0 mast`), `?az= ?el= ?zoom=`, `?gl=webgl2`, `?exp=`.
 - Tests: `powershell -ExecutionPolicy Bypass -File tools/test.ps1 [file / -g pattern]` (Playwright in Docker, SwiftShader; no local Node).
-- Review sheets: `tools/test.ps1 -c tools/preview.config.js [-g "over|close|hour|sheet"]` → `review/*.jpg`; any one view:
+- Review sheets: `tools/test.ps1 -c tools/preview.config.js [-g "biome|weather|night|close|sheet"]` → `review/*.jpg`; any one view:
   `$env:SHOT = '?seed=3&cam=fly&s=400'` with `-g quick`.
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=1`.
+  (WE's CEF caches aggressively). Current: `v=11`.
 - Personal git identity in this repo (`wladbelsky`, set locally). No remote yet.
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.
-- **Measured** (2026-12-04, Intel UHD 770, WebGPU, 1920×1080): the whole track ~41 ms a frame, along the track 28 (open) to 45 ms (woods).
+- **Measured** (2026-12-04, Intel UHD 770, WebGPU, 1920×1080): the whole track 42–56 ms a frame, along it 30–38, the harbour ~43.
+  **The frame is spent on pixels, not on triangles**: half the resolution halves it, everything in its coarsest model saves 4–12 ms by the track and nothing from above — more LOD is not
+  worth it (asked by the user, measured). What helps: drawing the nearest first (`TERRAIN.gather`), cheaper shaders far away, a lower resolution.
   There is no quality setting yet (stage 13). In a hidden Browser pane nothing animates: step and render by hand, then `queue.onSubmittedWorkDone()`.
 - No geometry per spawn: pools. Shaders are warmed up under the splash. Shadow maps are redrawn only when the view moved (`SHADOW_T`).
 - Later, as in Motherbase: a new field in the saved state = a new version and a migration; a cost or a duration is never a bare

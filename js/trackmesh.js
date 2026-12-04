@@ -23,9 +23,11 @@ const TRACKMESH = {
     }
   },
   asphaltMat(T) {
-    const { Fn, attribute, texture, vec2, vec3, float, mix, abs, exp, smoothstep: ss, positionWorld, floor, mod, clamp: c, step } = THREE.TSL, r = attribute('road', 'vec3'), a = attribute('aux', 'vec3'), nz = v => texture(TEX.noise, v), m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+    const { Fn, attribute, texture, vec2, vec3, float, mix, abs, exp, smoothstep: ss, positionWorld, floor, mod, clamp: c, step, cameraPosition, normalize, reflect, dot, pow, normalWorld } = THREE.TSL, one = x => float(1).sub(x), r = attribute('road', 'vec3'), a = attribute('aux', 'vec3'), nz = v => texture(TEX.noise, v), m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
     // rubber laid down along the racing line, thicker where they brake and turn: a wide stain and the two wheel tracks in it
     const rub = Fn(() => { const d = r.x.sub(a.x), tr = abs(d).sub(0.78), tracks = exp(tr.mul(tr).mul(-7)), wide = exp(d.mul(d).mul(-0.16)), st = nz(vec2(r.x.mul(0.21), r.y.mul(0.0035))).r; return wide.mul(0.3).add(tracks.mul(a.y.mul(0.5).add(a.z.mul(0.28)).add(0.1)).mul(st.mul(0.9).add(0.5))).min(0.9); })();
+    // water: the whole surface in rain, then pools where it is slow to run off; the racing line dries first
+    const wet = Fn(() => { const d = r.x.sub(a.x), dry = exp(d.mul(d).mul(-0.11)).mul(U.line), pool = nz(positionWorld.xz.div(27)).g.mul(0.6).add(nz(vec2(r.x.mul(0.05), r.y.mul(0.006))).r.mul(0.4)); return U.wet.mul(one(dry)).mul(ss(0.0, 0.5, pool.add(U.wet).sub(0.55)).mul(0.75).add(0.25)); })(), pool = Fn(() => ss(0.5, 0.62, nz(positionWorld.xz.div(27)).g.add(nz(positionWorld.xz.div(6)).r.mul(0.12))).mul(wet))();
     m.colorNode = Fn(() => {
       const p = positionWorld.xz, g0 = nz(p.div(3.1)), g1 = nz(p.div(61)), g2 = nz(vec2(r.x.mul(0.06), r.y.mul(0.0016)));
       const col = mix(col3(0x5c5d60), col3(0x6d6c6a), ss(0.35, 0.65, g1.g)).mul(g0.b.mul(0.22).add(g0.r.mul(0.12)).add(g2.r.mul(0.2)).add(0.74)).toVar();
@@ -34,9 +36,14 @@ const TRACKMESH = {
       // the white lines at the edges; the start line and the grid behind it
       const edge = aaLine(abs(r.x).sub(r.z.sub(0.22)), 0.2), S = r.y, back = float(T.L).sub(S), k = floor(back.sub(6).div(8)), l = back.sub(6).sub(k.mul(8)), side = mod(k, 2).mul(2).sub(1), gx = r.x.sub(side.mul(2.9)), on = step(6, back).mul(step(back, 6 + 8 * 30));
       const slot = on.mul(aaLine(l.sub(1), 0.16).mul(step(abs(gx), 1.3)).add(aaLine(abs(gx).sub(1.25), 0.14).mul(step(1, l)).mul(step(l, 2.6)))).min(1), line = aaLine(S.sub(0.6), 1).mul(step(abs(r.x), r.z.sub(0.3)));
+      col.mulAssign(mix(float(1), float(0.42), wet));
       return mix(col, vec3(0.78), c(edge.add(slot).add(line), 0, 1).mul(g0.r.mul(0.25).add(0.72)));
     })();
-    m.roughnessNode = float(0.93).sub(rub.mul(0.28)); return m;
+    m.roughnessNode = mix(float(0.93).sub(rub.mul(0.28)), mix(float(0.36), float(0.1), pool), wet);
+    m.emissiveNode = Fn(() => {   // what a wet road mirrors: the sky, and by night the lamps, drawn out towards us
+      const v = normalize(positionWorld.sub(cameraPosition)), n = normalize(normalWorld.add(vec3(nz(positionWorld.xz.div(1.7)).r.sub(0.5), 0, nz(positionWorld.xz.div(2.1)).b.sub(0.5)).mul(mix(float(0.16), float(0.02), pool)))), f = pow(one(dot(n, v).negate().clamp(0, 1)), 4).mul(0.9).add(0.03), q = reflect(v, n), lamp = texture(LIGHTS.texAt(), TERRAIN.uv().add(q.xz.mul(7 / (MAP_CELL * MAP.v)))).r;
+      return SKY.at(normalize(vec3(q.x, q.y.abs().add(0.02), q.z)), false, 1.5).add(vec3(0.9, 1, 1.15).mul(lamp).mul(U.lamp).mul(0.9)).mul(f).mul(wet.mul(0.46).add(pool.mul(0.34)));
+    })(); return m;
   },
   kerbs(root, T) {
     const look = KERB_LOOKS[Math.floor(mulberry32(T.seed ^ 0x3b)() * KERB_LOOKS.length)], { attribute, float, mix, abs, fract, fwidth, clamp: c, smoothstep: ss, texture, positionWorld } = THREE.TSL, k = attribute('kerb', 'vec3');

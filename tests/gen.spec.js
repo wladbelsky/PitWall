@@ -1,9 +1,9 @@
 // The generator alone, in Node (no page): js/noise.js, trackgen.js and mapgen.js are pure
 const fs = require('fs'), path = require('path');
 const { test, expect } = require('@playwright/test');
-const src = ['noise', 'trackgen', 'mapgen'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join('\n');
+const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join('\n');
 const M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in the generator'); };
-const load = () => new Function('Math', src + ';return { TRACKGEN, MAP, TG, groundH };')(M);
+const load = () => new Function('Math', src + ';return { TRACKGEN, MAP, TG, groundH, BIOME_KEYS };')(M);
 const G = load(), AX = [0.05, 0.35, 0.65, 0.95], mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 
 for (const cx of AX) test(`circuits of complexity ${cx}: closed, as long as asked, never crossing, no corner too tight`, () => {
@@ -39,4 +39,22 @@ test('the land lets the road through: no ground over the asphalt, no tree on the
 test('the same seed is the same track, whatever was made before it', () => {
   const p = { seed: 77, len: 4.4, elev: 0.7, cx: 0.6 }, hash = g => { const T = g.TRACKGEN.build(p); g.MAP.build(T, p); let h = 0; for (const a of [T.x, T.z, T.y, T.line, g.MAP.h, g.MAP.trees]) for (let i = 0; i < a.length; i++) h = (Math.imul(h, 31) + Math.round(a[i] * 1000)) | 0; return h; };
   const a = hash(G); G.TRACKGEN.build({ seed: 3, len: 3, elev: 0, cx: 1 }); expect(hash(G)).toBe(a); expect(hash(load())).toBe(a);
+});
+
+for (const biome of G.BIOME_KEYS) test(`biome ${biome}: nothing on the track, nobody under water, lakes and lanes where they belong`, () => {
+  for (const [seed, len] of [[3, 4], [8, 7], [15, 2.6]]) {
+    const p = { seed, len, elev: 0.6, cx: 0.6, biome }, T = G.TRACKGEN.build(p), M = G.MAP, at = `seed ${seed}`; M.build(T, p);
+    for (let i = 0; i < T.N; i += 3) for (const u of [-1, 0, 1]) { const o = u * T.w[i] / 2, d = G.groundH(T.x[i] - T.tz[i] * o, T.z[i] + T.tx[i] * o) - M.road(T, i, o); if (d > -0.005) throw new Error(`${at}: the ground over the road by ${d.toFixed(2)} m`); if (M.sea && T.y[i] < M.sea.y + 1) throw new Error(`${at}: the track under the sea`); }
+    const H = M.houses; for (let i = 0; i < H.length; i += 8) { if (M.sample(M.room, H[i], H[i + 1]) > -7) throw new Error(`${at}: a house in the run-off`); if (M.wet(H[i], H[i + 1], 0)) throw new Error(`${at}: a house in the water`); }
+    const C = M.blocks; if (M.city) expect(C.length / 8, at).toBeGreaterThan(400); for (let i = 0; i < C.length; i += 8) if (M.sample(M.room, C[i], C[i + 1]) > (M.B.street ? -6 : -10) || M.wet(C[i], C[i + 1], 0)) throw new Error(`${at}: a city building where none may stand`);
+    if (M.B.street) { expect(M.boats.length, at).toBeGreaterThan(60); for (const b of M.boats) if (M.sample(M.room, b[0], b[1]) > -6 || M.sample(M.h, b[0], b[1]) > M.sea.y - 0.3) throw new Error(`${at}: a boat ashore`); }
+    const t = M.trees; for (let k = 0; k < t.length; k += 5) {
+      if (M.wet(t[k], t[k + 1], 0.2)) throw new Error(`${at}: a tree in the water`);
+      const hs = M.built.get(Math.floor(t[k] / 24) + ',' + Math.floor(t[k + 1] / 24)); if (hs && hs.some(q => Math.hypot(q[0] - t[k], q[1] - t[k + 1]) < q[2])) throw new Error(`${at}: a tree in a house`);
+    }
+    const inside = (x, z) => { let c = false; for (let i = 0, j = T.N - 1; i < T.N; j = i++) if ((T.z[i] > z) !== (T.z[j] > z) && x < (T.x[j] - T.x[i]) * (z - T.z[i]) / (T.z[j] - T.z[i]) + T.x[i]) c = !c; return c; };
+    for (let i = 0; i < C.length; i += 8) if (inside(C[i], C[i + 1])) throw new Error(`${at}: a city building inside the track`);
+    for (const L of M.lanes) for (const q of L) if (M.sample(M.room, q[0], q[1]) > -4) throw new Error(`${at}: a lane across the track`);
+    for (const L of M.lakes) expect(M.sample(M.room, L.x, L.z), at).toBeLessThan(-20);
+  }
 });

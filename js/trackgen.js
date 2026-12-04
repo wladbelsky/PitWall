@@ -194,7 +194,7 @@ function speedProfile(T) {
 
 const TRACKGEN = {
   /* the dials a seed rolls by itself (a race calendar's random track) */
-  roll(seed) { const r = mulberry32(seed ^ 0x5eed); return { seed, len: +(r() < 0.1 ? lerp(7, 10, r()) : lerp(2.2, 6.8, (r() + r()) / 2)).toFixed(2), elev: +(r() ** 1.2).toFixed(2), cx: +r().toFixed(2) }; },
+  roll(seed) { const r = mulberry32(seed ^ 0x5eed); return { seed, biome: BIOME_KEYS[Math.floor(mulberry32(seed ^ 0xb10e)() * BIOME_KEYS.length)], len: +(r() < 0.1 ? lerp(7, 10, r()) : lerp(2.2, 6.8, (r() + r()) / 2)).toFixed(2), elev: +(r() ** 1.2).toFixed(2), cx: +r().toFixed(2) }; },
   /* the plan of one try, or null */
   attempt(seed, len, cx) {
     const rng = mulberry32(seed), L = len * 1000, lf = clamp((len - 2) / 6, 0, 1.3);
@@ -256,14 +256,14 @@ const TRACKGEN = {
     T.straight = { i0: -Math.round(back / ds), i1: Math.round((L - back) / ds), L }; T.corners = findCorners(T).sort((a, b) => a.ia - b.ia);
   },
   /* widths, the racing line, the speeds, the kerbs, the run-off: everything that follows from the plan */
-  dress(T, seed) {
+  dress(T, seed, street) {
     const rng = mulberry32(seed ^ 0x7a11), { N, ds } = T, W = lerp(TG.width[0], TG.width[1], rng()), w = new Float64Array(N);
     for (let i = 0; i < N; i++) { const s = i > N / 2 ? i - N : i; w[i] = W + (s > T.straight.i0 && s < T.straight.i1 ? 2 : 0) + (vnoise(i * ds / 420, 3.5, seed & 1023) - 0.5) * 1.4; }
     T.w = smoothLoop(w, 22 / ds); T.line = racingLine(T); speedProfile(T);
     T.corners.forEach((c, n) => { c.no = n + 1; c.v = T.v[c.ia]; c.s = c.ia * ds; let va = 0; for (let k = 0; k < 130 / ds; k++) va = Math.max(va, T.v[(c.i0 - k + N) % N]); c.va = va; c.kind = c.R < 24 && Math.abs(c.ang) > 100 * DEG ? 'hairpin' : c.R < SLOW_R ? 'slow' : c.R < 110 ? 'medium' : 'fast'; });
-    this.kerbs(T, rng); this.runoff(T, rng);
+    this.kerbs(T, rng); this.runoff(T, rng, street);
     T.pit = { side: T.corners.reduce((a, c) => a + c.ang, 0) > 0 ? 1 : -1, i0: T.straight.i0, i1: T.straight.i1 };   // the pit lane's room: inside the circuit along the main straight (built in stage 3)
-    for (let s = T.pit.i0; s < T.pit.i1; s++) { const i = (s + N) % N, f = smoothstep(0, 60, (s - T.pit.i0) * ds) * smoothstep(0, 60, (T.pit.i1 - s) * ds), side = T.pit.side > 0 ? T.runR : T.runL; side[i] = Math.max(side[i], Math.min(lerp(side[i], 46, f), Math.max(8, (T.clear[i] - T.w[i]) / 2 - 2))); }
+    for (let s = T.pit.i0; s < T.pit.i1; s++) { const i = (s + N) % N, f = smoothstep(0, 60, (s - T.pit.i0) * ds) * smoothstep(0, 60, (T.pit.i1 - s) * ds), side = T.pit.side > 0 ? T.runR : T.runL; side[i] = Math.max(side[i], Math.min(lerp(side[i], street ? 30 : 46, f), Math.max(8, (T.clear[i] - T.w[i]) / 2 - 2))); }
     T.runL = smoothLoop(T.runL, 12 / ds); T.runR = smoothLoop(T.runR, 12 / ds);
   },
   /* kerbs lie where the cars put their wheels: where the racing line comes to the edge of the track at a corner */
@@ -282,21 +282,21 @@ const TRACKGEN = {
     for (const k of T.kerbs) { const m = Math.round((k.a + k.b) / 2 + N) % N, inner = T.k[m] * k.side > 0; k.i0 = ((k.a % N) + N) % N; k.n = Math.min(k.b - k.a, N - 1); k.inner = inner; k.wide = inner ? lerp(1.3, 1.9, rng()) : lerp(1.6, 2.6, rng()); delete k.a; delete k.b; delete k.gone; }
   },
   /* room beside the track (m from its edge): wide outside the corners that are braked for; gravel or asphalt in it */
-  runoff(T, rng) {
+  runoff(T, rng, street) {
     const { N, ds } = T; T.runL = new Float64Array(N); T.runR = new Float64Array(N); T.trapL = new Float64Array(N); T.trapR = new Float64Array(N); T.tarL = new Float64Array(N); T.tarR = new Float64Array(N);
-    for (let i = 0; i < N; i++) { T.runL[i] = 9 + vnoise(i * ds / 260, 1.5, 7) * 5; T.runR[i] = 9 + vnoise(i * ds / 260, 8.5, 9) * 5; }
+    for (let i = 0; i < N; i++) { const b = street ? 3.2 : 9, v = street ? 1.6 : 5; T.runL[i] = b + vnoise(i * ds / 260, 1.5, 7) * v; T.runR[i] = b + vnoise(i * ds / 260, 8.5, 9) * v; }
     for (const c of T.corners) {
-      const drop = c.va - c.v, need = clamp(drop * 0.75 + (c.R < 150 ? 8 : 0), 0, 40); if (need < 13) continue;
-      const R = c.ang > 0 ? T.runL : T.runR, tar = rng() < 0.3, G = tar ? (c.ang > 0 ? T.tarL : T.tarR) : c.ang > 0 ? T.trapL : T.trapR;   // outside of the corner
+      const drop = c.va - c.v, need = clamp(drop * 0.75 + (c.R < 150 ? 8 : 0), 0, 40) * (street ? 0.5 : 1); if (need < 13) continue;
+      const R = c.ang > 0 ? T.runL : T.runR, tar = rng() < (street ? 1 : 0.3), G = tar ? (c.ang > 0 ? T.tarL : T.tarR) : c.ang > 0 ? T.trapL : T.trapR;   // outside of the corner
       const a = Math.round(-28 / ds), b = c.n + Math.round(lerp(40, 75, rng()) / ds), n = b - a;
-      for (let k = 0; k <= n; k++) { const i = (c.i0 + a + k + N) % N, f = smoothstep(0, 0.38, k / n) * smoothstep(1, 0.45, k / n), lim = Math.max(8, (T.clear[i] - T.w[i]) / 2 - 2), r = Math.min(10 + need * f, lim); R[i] = Math.max(R[i], r); G[i] = Math.max(G[i], Math.min(need * f, r - 5)); }
+      for (let k = 0; k <= n; k++) { const i = (c.i0 + a + k + N) % N, f = smoothstep(0, 0.38, k / n) * smoothstep(1, 0.45, k / n), lim = Math.max(8, (T.clear[i] - T.w[i]) / 2 - 2), r = Math.min((street ? 4 : 10) + need * f, lim); R[i] = Math.max(R[i], r); G[i] = Math.max(G[i], Math.min(need * f, r - 5)); }
     }
     // inside a bend there is only so much room before the other side of it
     for (let i = 0; i < N; i++) { const r = Math.abs(T.k[i]) > 1 / 130 ? Math.max(5, 0.62 / Math.abs(T.k[i]) - T.w[i] / 2) : 99, A = T.k[i] > 0 ? [T.runR, T.trapR, T.tarR] : [T.runL, T.trapL, T.tarL]; A[0][i] = Math.min(A[0][i], r); A[1][i] = Math.min(A[1][i], r - 4); A[2][i] = Math.min(A[2][i], r - 4); }
     for (const k of ['trapL', 'trapR', 'tarL', 'tarR']) { const a = smoothLoop(T[k], 7 / ds); for (let i = 0; i < N; i++) a[i] = a[i] < 5 ? a[i] * 2 - 5 : a[i]; T[k] = a; }   // a strip too thin to stop anything is none
   },
   build(p) {
-    const T = this.plan(p.seed, p.len, p.cx); this.start(T); this.dress(T, p.seed);
+    const T = this.plan(p.seed, p.len, p.cx); this.start(T); this.dress(T, p.seed, !!(p.biome && BIOMES[p.biome].street));
     T.seed = p.seed; T.params = { seed: p.seed, len: p.len, elev: p.elev, cx: p.cx };
     return T;
   },

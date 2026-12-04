@@ -4,16 +4,16 @@
    lit in linear light; the render pipeline tone-maps at the end. 1 unit = 1 m. */
 const V3 = THREE.Vector3;
 const CFG = {
-  seed: 0, len: 0, elev: -1, cx: -1,     // 0 / −1: rolled from the seed (TRACKGEN.roll); seed 0: a new one at every start
+  seed: 0, len: 0, elev: -1, cx: -1, biome: '',     // 0 / −1: rolled from the seed (TRACKGEN.roll); seed 0: a new one at every start
   cam: 'over',                            // 'over' the whole track | 'fly' along it | 'at' round one point of it
-  az: 35, el: 36, zoom: 100, s: 0, dist: 160,
+  az: 35, el: 0, zoom: 100, s: 0, dist: 160,
   timeMode: 'real', fixedHour: 12, lat: 46, lon: -new Date().getTimezoneOffset() / 4,
   quality: 'high', shadows: true, bloom: true,
   we: typeof window.wallpaperRegisterAudioListener === 'function'
 };
 const QS = new URLSearchParams(location.search);
 for (const [k, c] of [['seed', 'seed'], ['len', 'len'], ['elev', 'elev'], ['cx', 'cx'], ['az', 'az'], ['el', 'el'], ['zoom', 'zoom'], ['s', 's'], ['d', 'dist']]) if (QS.has(k)) CFG[c] = parseFloat(QS.get(k));
-if (QS.has('cam')) CFG.cam = QS.get('cam');
+if (QS.has('cam')) CFG.cam = QS.get('cam'); if (QS.has('biome')) CFG.biome = QS.get('biome');
 if (QS.has('hour')) { CFG.timeMode = 'fixed'; CFG.fixedHour = parseFloat(QS.get('hour')); }
 if (QS.has('q')) CFG.quality = QS.get('q');
 
@@ -27,8 +27,8 @@ function getNow() { const d = new Date(); if (CFG.timeMode === 'fixed') { const 
 
 /* the light by the sun's height: sun / si its colour and strength, hs / hg / hi the sky's and the ground's fill, hor / zen the sky */
 const SKY_KEYS = [
-  { e: -90, sun: 0x9db4e8, si: 0.95, hs: 0x5a6a9c, hg: 0x1e2430, hi: 1.05, hor: 0x141d30, zen: 0x060a15 },
-  { e: -11, sun: 0x9db4e8, si: 0.95, hs: 0x5a6a9c, hg: 0x1e2430, hi: 1.05, hor: 0x1a2438, zen: 0x070c19 },
+  { e: -90, sun: 0x9db4e8, si: 0.5, hs: 0x5c6682, hg: 0x1e222a, hi: 0.72, hor: 0x141d30, zen: 0x060a15 },
+  { e: -11, sun: 0x9db4e8, si: 0.5, hs: 0x5c6682, hg: 0x1e222a, hi: 0.72, hor: 0x1a2438, zen: 0x070c19 },
   { e: -4,  sun: 0xa08cb0, si: 0.7, hs: 0x6a74a8, hg: 0x24242e, hi: 1.0, hor: 0x6a5a70, zen: 0x1c2a4c },
   { e: 0.5, sun: 0xff7a40, si: 2.8,  hs: 0x8a8cb4, hg: 0x3a3230, hi: 0.95, hor: 0xe8935c, zen: 0x3f5f96 },
   { e: 7,   sun: 0xffb06a, si: 4.8,  hs: 0xa4b8dc, hg: 0x544c38, hi: 1.45, hor: 0xefc08c, zen: 0x4a7ab8 },
@@ -69,16 +69,20 @@ function leafTex() {
   return dataTex(data, S, 4);
 }
 /* a sprig of leaves (broadleaf) or a fir's branch, on nothing: the cards the near trees are made of */
-function cardTex(fir) {
-  const S = 256, c = document.createElement('canvas'), rng = mulberry32(fir ? 17 : 5); c.width = c.height = S; const g = c.getContext('2d');
-  if (fir) { g.lineCap = 'round'; for (let k = 0; k < 2; k++) for (let i = 0; i < 210; i++) { const t = rng(), x = S / 2, y = S * (0.98 - t * 0.94), sd = i % 2 ? 1 : -1, L = S * 0.46 * (1 - t * 0.86) * lerp(0.6, 1, rng()), l = lerp(90, 235, rng()) * (k ? 1 : 0.6) | 0; g.strokeStyle = `rgb(${l},${l},${l})`; g.lineWidth = lerp(3, 7, rng()); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + sd * L * 0.5, y - L * 0.12, x + sd * L, y + L * 0.22); g.stroke(); } }
-  else for (let i = 0; i < 260; i++) { const a = rng() * TAU, r = Math.sqrt(rng()) * S * 0.43, l = lerp(95, 250, i / 260 * 0.7 + rng() * 0.3) | 0; g.save(); g.translate(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r); g.rotate(rng() * TAU); g.fillStyle = `rgb(${l},${l},${l})`; g.beginPath(); g.ellipse(0, 0, lerp(8, 15, rng()), lerp(4, 8, rng()), 0, 0, TAU); g.fill(); g.restore(); }
+function cardTex(fir, palm) {
+  const S = 512, c = document.createElement('canvas'), rng = mulberry32(fir ? 17 : 5); c.width = c.height = S; const g = c.getContext('2d');
+  if (palm) { for (let i = 0; i < 92; i++) { const t = (i >> 1) / 46, y = S * (0.99 - t * 0.9), sd = i % 2 ? 1 : -1, L = S * 0.49 * Math.sin(Math.PI * Math.min(1, t * 0.82 + 0.16)) * lerp(0.86, 1, rng()), l = lerp(120, 240, rng()) | 0; g.fillStyle = `rgb(${l},${l},${l})`; g.beginPath(); g.moveTo(S / 2, y + 5); g.quadraticCurveTo(S / 2 + sd * L * 0.5, y - L * 0.2 - 6, S / 2 + sd * L, y - L * 0.34); g.quadraticCurveTo(S / 2 + sd * L * 0.5, y - L * 0.08 + 6, S / 2, y - 6); g.fill(); } g.fillStyle = '#d8d0a8'; g.fillRect(S / 2 - 4, S * 0.06, 8, S * 0.94); }
+  else if (fir) { g.lineCap = 'round'; for (let k = 0; k < 2; k++) for (let i = 0; i < 210; i++) { const t = rng(), x = S / 2, y = S * (0.98 - t * 0.94), sd = i % 2 ? 1 : -1, L = S * 0.46 * (1 - t * 0.86) * lerp(0.6, 1, rng()), l = lerp(90, 235, rng()) * (k ? 1 : 0.6) | 0; g.strokeStyle = `rgb(${l},${l},${l})`; g.lineWidth = lerp(5, 12, rng()); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + sd * L * 0.5, y - L * 0.12, x + sd * L, y + L * 0.22); g.stroke(); } }
+  else for (let i = 0; i < 430; i++) { const a = rng() * TAU, r = Math.sqrt(rng()) * S * 0.43, l = lerp(95, 250, i / 430 * 0.7 + rng() * 0.3) | 0; g.save(); g.translate(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r); g.rotate(rng() * TAU); g.fillStyle = `rgb(${l},${l},${l})`; g.beginPath(); g.ellipse(0, 0, lerp(12, 22, rng()), lerp(6, 11, rng()), 0, 0, TAU); g.fill(); g.restore(); }
   const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
 }
-const TEX = { noise: noiseTex(), leaf: leafTex(), card: cardTex(false), branch: cardTex(true) };
+const TEX = { noise: noiseTex(), leaf: leafTex(), card: cardTex(false), branch: cardTex(true), frond: cardTex(false, true), glow: (() => {
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 64; const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); [[0, 1], [0.1, 0.95], [0.22, 0.34], [0.5, 0.08], [1, 0]].forEach(([t, a]) => r.addColorStop(t, `rgba(255,255,255,${a})`)); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+})() };
 
 /* ---- uniforms the shaders share ---- */
-const U = (() => { const { uniform } = THREE.TSL, c = () => uniform(new THREE.Color()); return { sun: c(), sunDir: uniform(new V3(0, 1, 0)), hor: c(), zen: c(), hs: c(), T: uniform(0), haze: uniform(1), cloud: uniform(0.5), night: uniform(0), skyK: uniform(1.35) }; })();
+const U = (() => { const { uniform } = THREE.TSL, c = () => uniform(new THREE.Color()), v = () => uniform(new V3()); return { sun: c(), sunDir: uniform(new V3(0, 1, 0)), hor: c(), zen: c(), hs: c(), T: uniform(0), haze: uniform(1), cloud: uniform(0.5), night: uniform(0), skyK: uniform(1.35),
+  over: uniform(0), mist: uniform(0), low: uniform(0), wet: uniform(0), line: uniform(0), flash: uniform(0), wind: uniform(1), lamp: uniform(0), ppm: uniform(1000), px: uniform(1), rainOff: v(), rainDir: v(), rainAt: v(), rainK: uniform(1), road: uniform(0) }; })();
 const col3 = h => THREE.TSL.color(h);
 /* how much of a pixel a line w wide covers, d from its middle: a thin line far away fades, it does not flicker */
 const aaLine = (d, w) => { const { fwidth, abs, float, clamp: c, min } = THREE.TSL, f = fwidth(d).max(1e-4); return c(float(w / 2).add(f.mul(0.5)).sub(abs(d)).div(f), 0, min(float(1), float(w).div(f))); };

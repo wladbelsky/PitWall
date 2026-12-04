@@ -1,0 +1,86 @@
+'use strict';
+/* ===== Settings, the sun, the sky's palette, shared TSL helpers =====
+   three.js r187, WebGPURenderer (WebGL 2 as the fallback). Colour management is on: colours are written in sRGB (hex) and
+   lit in linear light; the render pipeline tone-maps at the end. 1 unit = 1 m. */
+const V3 = THREE.Vector3;
+const CFG = {
+  seed: 0, len: 0, elev: -1, cx: -1,     // 0 / −1: rolled from the seed (TRACKGEN.roll); seed 0: a new one at every start
+  cam: 'over',                            // 'over' the whole track | 'fly' along it | 'at' round one point of it
+  az: 35, el: 36, zoom: 100, s: 0, dist: 160,
+  timeMode: 'real', fixedHour: 12, lat: 46, lon: -new Date().getTimezoneOffset() / 4,
+  quality: 'high', shadows: true, bloom: true,
+  we: typeof window.wallpaperRegisterAudioListener === 'function'
+};
+const QS = new URLSearchParams(location.search);
+for (const [k, c] of [['seed', 'seed'], ['len', 'len'], ['elev', 'elev'], ['cx', 'cx'], ['az', 'az'], ['el', 'el'], ['zoom', 'zoom'], ['s', 's'], ['d', 'dist']]) if (QS.has(k)) CFG[c] = parseFloat(QS.get(k));
+if (QS.has('cam')) CFG.cam = QS.get('cam');
+if (QS.has('hour')) { CFG.timeMode = 'fixed'; CFG.fixedHour = parseFloat(QS.get('hour')); }
+if (QS.has('q')) CFG.quality = QS.get('q');
+
+function sunPosition(date, lat, lon) {   // simplified, ~0.5° (from the sibling wallpapers)
+  const d = date.getTime() / 86400000 - 10957.5, g = (357.529 + 0.98560028 * d) * DEG, q = 280.459 + 0.98564736 * d, L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * DEG, e = 23.439 * DEG;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L)); let gmst = (18.697374558 + 24.06570982441908 * d) % 24; if (gmst < 0) gmst += 24;
+  const H = (gmst * 15 + lon) * DEG - ra, la = lat * DEG, el = Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H));
+  return { elev: el / DEG, az: Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(la) - Math.sin(la) * Math.cos(H)) / DEG };
+}
+function getNow() { const d = new Date(); if (CFG.timeMode === 'fixed') { const h = CFG.fixedHour % 24; d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0); } return d; }
+
+/* the light by the sun's height: sun / si its colour and strength, hs / hg / hi the sky's and the ground's fill, hor / zen the sky */
+const SKY_KEYS = [
+  { e: -90, sun: 0x9db4e8, si: 0.95, hs: 0x5a6a9c, hg: 0x1e2430, hi: 1.05, hor: 0x141d30, zen: 0x060a15 },
+  { e: -11, sun: 0x9db4e8, si: 0.95, hs: 0x5a6a9c, hg: 0x1e2430, hi: 1.05, hor: 0x1a2438, zen: 0x070c19 },
+  { e: -4,  sun: 0xa08cb0, si: 0.7, hs: 0x6a74a8, hg: 0x24242e, hi: 1.0, hor: 0x6a5a70, zen: 0x1c2a4c },
+  { e: 0.5, sun: 0xff7a40, si: 2.8,  hs: 0x8a8cb4, hg: 0x3a3230, hi: 0.95, hor: 0xe8935c, zen: 0x3f5f96 },
+  { e: 7,   sun: 0xffb06a, si: 4.8,  hs: 0xa4b8dc, hg: 0x544c38, hi: 1.45, hor: 0xefc08c, zen: 0x4a7ab8 },
+  { e: 20,  sun: 0xffe2b8, si: 4.4,  hs: 0xa9c8ee, hg: 0x55583e, hi: 1.25, hor: 0xc3d7e6, zen: 0x4583c8 },
+  { e: 45,  sun: 0xfff3e0, si: 5.0,  hs: 0xaccdf2, hg: 0x565c40, hi: 1.3, hor: 0xbcd5e8, zen: 0x3a7ac6 },
+  { e: 90,  sun: 0xfff6ea, si: 5.1,  hs: 0xaccdf2, hg: 0x565c40, hi: 1.3, hor: 0xbcd5e8, zen: 0x3a7ac6 }
+];
+const _ca = new THREE.Color(), _cb = new THREE.Color();
+function skyAt(e) {
+  let i = 0; while (i < SKY_KEYS.length - 2 && e > SKY_KEYS[i + 1].e) i++;
+  const a = SKY_KEYS[i], b = SKY_KEYS[i + 1], t = clamp((e - a.e) / (b.e - a.e), 0, 1), o = { si: lerp(a.si, b.si, t), hi: lerp(a.hi, b.hi, t) };
+  for (const k of ['sun', 'hs', 'hg', 'hor', 'zen']) o[k] = _ca.setHex(a[k]).clone().lerp(_cb.setHex(b[k]), t);
+  return o;
+}
+
+/* ---- textures of noise (tiling): r coarse grain, g big blotches, b fine speckle, a soft clouds ---- */
+function dataTex(data, S, aniso) { const t = new THREE.DataTexture(data, S, S, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; return t; }
+function noiseTex() {
+  const S = 512, rng = mulberry32(77), data = new Uint8Array(S * S * 4);
+  const layer = P => { const L = new Float32Array(P * P); for (let i = 0; i < L.length; i++) L[i] = rng(); return (u, v) => { const x = u * P, y = v * P, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, a = fx * fx * (3 - 2 * fx), b = fy * fy * (3 - 2 * fy), I = (i + 1) % P, J = (j + 1) % P; return lerp(lerp(L[j * P + i], L[j * P + I], a), lerp(L[J * P + i], L[J * P + I], a), b); }; };
+  const r1 = layer(128), r2 = layer(64), g1 = layer(8), g2 = layer(16), g3 = layer(32), b1 = layer(256), a = [5, 11, 23, 47, 95].map(layer);
+  for (let y = 0, k = 0; y < S; y++) for (let x = 0; x < S; x++, k += 4) {
+    const u = x / S, v = y / S; let c = 0, w = 0.5; for (const f of a) { c += f(u, v) * w; w *= 0.5; }
+    data[k] = 255 * (r1(u, v) * 0.6 + r2(u, v) * 0.4); data[k + 1] = 255 * (g1(u, v) * 0.55 + g2(u, v) * 0.3 + g3(u, v) * 0.15); data[k + 2] = 255 * b1(u, v); data[k + 3] = 255 * c;
+  }
+  return dataTex(data, S, 8);
+}
+/* leaf clumps (overlapping domes, dark in the gaps): r 10 a tile, g 28 a tile, b a value per clump */
+function leafTex() {
+  const S = 256, rng = mulberry32(91), data = new Uint8Array(S * S * 4), cells = n => { const p = new Float32Array(n * n * 3); for (let i = 0; i < p.length; i++) p[i] = rng(); return p; };
+  const domes = (P, n, u, v) => {
+    const x = u * n, y = v * n, i0 = Math.floor(x), j0 = Math.floor(y); let best = 0, id = 0;
+    for (let j = j0 - 2; j <= j0 + 2; j++) for (let i = i0 - 2; i <= i0 + 2; i++) { const k = (((j % n) + n) % n * n + ((i % n) + n) % n) * 3, R = lerp(0.6, 1.15, P[k + 2]), d = Math.hypot(i + P[k] - x, j + P[k + 1] - y) / R, h = d < 1 ? Math.sqrt(1 - d * d) * lerp(0.75, 1, P[k + 2]) : 0; if (h > best) { best = h; id = P[k + 2]; } }
+    return [best, id];
+  };
+  const A = cells(10), B = cells(28);
+  for (let y = 0, k = 0; y < S; y++) for (let x = 0; x < S; x++, k += 4) { const [ha, ia] = domes(A, 10, x / S, y / S), [hb] = domes(B, 28, x / S, y / S); data[k] = 255 * ha; data[k + 1] = 255 * hb; data[k + 2] = 255 * ia; data[k + 3] = 255; }
+  return dataTex(data, S, 4);
+}
+/* a sprig of leaves (broadleaf) or a fir's branch, on nothing: the cards the near trees are made of */
+function cardTex(fir) {
+  const S = 256, c = document.createElement('canvas'), rng = mulberry32(fir ? 17 : 5); c.width = c.height = S; const g = c.getContext('2d');
+  if (fir) { g.lineCap = 'round'; for (let k = 0; k < 2; k++) for (let i = 0; i < 210; i++) { const t = rng(), x = S / 2, y = S * (0.98 - t * 0.94), sd = i % 2 ? 1 : -1, L = S * 0.46 * (1 - t * 0.86) * lerp(0.6, 1, rng()), l = lerp(90, 235, rng()) * (k ? 1 : 0.6) | 0; g.strokeStyle = `rgb(${l},${l},${l})`; g.lineWidth = lerp(3, 7, rng()); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + sd * L * 0.5, y - L * 0.12, x + sd * L, y + L * 0.22); g.stroke(); } }
+  else for (let i = 0; i < 260; i++) { const a = rng() * TAU, r = Math.sqrt(rng()) * S * 0.43, l = lerp(95, 250, i / 260 * 0.7 + rng() * 0.3) | 0; g.save(); g.translate(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r); g.rotate(rng() * TAU); g.fillStyle = `rgb(${l},${l},${l})`; g.beginPath(); g.ellipse(0, 0, lerp(8, 15, rng()), lerp(4, 8, rng()), 0, 0, TAU); g.fill(); g.restore(); }
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+}
+const TEX = { noise: noiseTex(), leaf: leafTex(), card: cardTex(false), branch: cardTex(true) };
+
+/* ---- uniforms the shaders share ---- */
+const U = (() => { const { uniform } = THREE.TSL, c = () => uniform(new THREE.Color()); return { sun: c(), sunDir: uniform(new V3(0, 1, 0)), hor: c(), zen: c(), hs: c(), T: uniform(0), haze: uniform(1), cloud: uniform(0.5), night: uniform(0), skyK: uniform(1.35) }; })();
+const col3 = h => THREE.TSL.color(h);
+/* how much of a pixel a line w wide covers, d from its middle: a thin line far away fades, it does not flicker */
+const aaLine = (d, w) => { const { fwidth, abs, float, clamp: c, min } = THREE.TSL, f = fwidth(d).max(1e-4); return c(float(w / 2).add(f.mul(0.5)).sub(abs(d)).div(f), 0, min(float(1), float(w).div(f))); };
+/* the edge of an area: 0 outside … 1 inside, x its distance in metres */
+const aaEdge = x => { const { fwidth, clamp: c } = THREE.TSL; return c(x.div(fwidth(x).max(1e-4)).add(0.5), 0, 1); };

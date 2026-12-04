@@ -1,0 +1,13 @@
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0d1116; }
+#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* start-up splash (hidden by main.js once the shaders are warm; the 30 s fallback hides it even if scripts fail) */
+#splash { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #0d1116; color: #f2f0ea;
+  font: 13px/1.4 'Segoe UI', system-ui, sans-serif; letter-spacing: .22em; user-select: none; transition: opacity .6s; animation: splashFailsafe .6s 30s forwards; }
+#splash .t { font-size: 30px; font-weight: 800; font-style: italic; letter-spacing: .18em; }
+#splash .s { opacity: .6; font-size: 11px; }
+#splash .bar { width: 260px; height: 5px; background: repeating-linear-gradient(90deg, #2a3038 0 13px, #1b2027 13px 26px); overflow: hidden; }
+#splash .bar i { display: block; height: 100%; background: repeating-linear-gradient(90deg, #d0231e 0 13px, #f2f0ea 13px 26px); animation: splashBar 3.2s ease-out forwards; }
+#splash.off { opacity: 0; pointer-events: none; }
+@keyframes splashBar { from { width: 0; } to { width: 100%; } }
+@keyframes splashFailsafe { to { opacity: 0; visibility: hidden; } }

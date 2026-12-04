@@ -1,0 +1,132 @@
+'use strict';
+/* ===== The land under a circuit =====
+   Hills of noise, scaled so that the lap climbs as much as the dial `elev` asks; the track's height follows them, eased
+   and held to a grade a road can have; then the land gives way to the track: first softly and from far (no walls of
+   earth), then a level bed for the road, its run-off and the paddock. Pure data, as js/trackgen.js.                    */
+const MAP_CELL = 4, CHUNK_CELLS = 64, CHUNK_M = MAP_CELL * CHUNK_CELLS;
+const BED = 0.12;          // m the ground lies under the asphalt
+const MAP = {
+  half: 0, n: 0, v: 0, h: null, forest: null, conifer: null, dry: null, edge: null, trap: null, tar: null, trees: null,
+  /* hills, about −1..1; `lam` m across */
+  unit(x, z) {
+    const s = this.s, l = this.lam; x += this.ox; z += this.oz;
+    const wx = x + gnoise(x / (l * 0.6), z / (l * 0.6), s + 9) * l * 0.16, wz = z + gnoise(x / (l * 0.6), z / (l * 0.6), s + 10) * l * 0.16;
+    return gnoise(wx / l, wz / l, s) * 0.76 + gnoise(wx / l * 2.3, wz / l * 2.3, s + 1) * 0.2 + gnoise(x / l * 5.3, z / l * 5.3, s + 2) * 0.05;
+  },
+  /* the land as it was before the track; past the map it rises into the hills of the horizon */
+  natural(x, z) {
+    const r = Math.max(Math.abs(x), Math.abs(z)) / this.half, far = smoothstep(0.85, 3.2, r);
+    let y = this.A * this.unit(x, z) + gnoise(x / 46, z / 46, this.s + 3) * 0.35;
+    if (far > 0) y += far * (this.hills * (0.35 + 0.65 * Math.abs(gnoise(x / 1500, z / 1500, this.s + 4)) * 2) + gnoise(x / 620, z / 620, this.s + 5) * this.hills * 0.3);
+    return y;
+  },
+  /* the smaller hills the track keeps clear of: rounded knolls and sharper ridges */
+  knolls(x, z) { const a = gnoise(x / 330, z / 330, this.s + 6), b = 1 - Math.abs(gnoise(x / 520 + 3.3, z / 520, this.s + 7)) * 2; return this.rough * (a * 0.75 + Math.max(0, b) ** 2 * 0.85 + gnoise(x / 120, z / 120, this.s + 8) * 0.16); },
+  /* the track's heights: the land along it, eased, no steeper than `g` */
+  profile(Y, ds, g) {
+    const N = Y.length, st = Math.max(1, Math.round(10 / ds)), n = Math.floor(N / st); let q = new Float64Array(n); const S = smoothLoop(Y, 46 / ds);
+    for (let i = 0; i < n; i++) q[i] = S[Math.round(i * N / n) % N];
+    const m = g * ds * N / n; for (let it = 0; it < 3000; it++) { let any = false; for (let i = 0; i < n; i++) { const j = (i + 1) % n, d = q[j] - q[i], e = Math.abs(d) - m; if (e > 1e-4) { const k = Math.sign(d) * e * 0.5; q[i] += k; q[j] -= k; any = true; } } if (!any) break; }
+    const out = new Float64Array(N); for (let i = 0; i < N; i++) { const f = i * n / N, a = Math.floor(f) % n; out[i] = lerp(q[a], q[(a + 1) % n], f - Math.floor(f)); }
+    return smoothLoop(out, 24 / ds);
+  },
+  range: a => { let lo = 1e9, hi = -1e9; for (const v of a) { lo = Math.min(lo, v); hi = Math.max(hi, v); } return hi - lo; },
+  /* where in the noise the track lies, how high the hills are, the track's heights and banking */
+  seat(T, p) {
+    const rng = mulberry32(p.seed ^ 0x1a2d), { N, ds } = T, ext = Math.max(T.hx, T.hz);
+    this.s = Math.floor(rng() * 9000) + 11; this.lam = clamp(ext * lerp(1.05, 1.75, rng()), 520, 2300);
+    this.half = Math.ceil((ext + 380) / (CHUNK_M / 2)) * CHUNK_M / 2; this.n = 2 * this.half / MAP_CELL; this.v = this.n + 1;
+    const want = lerp(4, 112, p.elev ** 1.2) * clamp(Math.sqrt(T.L / 4600), 0.7, 1.4), g = lerp(0.022, 0.125, p.elev); let best = -1e9, bo = [0, 0], br = 1;
+    for (let c = 0; c < 18; c++) {
+      this.ox = rng() * 40000 - 20000; this.oz = rng() * 40000 - 20000; const U = [], m = 160; for (let k = 0; k < m; k++) { const i = Math.floor(k * N / m); U.push(this.unit(T.x[i], T.z[i])); }
+      const S = smoothLoop(U, 38 / (T.L / m)), r = this.range(S); let up = 0, st = 0, ns = 0; for (let k = 0; k < m; k++) up += Math.abs(S[(k + 1) % m] - S[k]);
+      for (let s = T.straight.i0; s < T.straight.i1; s += 10) { const i = ((s % N) + N) % N, k = Math.floor(i / N * m); st += Math.abs(S[(k + 1) % m] - S[k]) * m / T.L; ns++; }
+      const q = 2 * r / up * 1.3 + Math.min(r, 1) * 0.8 - st / ns / (r / T.L) * 0.09; if (q > best) { best = q; bo = [this.ox, this.oz]; br = r; }
+    }
+    [this.ox, this.oz] = bo; const raw = new Float64Array(N);
+    // the hills as high as the dial asks, but no higher than the road can follow without one ramp after another
+    for (let i = 0; i < N; i++) raw[i] = this.unit(T.x[i], T.z[i]); const U = smoothLoop(raw, 46 / ds), q = Array.from(U, (u, i) => Math.abs(U[(i + 1) % N] - u) / ds).sort((a, b) => a - b), top = Math.min(want / br, g / q[Math.floor(N * 0.93)]); this.A = top;
+    for (let it = 0; it < 5; it++) {
+      for (let i = 0; i < N; i++) raw[i] = this.A * this.unit(T.x[i], T.z[i]); T.y = this.profile(raw, ds, g);
+      const r = this.range(T.y), k = want / r; if (Math.abs(k - 1) < 0.04) break; this.A = clamp(this.A * k, 0.5, top * 1.12);
+    }
+    this.rough = lerp(1.2, 34, p.elev ** 1.1); this.hills = lerp(40, 260, p.elev) * lerp(0.8, 1.25, rng());
+    const b = new Float64Array(N), bk = lerp(0.6, 1.2, rng()); for (let i = 0; i < N; i++) b[i] = clamp(T.k[i] * 5.2 * bk, -0.085, 0.085); T.bank = smoothLoop(b, 14 / ds);   // the road leans into its corners: the inside edge lower
+  },
+  /* the height of the asphalt o m to the right of sample i */
+  road: (T, i, o) => T.y[i] - T.bank[i] * clamp(o, -T.w[i] / 2 - 2, T.w[i] / 2 + 2) - Math.abs(o) * 0.006,
+  build(T, p) {
+    this.seed = p.seed; this.seat(T, p);
+    const V = this.v, M = V * V, { N, ds } = T, H = this.half, h = this.h = new Float32Array(M);
+    // the soft part: how far the track's heights are from the land's, spread wide on a coarse grid
+    const G = 32, gn = Math.ceil(2 * H / G) + 2, off = new Float32Array(gn * gn), dist = new Float32Array(gn * gn), st = Math.max(1, Math.round(18 / ds)), P = [];
+    for (let i = 0; i < N; i += st) P.push([T.x[i], T.z[i], T.y[i] - this.natural(T.x[i], T.z[i])]);
+    for (let j = 0, k = 0; j < gn; j++) for (let i = 0; i < gn; i++, k++) {
+      const x = -H + i * G, z = -H + j * G; let a = 0, b = 0, dm = 1e9; for (const q of P) { const d = (q[0] - x) ** 2 + (q[1] - z) ** 2, w = 1 / ((d + 500) * (d + 500)); a += q[2] * w; b += w; if (d < dm) dm = d; }
+      dist[k] = Math.sqrt(dm); off[k] = a / b * smoothstep(420, 70, dist[k]);
+    }
+    for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) {
+      const x = -H + i * MAP_CELL, z = -H + j * MAP_CELL, gx = i * MAP_CELL / G, gz = j * MAP_CELL / G, a = Math.floor(gx), b = Math.floor(gz), u = gx - a, w = gz - b, q = b * gn + a;
+      const D = lerp(lerp(dist[q], dist[q + 1], u), lerp(dist[q + gn], dist[q + gn + 1], u), w);
+      h[k] = this.natural(x, z) + lerp(lerp(off[q], off[q + 1], u), lerp(off[q + gn], off[q + gn + 1], u), w) + this.knolls(x, z) * smoothstep(22, 210, D);
+    }
+    // what the track asks of the land beside it. Right by the road: its nearest sample, exactly; further out the mean of all
+    // samples about, the near ones counting most — so there is no step where another part of the track becomes the nearest
+    const R = 96, rc = Math.ceil(R / MAP_CELL), d1 = new Float32Array(M).fill(1e9), n1 = new Int32Array(M).fill(-1), sy = new Float64Array(M), sw = new Float64Array(M), SLAB = 8;
+    let room = new Float32Array(M).fill(-60), gO = new Float32Array(M).fill(-12), tO = new Float32Array(M).fill(-12);   // run-off, gravel and asphalt: a union of slabs across the track, one a sample
+    for (let i = 0; i < N; i++) {
+      const X = T.x[i], Z = T.z[i], tx = T.tx[i], tz = T.tz[i], hw = T.w[i] / 2, bk = T.bank[i], Y = T.y[i], ci = Math.round((X + H) / MAP_CELL), cj = Math.round((Z + H) / MAP_CELL);
+      for (let j = Math.max(0, cj - rc); j <= Math.min(V - 1, cj + rc); j++) for (let q = Math.max(0, ci - rc); q <= Math.min(V - 1, ci + rc); q++) {
+        const k = j * V + q, dx = -H + q * MAP_CELL - X, dz = -H + j * MAP_CELL - Z, d = dx * dx + dz * dz; if (d > R * R) continue;
+        const o = dz * tx - dx * tz, w = 1 / ((d + 30) * (d + 30) * (d + 30)); sw[k] += w; sy[k] += w * (Y - bk * clamp(o, -hw - 2, hw + 2)); if (d < d1[k]) { d1[k] = d; n1[k] = i; }
+        if (Math.abs(dx * tx + dz * tz) < SLAB) { const e = hw - Math.abs(o), r = o > 0; room[k] = Math.max(room[k], e + (r ? T.runR[i] : T.runL[i])); gO[k] = Math.max(gO[k], e + (r ? T.trapR[i] : T.trapL[i])); tO[k] = Math.max(tO[k], e + (r ? T.tarR[i] : T.tarL[i])); }
+      }
+    }
+    room = this.soften(room, 2); gO = this.soften(gO, 1); tO = this.soften(tO, 2); this.room = room;
+    const E = this.edge = new Float32Array(M).fill(60), trap = this.trap = new Float32Array(M).fill(-6), tar = this.tar = new Float32Array(M).fill(-6);
+    for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) {
+      const n = n1[k]; if (n < 0) continue;
+      const dx = -H + i * MAP_CELL - T.x[n], dz = -H + j * MAP_CELL - T.z[n], o = dz * T.tx[n] - dx * T.tz[n], al = dx * T.tx[n] + dz * T.tz[n], m = (n + (al > 0 ? 1 : N - 1)) % N, e = Math.max(Math.abs(o), Math.hypot(dx, dz) - ds) - T.w[n] / 2;
+      const y = lerp(lerp(this.road(T, n, o), this.road(T, m, o), clamp(Math.abs(al) / ds, 0, 1)), sy[k] / sw[k] - 0.05, smoothstep(2, 16, e)) - BED, fall = clamp(Math.abs(h[k] - y) * 2.8, 12, 52);
+      h[k] = lerp(h[k], y, e < 2.5 ? 1 : smoothstep(-fall, 0, room[k])); E[k] = Math.min(60, e);
+      trap[k] = Math.max(-6, Math.min(e - 4.5, gO[k] + 2.6)); tar[k] = Math.max(-6, Math.min(e + 2, gO[k] > tO[k] ? -6 : tO[k]));
+    }
+    this.relief(); this.cover(T, p);
+  },
+  /* a field's corners rounded: n passes of a 3 × 3 mean */
+  soften(a, n) { const V = this.v; for (; n > 0; n--) { const b = Float32Array.from(a); for (let j = 1; j < V - 1; j++) for (let i = 1, k = j * V + 1; i < V - 1; i++, k++) b[k] = (a[k] * 2 + a[k - 1] + a[k + 1] + a[k - V] + a[k + V] + (a[k - V - 1] + a[k - V + 1] + a[k + V - 1] + a[k + V + 1]) * 0.5) / 8; a = b; } return a; },
+  /* hollow (0) … ridge (1): how high a place lies against what is round it, 60 m and 180 m about */
+  relief() {
+    const V = this.v, h = this.h, r = this.rise = new Float32Array(V * V), st = 4, n = Math.ceil(V / st) + 1, c = new Float32Array(n * n), at = (i, j) => h[clamp(j, 0, V - 1) * V + clamp(i, 0, V - 1)];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let s = 0; for (const R of [15, 45]) { let a = 0; for (let q = 0; q < 8; q++) a += at(i * st + Math.round(Math.cos(q / 8 * TAU) * R), j * st + Math.round(Math.sin(q / 8 * TAU) * R)); s += (at(i * st, j * st) - a / 8) / R; } c[j * n + i] = s; }
+    for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) { const a = Math.floor(i / st), b = Math.floor(j / st), u = i / st - a, w = j / st - b, q = b * n + a; r[k] = clamp(0.5 + 3.2 * lerp(lerp(c[q], c[q + 1], u), lerp(c[q + n], c[q + n + 1], u), w), 0, 1); }
+  },
+  wood(x, z) { const s = this.s, wx = x + (vnoise(x / 170, z / 170, s + 20) - 0.5) * 90, wz = z + (vnoise(x / 170, z / 170, s + 21) - 0.5) * 90; return vnoise(wx / 310, wz / 310, s + 22) * 0.58 + vnoise(wx / 120, wz / 120, s + 23) * 0.3 + vnoise(x / 42, z / 42, s + 24) * 0.12; },
+  woodAt(x, z) { return smoothstep(this.ft - 0.014, this.ft + 0.02, this.wood(x, z)); },
+  /* woods, dry grass, and where the trees stand */
+  cover(T, p) {
+    const V = this.v, M = V * V, H = this.half, s = this.s, rng = mulberry32(p.seed ^ 0x7ee5), f = this.forest = new Float32Array(M), c = this.conifer = new Float32Array(M), d = this.dry = new Float32Array(M), share = this.share = lerp(0.34, 0.64, rng()), up = this.up = lerp(0.3, 0.62, rng());
+    for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) { const x = -H + i * MAP_CELL, z = -H + j * MAP_CELL; f[k] = this.wood(x, z); c[k] = vnoise(x / 260, z / 260, s + 25) * 0.75 + vnoise(x / 60, z / 60, s + 27) * 0.25; d[k] = vnoise(x / 230, z / 230, s + 26); }
+    const q = []; for (let k = 0; k < M; k += 41) q.push(f[k]); q.sort((a, b) => a - b); const t = this.ft = q[Math.floor(q.length * (1 - share))];   // the threshold that gives this map its share of woods
+    for (let k = 0; k < M; k++) { f[k] = smoothstep(t - 0.014, t + 0.02, f[k]); c[k] = smoothstep(up - 0.05, up + 0.05, c[k]); d[k] = smoothstep(0.48, 0.76, d[k]); }
+    const SP = clamp(Math.sqrt(4 * H * H * share / 66000), 6, 9.5), out = [];
+    for (let z = -H + SP / 2; z < H; z += SP) for (let x = -H + SP / 2; x < H; x += SP) {
+      const px = x + (rng() - 0.5) * SP * 0.95, pz = z + (rng() - 0.5) * SP * 0.95, a = rng(), b = rng(), e = rng(), g = rng(), F = this.sample(f, px, pz), D = this.sample(this.edge, px, pz);
+      if (D < 12 || this.sample(this.room, px, pz) > -4.5) continue;      // nothing grows on the track, its run-off or the paddock
+      const con = this.sample(c, px, pz); let kind;
+      if (a < F * 0.93) kind = con > 0.5 ? (b < 0.9 ? 1 : 0) : b < 0.07 ? 1 : 0; else if (F > 0.04 && F < 0.9 && a < 0.2 + F * 0.5) kind = 2; else if (a > 0.988) kind = b < 0.5 ? 2 : 0; else continue;
+      out.push(px, pz, kind, e, g);
+    }
+    this.trees = Float32Array.from(out);   // x, z, kind (0 broadleaf, 1 conifer, 2 bush), size 0..1, turn 0..1
+  },
+  sample(a, x, z) {
+    const V = this.v, gx = clamp((x + this.half) / MAP_CELL, 0, this.n - 1e-3), gz = clamp((z + this.half) / MAP_CELL, 0, this.n - 1e-3), i = Math.floor(gx), j = Math.floor(gz), u = gx - i, w = gz - j, k = j * V + i;
+    return lerp(lerp(a[k], a[k + 1], u), lerp(a[k + V], a[k + V + 1], u), w);
+  }
+};
+/* the ground's height: exactly the mesh's triangles (each quad split along b-c: a b / c d), so nothing floats or sinks */
+function groundH(x, z) {
+  const V = MAP.v, H = MAP.h, gx = clamp((x + MAP.half) / MAP_CELL, 0, MAP.n - 1e-3), gz = clamp((z + MAP.half) / MAP_CELL, 0, MAP.n - 1e-3), i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, k = j * V + i;
+  const a = H[k], b = H[k + 1], c = H[k + V], d = H[k + V + 1];
+  return u + v < 1 ? a + u * (b - a) + v * (c - a) : d + (1 - u) * (c - d) + (1 - v) * (b - d);
+}

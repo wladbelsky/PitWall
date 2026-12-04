@@ -1,0 +1,308 @@
+'use strict';
+/* ===== The circuit generator =====
+   TRACKGEN.build({ seed, len, elev, cx }) → a closed circuit as plain data. Three dials:
+     len   length of a lap, km (2–10)
+     elev  0..1 how much it climbs and falls (a few metres … some 150 m)
+     cx    0..1 complexity: how many corners, and how many of them are tight. A simple track still has a hard braking
+           zone and may have a chicane; a complex one still has its long straight.
+   How: the outline of a cluster of honeycomb cells (a loop that folds in on itself and never crosses), its corners
+   simplified → folds, chicanes, esses and kinks put into its edges → every corner rounded with a radius of its own →
+   scaled to the length → the best of several. The heights come after (js/mapgen.js: the track lies on the land).
+   Sides: `o` is metres to the RIGHT of the centre line; a positive curvature turns right; seen from above, x right, z down. */
+const TRACK_DS = 2;        // m between the samples of the centre line
+const TG = {
+  clear: 48,               // m between two parts of the track that are not neighbours along it, centre to centre
+  minR: 11,                // m, the tightest corner
+  width: [11.5, 14],       // m
+  wantCorners: cx => lerp(1.7, 4, cx),       // a km
+  wantSlow: cx => lerp(0.16, 0.46, cx),        // the share of corners under SLOW_R
+  tries: 260, good: 9
+};
+const SLOW_R = 42;
+
+/* ---- the plan: a polygon ---- */
+const HEX_DIR = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
+function hexCluster(rng, K, spread) {
+  const key = (q, r) => q + ',' + r, set = new Map([[key(0, 0), [0, 0]]]);
+  while (set.size < K) {
+    const cand = new Map();
+    for (const [q, r] of set.values()) for (const [a, b] of HEX_DIR) { const k = key(q + a, r + b); if (!set.has(k)) cand.set(k, [q + a, r + b]); }
+    const list = []; let sum = 0;
+    for (const [q, r] of cand.values()) {
+      let runs = 0, n = 0; const on = HEX_DIR.map(([a, b]) => set.has(key(q + a, r + b)));
+      for (let i = 0; i < 6; i++) { if (on[i]) n++; if (on[i] && !on[(i + 5) % 6]) runs++; }
+      if (runs !== 1 || n > 4) continue;                         // keeps the cluster without holes and pinches
+      const x = Math.sqrt(3) * (q + r / 2), y = 1.5 * r, w = Math.exp((n - 1) * lerp(1.1, -1.5, spread)) / (1 + 0.05 * (x * x + y * y));
+      list.push([q, r, w]); sum += w;
+    }
+    if (!list.length) break;
+    let t = rng() * sum, p = list[0]; for (const c of list) { p = c; if ((t -= c[2]) <= 0) break; }
+    set.set(key(p[0], p[1]), [p[0], p[1]]);
+  }
+  // its outline: the sides no other cell shares, chained
+  const next = new Map(), pos = new Map(), ck = (x, y) => Math.round(x / (Math.sqrt(3) / 2)) + ',' + Math.round(y * 2);
+  const corner = (q, r, i) => { const a = (60 * i - 30) * DEG, x = Math.sqrt(3) * (q + r / 2) + Math.cos(a), y = 1.5 * r + Math.sin(a), k = ck(x, y); if (!pos.has(k)) pos.set(k, [x, y]); return k; };
+  for (const [q, r] of set.values()) for (let i = 0; i < 6; i++) if (!set.has(key(q + HEX_DIR[i][0], r + HEX_DIR[i][1]))) next.set(corner(q, r, i), corner(q, r, i + 1));
+  const first = next.keys().next().value, out = []; let k = first;
+  do { out.push(pos.get(k).slice()); k = next.get(k); } while (k !== first && out.length < 400);
+  return out;
+}
+/* a closed polygon simplified (Ramer–Douglas–Peucker between its two farthest corners) */
+function simplifyLoop(P, eps) {
+  let a = 0, b = 1, best = 0; for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const d = Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]); if (d > best) { best = d; a = i; b = j; } }
+  const rdp = Q => {
+    const [x0, y0] = Q[0], [x1, y1] = Q[Q.length - 1], L = Math.hypot(x1 - x0, y1 - y0) || 1; let m = 0, mi = 0;
+    for (let i = 1; i < Q.length - 1; i++) { const d = Math.abs((Q[i][0] - x0) * (y1 - y0) - (Q[i][1] - y0) * (x1 - x0)) / L; if (d > m) { m = d; mi = i; } }
+    return m > eps ? rdp(Q.slice(0, mi + 1)).slice(0, -1).concat(rdp(Q.slice(mi))) : [Q[0], Q[Q.length - 1]];
+  };
+  return rdp(P.slice(a, b + 1)).slice(0, -1).concat(rdp(P.slice(b).concat(P.slice(0, a + 1))).slice(0, -1));
+}
+const segHit = (a, b, c, d) => { const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
+function simplePoly(P) { const n = P.length; for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) if ((j + 1) % n !== i && segHit(P[i], P[(i + 1) % n], P[j], P[(j + 1) % n])) return false; return true; }
+/* the polygon of one try, in metres at `scale` m a cell. A vertex: [x, z, radius wanted (0: drawn by its angle), kind] */
+function planPoly(base, scale, seed, cx, main) {
+  const rng = mulberry32(seed), n = base.length, P = base.map(p => [p[0] * scale, p[1] * scale]), out = [];
+  const E = i => Math.hypot(P[(i + 1) % n][0] - P[i][0], P[(i + 1) % n][1] - P[i][1]);
+  const order = P.map((_, i) => i).sort((a, b) => E(b) - E(a)), chic = new Set(); let folds = 0;
+  const maxFolds = cx < 0.3 ? 0 : cx < 0.6 ? 1 : 2, pCh = lerp(0.62, 0.42, cx);
+  for (const i of order) if (i !== main && E(i) > 430 && chic.size < 2 && rng() < pCh * (chic.size ? 0.35 : 1)) chic.add(i);
+  for (let i = 0; i < n; i++) {
+    const a = P[i], b = P[(i + 1) % n], L = E(i), tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, rx = -tz, rz = tx;
+    const at = (s, o, R, k) => out.push([a[0] + tx * s + rx * o, a[1] + tz * s + rz * o, R || 0, k || '']);
+    at(0, 0, base[i][2] || 0);
+    const r0 = rng(), r1 = rng(), r2 = rng(), r3 = rng(), r4 = rng(), sg = r4 < 0.5 ? -1 : 1;   // the same draws whatever the branch: a change of scale keeps the character
+    if (i === main) continue;
+    if (chic.has(i)) {                                           // a chicane: a quick left-right, the straight goes on beside itself — or a bus stop, back onto its line
+      const s = L * lerp(0.42, 0.72, r0), d = lerp(13, 21, r1) * sg, l = lerp(15, 30, r2), R = lerp(13, 26, r3);
+      if (r2 < 0.45 || L < 560) { at(s, 0, R, 'chicane'); at(s + l, d, R, 'chicane'); if (L - s - l > 90) at(s + l + 60, d * 0.97, 400); }
+      else { const m = lerp(34, 60, r1); at(s, 0, R, 'chicane'); at(s + l, d, R, 'chicane'); at(s + l + m, d, R, 'chicane'); at(s + 2 * l + m, 0, R, 'chicane'); }
+    } else if (L > 420 && folds < maxFolds && r0 < lerp(0.1, 0.6, cx)) {   // a fold: off the edge, round a hairpin and back
+      folds++; const g = lerp(120, 240, r1), D = Math.min(lerp(160, 330, r2), L * 0.6), s = L * lerp(0.34, 0.6, r3), sk = (r4 * 7 % 1 - 0.5) * D * 1.1, tip = lerp(62, 105, r2);   // leaning over, narrower at its tip
+      at(s - g / 2, 0, lerp(30, 90, r1)); at(s - tip / 2 + sk, D * sg, 0, 'hairpin'); at(s + tip / 2 + sk, D * lerp(0.8, 1.12, r3) * sg, 0, 'hairpin'); at(s + g / 2 + 18, 0, lerp(30, 110, r2));
+    } else if (L > 250 && r0 < lerp(0.1, 0.5, cx)) {            // esses: from side to side
+      const m = clamp(Math.floor(L / lerp(120, 82, r1)) - 1, 2, 2 + Math.round(cx * 3)), st = Math.min(L * 0.8 / (m + 1), 120), s0 = (L - st * (m - 1)) / 2;
+      for (let k = 0; k < m; k++) at(s0 + k * st, (k % 2 ? -1 : 1) * sg * lerp(0.13, 0.26, r2) * st, lerp(40, 105, r3) * (0.8 + 0.5 * ((r1 * 13 + k * 0.37) % 1)), 'esses');
+    } else if (L > 170 && r0 > 0.3) at(L * lerp(0.36, 0.64, r1), sg * L * lerp(0.035, 0.11, r2), lerp(300, 1100, r3), 'kink');   // a bend taken flat: few straights are dead straight
+  }
+  return out;
+}
+/* every corner of the polygon gets its radius; null if one does not fit. → [{ p, R, t, th }] */
+function roundPoly(P, seed, cx) {
+  const rng = mulberry32(seed ^ 0x2f6e2b1), n = P.length, out = [], len = P.map((p, i) => Math.hypot(P[(i + 1) % n][0] - p[0], P[(i + 1) % n][1] - p[1]));
+  for (let i = 0; i < n; i++) {
+    const a = P[(i + n - 1) % n], p = P[i], b = P[(i + 1) % n], la = len[(i + n - 1) % n], lb = len[i];
+    const th = angleWrap(Math.atan2(b[1] - p[1], b[0] - p[0]) - Math.atan2(p[1] - a[1], p[0] - a[0])), T = Math.abs(th), u = rng(), v = rng();
+    if (T > 164 * DEG || la < 6 || lb < 6) return null;
+    const pSlow = lerp(0.2, 0.46, cx), pMed = lerp(0.38, 0.36, cx);
+    let R = p[2]; if (!R) R = T < 24 * DEG ? lerp(160, 520, v) : u < pSlow ? lerp(14, 34, v) : u < pSlow + pMed ? lerp(40, 92, v) : lerp(100, 260, v);
+    if (p[3] === 'hairpin') R = lerp(16, 40, v); if (T > 118 * DEG) R = Math.min(R, 46);
+    const room = Math.min(la, lb) * 0.47, k = Math.tan(T / 2); if (R * k > room) R = room / k;
+    if (R < TG.minR * 0.95 && T > 8 * DEG) return null;
+    out.push({ x: p[0], z: p[1], R, th, t: R * k });
+  }
+  return out;
+}
+const roundLen = (P, C) => { let L = 0; for (let i = 0; i < P.length; i++) { const j = (i + 1) % P.length; L += Math.hypot(P[j][0] - P[i][0], P[j][1] - P[i][1]) - 2 * C[i].t + C[i].R * Math.abs(C[i].th); } return L; };
+/* the rounded polygon as points every `ds` m or so */
+function roundPts(C, ds) {
+  const out = [], n = C.length;
+  for (let i = 0; i < n; i++) {
+    const c = C[i], b = C[(i + 1) % n], a = C[(i + n - 1) % n];
+    const ha = Math.atan2(c.z - a.z, c.x - a.x), hb = Math.atan2(b.z - c.z, b.x - c.x), T = Math.abs(c.th), m = Math.max(1, Math.ceil(c.R * T / ds)), sg = Math.sign(c.th) || 1;
+    const sx = c.x - Math.cos(ha) * c.t, sz = c.z - Math.sin(ha) * c.t, ox = sx - Math.sin(ha) * c.R * sg, oz = sz + Math.cos(ha) * c.R * sg;   // the arc's centre: to the right for a right turn
+    for (let k = 0; k <= m; k++) { const h = ha + c.th * k / m; out.push([ox + Math.sin(h) * c.R * sg, oz - Math.cos(h) * c.R * sg]); }
+    const ex = c.x + Math.cos(hb) * c.t, ez = c.z + Math.sin(hb) * c.t, L = Math.hypot(b.x - c.x, b.z - c.z) - c.t - b.t, q = Math.floor(L / ds);
+    for (let k = 1; k < q; k++) out.push([ex + Math.cos(hb) * L * k / q, ez + Math.sin(hb) * L * k / q]);
+  }
+  return out;
+}
+/* a closed line laid out again in n even steps */
+function resampleLoop(P, ds) {
+  const n = P.length, S = [0]; for (let i = 0; i < n; i++) { const b = P[(i + 1) % n]; S.push(S[i] + Math.hypot(b[0] - P[i][0], b[1] - P[i][1])); }
+  const L = S[n], N = Math.round(L / ds), x = new Float64Array(N), z = new Float64Array(N);
+  for (let i = 0, k = 0; i < N; i++) { const s = L * i / N; while (S[k + 1] < s) k++; const t = (s - S[k]) / (S[k + 1] - S[k] || 1), a = P[k], b = P[(k + 1) % n]; x[i] = lerp(a[0], b[0], t); z[i] = lerp(a[1], b[1], t); }
+  return { x, z, N, L, ds: L / N };
+}
+/* heading, normal and curvature of a closed line of even steps */
+function measure(T) {
+  const { x, z, N } = T; let L = 0; for (let i = 0; i < N; i++) { const j = (i + 1) % N; L += Math.hypot(x[j] - x[i], z[j] - z[i]); } T.L = L; T.ds = L / N;
+  T.tx = new Float64Array(N); T.tz = new Float64Array(N); const k = new Float64Array(N);
+  for (let i = 0; i < N; i++) { const a = (i + N - 1) % N, b = (i + 1) % N, dx = x[b] - x[a], dz = z[b] - z[a], l = Math.hypot(dx, dz); T.tx[i] = dx / l; T.tz[i] = dz / l; }
+  for (let i = 0; i < N; i++) { const a = (i + N - 1) % N, b = (i + 1) % N; k[i] = Math.asin(clamp(T.tx[a] * T.tz[b] - T.tz[a] * T.tx[b], -1, 1)) / (2 * T.ds); }
+  T.k = smoothLoop(k, 1.5); return T;
+}
+/* corners easing in and out: tight ones are smoothed a little, wide ones more */
+function ease(T) {
+  const { N, ds } = T, w = new Float64Array(N); for (let i = 0; i < N; i++) w[i] = smoothstep(1 / 45, 1 / 150, Math.abs(T.k[i]));
+  let m = Float64Array.from(w); const r = Math.round(26 / ds); for (let i = 0; i < N; i++) for (let j = -r; j <= r; j += 2) m[i] = Math.min(m[i], w[(i + j + N) % N]);   // a tight corner keeps its neighbourhood
+  m = smoothLoop(m, 10 / ds); const xs = smoothLoop(T.x, 3.2 / ds), zs = smoothLoop(T.z, 3.2 / ds), xb = smoothLoop(T.x, 17 / ds), zb = smoothLoop(T.z, 17 / ds);
+  for (let i = 0; i < N; i++) { T.x[i] = lerp(xs[i], xb[i], m[i]); T.z[i] = lerp(zs[i], zb[i], m[i]); }
+  return T;
+}
+/* the nearest other part of the track for every sample (parts closer than `skip` m along it do not count) */
+function clearance(T, skip = 150, step = 5) {
+  const { x, z, N, ds } = T, out = new Float64Array(N).fill(1e9), sk = skip / ds; let min = 1e9;
+  for (let i = 0; i < N; i += step) { for (let j = i + step; j < N; j += step) { const a = j - i; if (Math.min(a, N - a) < sk) continue; const d = Math.hypot(x[i] - x[j], z[i] - z[j]); if (d < out[i]) out[i] = d; if (d < out[j]) out[j] = d; if (d < min) min = d; } }
+  for (let i = 0; i < N; i++) if (i % step) { const a = i - i % step, b = (a + step) % N < step && a + step >= N ? 0 : a + step; out[i] = Math.min(out[a], out[b]); }
+  T.clear = out; return min;
+}
+/* the corners: stretches that keep turning one way. [{ i0, i1, ia (the tightest), R, ang (rad, + right) }] */
+function findCorners(T) {
+  const { N, ds, k } = T, K = 1 / 420, runs = []; let st = 0; while (st < N && Math.abs(k[st]) > K) st++; if (st === N) st = 0;
+  for (let n = 0, cur = null; n <= N; n++) {
+    const i = (st + n) % N, s = n < N && Math.abs(k[i]) > K ? Math.sign(k[i]) : 0;
+    if (cur && s !== cur.sg) { runs.push(cur); cur = null; }
+    if (s && !cur) cur = { i0: st + n, i1: st + n, sg: s, ang: 0, km: 0, ia: 0 };
+    if (cur) { cur.i1 = st + n; cur.ang += k[i] * ds; if (Math.abs(k[i]) > cur.km) { cur.km = Math.abs(k[i]); cur.ia = st + n; } }
+  }
+  const out = [];
+  for (const r of runs) { const p = out[out.length - 1]; if (p && p.sg === r.sg && (r.i0 - p.i1) * ds < 24) { p.i1 = r.i1; p.ang += r.ang; if (r.km > p.km) { p.km = r.km; p.ia = r.ia; } } else out.push(r); }
+  return out.filter(c => Math.abs(c.ang) > 13 * DEG).map(c => ({ i0: c.i0 % N, i1: c.i1 % N, ia: c.ia % N, n: c.i1 - c.i0 + 1, R: 1 / c.km, ang: c.ang }));
+}
+/* ---- the racing line: the offset of least bending within the track, coarse to fine ---- */
+function racingLine(T, margin = 1.35) {
+  const { N } = T; let o = null, M = 0;
+  for (const st of [12, 6, 3]) {
+    const n = Math.floor(N / st), q = new Float64Array(n), ix = new Int32Array(n), lim = new Float64Array(n);
+    for (let i = 0; i < n; i++) { ix[i] = Math.round(i * N / n) % N; lim[i] = T.w[ix[i]] / 2 - margin; q[i] = o ? (() => { const f = i * M / n, a = Math.floor(f) % M; return lerp(o[a], o[(a + 1) % M], f - Math.floor(f)); })() : 0; }
+    const X = new Float64Array(n), Z = new Float64Array(n), rx = new Float64Array(n), rz = new Float64Array(n);
+    for (let i = 0; i < n; i++) { rx[i] = -T.tz[ix[i]]; rz[i] = T.tx[ix[i]]; X[i] = T.x[ix[i]] + rx[i] * q[i]; Z[i] = T.z[ix[i]] + rz[i] * q[i]; }
+    for (let it = 0, its = st === 12 ? 4000 : st === 6 ? 1600 : 500; it < its; it++) for (let i = 0; i < n; i++) {
+      const a = (i + n - 2) % n, b = (i + n - 1) % n, c = (i + 1) % n, d = (i + 2) % n;
+      const gx = (4 * (X[b] + X[c]) - X[a] - X[d]) / 6 - X[i], gz = (4 * (Z[b] + Z[c]) - Z[a] - Z[d]) / 6 - Z[i];   // the point that bends the line least, its neighbours held
+      const v = clamp(q[i] + (gx * rx[i] + gz * rz[i]) * 1.25, -lim[i], lim[i]); q[i] = v; X[i] = T.x[ix[i]] + rx[i] * v; Z[i] = T.z[ix[i]] + rz[i] * v;
+    }
+    o = q; M = n;
+  }
+  const full = new Float64Array(N); for (let i = 0; i < N; i++) { const f = i * M / N, a = Math.floor(f) % M; full[i] = lerp(o[a], o[(a + 1) % M], f - Math.floor(f)); }
+  return smoothLoop(full, 2);
+}
+/* how fast a GT car goes round: grip with a little downforce, power, brakes; two laps so the ends meet */
+const CAR = { grip: 14.4, aero: 0.0017, gripMax: 21, pow: 272, drag: 0.0006, acc: 5.8, brake: 13, brakeAero: 0.0014, vmax: 77 };
+function speedProfile(T) {
+  const { N, ds, line } = T, X = new Float64Array(N), Z = new Float64Array(N), v = new Float64Array(N), thr = new Float64Array(N), brk = new Float64Array(N), seg = new Float64Array(N);
+  for (let i = 0; i < N; i++) { X[i] = T.x[i] - T.tz[i] * line[i]; Z[i] = T.z[i] + T.tx[i] * line[i]; }
+  const K = new Float64Array(N), st = 3; for (let i = 0; i < N; i++) { const a = (i + N - st) % N, b = (i + st) % N, ax = X[i] - X[a], az = Z[i] - Z[a], bx = X[b] - X[i], bz = Z[b] - Z[i]; K[i] = Math.atan2(ax * bz - az * bx, ax * bx + az * bz) / ((Math.hypot(ax, az) + Math.hypot(bx, bz)) / 2); seg[i] = Math.hypot(X[(i + 1) % N] - X[i], Z[(i + 1) % N] - Z[i]); }
+  const Ks = smoothLoop(K, 2.5);
+  for (let i = 0; i < N; i++) { const k = Math.abs(Ks[i]), d = k - CAR.aero; v[i] = Math.min(CAR.vmax, Math.sqrt(Math.min(d > 1e-5 ? CAR.grip / d : 1e6, CAR.gripMax / Math.max(k, 1e-5)))); }
+  const top = Float64Array.from(v);
+  for (let n = 2 * N; n > 0; n--) { const i = n % N, j = (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * seg[i] * (CAR.brake + CAR.brakeAero * v[j] * v[j]))); }
+  for (let n = 0; n < 2 * N; n++) { const i = n % N, j = (i + 1) % N, a = Math.min(CAR.acc, CAR.pow / v[i]) - CAR.drag * v[i] * v[i]; v[j] = Math.min(v[j], Math.sqrt(Math.max(1, v[i] * v[i] + 2 * seg[i] * Math.max(a, -1)))); }
+  let t = 0, full = 0; for (let i = 0; i < N; i++) { const j = (i + 1) % N, a = (v[j] * v[j] - v[i] * v[i]) / (2 * seg[i]); t += seg[i] / Math.max(1, (v[i] + v[j]) / 2); thr[i] = a > -0.6 && v[i] < top[i] * 0.985 || v[i] > CAR.vmax * 0.97 ? 1 : 0; brk[i] = clamp(-a / 12, 0, 1); full += thr[i]; }
+  T.v = v; T.brk = smoothLoop(brk, 4); T.lap = t; T.full = full / N; return T;
+}
+
+const TRACKGEN = {
+  /* the dials a seed rolls by itself (a race calendar's random track) */
+  roll(seed) { const r = mulberry32(seed ^ 0x5eed); return { seed, len: +(r() < 0.1 ? lerp(7, 10, r()) : lerp(2.2, 6.8, (r() + r()) / 2)).toFixed(2), elev: +(r() ** 1.2).toFixed(2), cx: +r().toFixed(2) }; },
+  /* the plan of one try, or null */
+  attempt(seed, len, cx) {
+    const rng = mulberry32(seed), L = len * 1000, lf = clamp((len - 2) / 6, 0, 1.3);
+    const K = Math.max(2, Math.round(lerp(2.4, 6.2, cx) * lerp(0.62, 1.4, lf) + rng() * 2)), spread = clamp(lerp(0.1, 0.85, cx) + (rng() - 0.5) * 0.4, 0, 1);
+    const jit = rng() * 0.12 + 0.2; let B = hexCluster(rng, K, spread).map(p => [p[0] + (rng() - 0.5) * 2 * jit, p[1] + (rng() - 0.5) * 2 * jit]);
+    B = simplifyLoop(B, lerp(0.6, 0.42, cx) * lerp(0.85, 1.2, rng()));
+    const sx = lerp(1, 1.75, rng() ** 1.4), rot = rng() * TAU, c = Math.cos(rot), s = Math.sin(rot), mir = rng() < 0.3 ? -1 : 1;
+    B = B.map(([x, y]) => { x *= sx * mir; return [x * c - y * s, x * s + y * c]; }); if (mir < 0) B.reverse();   // seven circuits in ten run clockwise… the outline does, and a mirrored one stays so
+    if (rng() < 0.3) B.reverse();
+    if (B.length < 4 || !simplePoly(B)) return null;
+    B = this.sweep(B, rng, lerp(0.72, 0.42, cx));
+    const n = B.length, E = B.map((p, i) => Math.hypot(B[(i + 1) % n][0] - p[0], B[(i + 1) % n][1] - p[1])), main = E.indexOf(Math.max(...E)), per = E.reduce((a, b) => a + b, 0);
+    // the scale that gives the length (the features are in metres, so it is found by steps)
+    const sub = (seed ^ 0x9e3779b9) >>> 0; let k = L / per, P, C;
+    for (let it = 0; it < 14; it++) { P = planPoly(B, k, sub, cx, main); C = roundPoly(P, sub, cx); if (!C) { k *= 1.03; continue; } const r = L / roundLen(P, C); if (Math.abs(r - 1) < 0.004) break; k *= lerp(1, r, 0.8); }
+    if (!C || !simplePoly(P)) return null;
+    const fit = L / roundLen(P, C); if (Math.abs(fit - 1) > 0.06) return null;
+    let T = resampleLoop(roundPts(C, TRACK_DS), TRACK_DS); measure(T); ease(T);
+    const f = L / measure(T).L; let cxm = 0, czm = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.x[i]); x1 = Math.max(x1, T.x[i]); z0 = Math.min(z0, T.z[i]); z1 = Math.max(z1, T.z[i]); }
+    cxm = (x0 + x1) / 2; czm = (z0 + z1) / 2; const pts = []; for (let i = 0; i < T.N; i++) pts.push([(T.x[i] - cxm) * f, (T.z[i] - czm) * f]);
+    T = measure(resampleLoop(pts, TRACK_DS)); T.hx = (x1 - x0) / 2 * f; T.hz = (z1 - z0) / 2 * f;
+    let km = 0; for (let i = 0; i < T.N; i++) km = Math.max(km, Math.abs(T.k[i])); if (km > 1 / TG.minR) return null;
+    if (clearance(T) < TG.clear) return null;
+    T.minR = 1 / km; T.corners = findCorners(T); return T;
+  },
+  /* some corners become long sweeps: the corner cut off, two wider ones in its place (a double apex, a carousel, a tightening bend) */
+  sweep(B, rng, p) {
+    const n = B.length, E = B.map((q, i) => Math.hypot(B[(i + 1) % n][0] - q[0], B[(i + 1) % n][1] - q[1])), m = E.indexOf(Math.max(...E)), out = [];
+    for (let i = 0; i < n; i++) {
+      const a = B[(i + n - 1) % n], q = B[i], b = B[(i + 1) % n], T = Math.abs(angleWrap(Math.atan2(b[1] - q[1], b[0] - q[0]) - Math.atan2(q[1] - a[1], q[0] - a[0]))), u = rng(), f = lerp(0.14, 0.4, rng()), g = lerp(0.14, 0.4, rng()), v = rng(), w = rng();
+      if (u > p || T < 48 * DEG) { out.push(q); continue; }
+      const fa = (i + n - 1) % n === m ? f * 0.35 : f, fb = i === m ? g * 0.35 : g;
+      out.push([lerp(q[0], a[0], fa), lerp(q[1], a[1], fa), lerp(55, 260, v * v)], [lerp(q[0], b[0], fb), lerp(q[1], b[1], fb), lerp(55, 260, w * w)]);
+    }
+    return out;
+  },
+  /* how near a plan comes to what its complexity asks for (the less the better) */
+  score(T, len, cx) {
+    const n = T.corners.length / len, slow = T.corners.filter(c => c.R < SLOW_R).length / Math.max(1, T.corners.length); let st = 0, run = 0;
+    for (let i = 0; i < 2 * T.N; i++) { run = Math.abs(T.k[i % T.N]) < 1 / 700 ? run + T.ds : 0; if (run > st) st = run; } T.straight = Math.min(st, T.L);
+    const want = clamp(T.L * 0.13, 380, 1050), hard = T.corners.some(c => c.R < SLOW_R && Math.abs(c.ang) > 50 * DEG) ? 0 : 1.2;
+    return Math.abs(n - TG.wantCorners(cx)) / 0.8 + Math.abs(slow - TG.wantSlow(cx)) * 3 + Math.max(0, want - st) / 200 + Math.max(0, st - 1250) / 260 + hard + Math.max(0, Math.max(T.hx, T.hz) / Math.sqrt(T.L * 130) - 1.25) * 2;
+  },
+  /* the plan: the best of the first good ones */
+  plan(seed, len, cx) {
+    let best = null, bs = 1e9, good = 0;
+    for (let t = 0; t < TG.tries * 4 && (good < TG.good || !best); t++) {
+      const s = Math.imul(seed + 1, 2654435761) + Math.imul(t, 40503) >>> 0, T = this.attempt(s, len, cx); if (!T) continue;
+      const q = this.score(T, len, cx); good++; if (q < bs) { bs = q; best = T; } if (t > TG.tries && best) break;
+    }
+    if (!best) throw new Error(`no track for seed ${seed}`);
+    best.score = bs; return best;
+  },
+  /* the start line on the longest straight; sample 0 is the line */
+  start(T) {
+    const { N, ds } = T, S = smoothLoop(T.k, 3); let best = 0, end = 0, run = 0; for (let n = 0; n < 2 * N; n++) { run = Math.abs(S[n % N]) < 1 / 650 ? run + 1 : 0; if (run > best && run <= N) { best = run; end = n; } }
+    const L = best * ds, back = clamp(L * 0.58, Math.min(L * 0.5, 200), Math.max(L * 0.5, L - 170)), z = Math.round(end - best + back / ds); const i0 = ((z % N) + N) % N;
+    for (const k of ['x', 'z', 'tx', 'tz', 'k', 'clear']) { const a = T[k], b = new Float64Array(N); for (let i = 0; i < N; i++) b[i] = a[(i + i0) % N]; T[k] = b; }
+    T.straight = { i0: -Math.round(back / ds), i1: Math.round((L - back) / ds), L }; T.corners = findCorners(T).sort((a, b) => a.ia - b.ia);
+  },
+  /* widths, the racing line, the speeds, the kerbs, the run-off: everything that follows from the plan */
+  dress(T, seed) {
+    const rng = mulberry32(seed ^ 0x7a11), { N, ds } = T, W = lerp(TG.width[0], TG.width[1], rng()), w = new Float64Array(N);
+    for (let i = 0; i < N; i++) { const s = i > N / 2 ? i - N : i; w[i] = W + (s > T.straight.i0 && s < T.straight.i1 ? 2 : 0) + (vnoise(i * ds / 420, 3.5, seed & 1023) - 0.5) * 1.4; }
+    T.w = smoothLoop(w, 22 / ds); T.line = racingLine(T); speedProfile(T);
+    T.corners.forEach((c, n) => { c.no = n + 1; c.v = T.v[c.ia]; c.s = c.ia * ds; let va = 0; for (let k = 0; k < 130 / ds; k++) va = Math.max(va, T.v[(c.i0 - k + N) % N]); c.va = va; c.kind = c.R < 24 && Math.abs(c.ang) > 100 * DEG ? 'hairpin' : c.R < SLOW_R ? 'slow' : c.R < 110 ? 'medium' : 'fast'; });
+    this.kerbs(T, rng); this.runoff(T, rng);
+    T.pit = { side: T.corners.reduce((a, c) => a + c.ang, 0) > 0 ? 1 : -1, i0: T.straight.i0, i1: T.straight.i1 };   // the pit lane's room: inside the circuit along the main straight (built in stage 3)
+    for (let s = T.pit.i0; s < T.pit.i1; s++) { const i = (s + N) % N, f = smoothstep(0, 60, (s - T.pit.i0) * ds) * smoothstep(0, 60, (T.pit.i1 - s) * ds), side = T.pit.side > 0 ? T.runR : T.runL; side[i] = Math.max(side[i], Math.min(lerp(side[i], 46, f), Math.max(8, (T.clear[i] - T.w[i]) / 2 - 2))); }
+    T.runL = smoothLoop(T.runL, 12 / ds); T.runR = smoothLoop(T.runR, 12 / ds);
+  },
+  /* kerbs lie where the cars put their wheels: where the racing line comes to the edge of the track at a corner */
+  kerbs(T, rng) {
+    const { N, ds } = T, near = new Uint8Array(N); T.kerbs = [];
+    for (const c of T.corners) { if (c.R > 330) continue; const a = c.i0 - Math.round(45 / ds), n = c.n + Math.round(130 / ds); for (let k = 0; k < n; k++) near[(a + k + N) % N] = 1; }
+    for (const side of [1, -1]) {
+      const on = i => near[i] && T.line[i] * side > T.w[i] / 2 - 2.0; let st = 0; while (st < N && on(st)) st++;
+      for (let n = 0, a = -1; n <= N; n++) { const i = (st + n) % N, q = n < N && on(i); if (q && a < 0) a = n; if (!q && a >= 0) { const l = (n - a) * ds; if (l > 5) T.kerbs.push({ a: st + a, b: st + n, side }); a = -1; } }
+    }
+    // every corner worth the name has one at its apex, whatever the line does there
+    for (const c of T.corners) if (c.R < 130 && Math.abs(c.ang) > 22 * DEG) { const m = Math.max(5 / ds, Math.min(c.n * 0.36, 26 / ds)); T.kerbs.push({ a: Math.round(c.ia - m), b: Math.round(c.ia + m), side: Math.sign(c.ang) }); }
+    // a little longer than the contact; two that nearly meet are one
+    for (const k of T.kerbs) { const e = Math.round(lerp(7, 13, rng()) / ds); k.a -= e; k.b += e; }
+    T.kerbs.sort((p, q) => p.side - q.side || p.a - q.a); T.kerbs = T.kerbs.filter((k, i, A) => { const p = A[i - 1]; if (p && p.side === k.side && k.a - p.b < 14 / ds) { k.a = p.a; k.b = Math.max(k.b, p.b); p.gone = true; } return true; }).filter(k => !k.gone);
+    for (const k of T.kerbs) { const m = Math.round((k.a + k.b) / 2 + N) % N, inner = T.k[m] * k.side > 0; k.i0 = ((k.a % N) + N) % N; k.n = Math.min(k.b - k.a, N - 1); k.inner = inner; k.wide = inner ? lerp(1.3, 1.9, rng()) : lerp(1.6, 2.6, rng()); delete k.a; delete k.b; delete k.gone; }
+  },
+  /* room beside the track (m from its edge): wide outside the corners that are braked for; gravel or asphalt in it */
+  runoff(T, rng) {
+    const { N, ds } = T; T.runL = new Float64Array(N); T.runR = new Float64Array(N); T.trapL = new Float64Array(N); T.trapR = new Float64Array(N); T.tarL = new Float64Array(N); T.tarR = new Float64Array(N);
+    for (let i = 0; i < N; i++) { T.runL[i] = 9 + vnoise(i * ds / 260, 1.5, 7) * 5; T.runR[i] = 9 + vnoise(i * ds / 260, 8.5, 9) * 5; }
+    for (const c of T.corners) {
+      const drop = c.va - c.v, need = clamp(drop * 0.75 + (c.R < 150 ? 8 : 0), 0, 40); if (need < 13) continue;
+      const R = c.ang > 0 ? T.runL : T.runR, tar = rng() < 0.3, G = tar ? (c.ang > 0 ? T.tarL : T.tarR) : c.ang > 0 ? T.trapL : T.trapR;   // outside of the corner
+      const a = Math.round(-28 / ds), b = c.n + Math.round(lerp(40, 75, rng()) / ds), n = b - a;
+      for (let k = 0; k <= n; k++) { const i = (c.i0 + a + k + N) % N, f = smoothstep(0, 0.38, k / n) * smoothstep(1, 0.45, k / n), lim = Math.max(8, (T.clear[i] - T.w[i]) / 2 - 2), r = Math.min(10 + need * f, lim); R[i] = Math.max(R[i], r); G[i] = Math.max(G[i], Math.min(need * f, r - 5)); }
+    }
+    // inside a bend there is only so much room before the other side of it
+    for (let i = 0; i < N; i++) { const r = Math.abs(T.k[i]) > 1 / 130 ? Math.max(5, 0.62 / Math.abs(T.k[i]) - T.w[i] / 2) : 99, A = T.k[i] > 0 ? [T.runR, T.trapR, T.tarR] : [T.runL, T.trapL, T.tarL]; A[0][i] = Math.min(A[0][i], r); A[1][i] = Math.min(A[1][i], r - 4); A[2][i] = Math.min(A[2][i], r - 4); }
+    for (const k of ['trapL', 'trapR', 'tarL', 'tarR']) { const a = smoothLoop(T[k], 7 / ds); for (let i = 0; i < N; i++) a[i] = a[i] < 5 ? a[i] * 2 - 5 : a[i]; T[k] = a; }   // a strip too thin to stop anything is none
+  },
+  build(p) {
+    const T = this.plan(p.seed, p.len, p.cx); this.start(T); this.dress(T, p.seed);
+    T.seed = p.seed; T.params = { seed: p.seed, len: p.len, elev: p.elev, cx: p.cx };
+    return T;
+  },
+  stats(T) {
+    const s = { km: T.L / 1000, corners: T.corners.length, slow: T.corners.filter(c => c.R < SLOW_R).length, minR: 1 / T.k.reduce((a, k) => Math.max(a, Math.abs(k)), 0), straight: T.straight.L, full: T.full, lap: T.lap, vmax: T.v.reduce((a, b) => Math.max(a, b), 0) * 3.6 };
+    if (T.y) { let lo = 1e9, hi = -1e9, up = 0, g = 0; for (let i = 0; i < T.N; i++) { const d = T.y[(i + 1) % T.N] - T.y[i]; lo = Math.min(lo, T.y[i]); hi = Math.max(hi, T.y[i]); up += Math.max(0, d); g = Math.max(g, Math.abs(d) / T.ds); } Object.assign(s, { drop: hi - lo, climb: up, grade: g }); }
+    return s;
+  }
+};

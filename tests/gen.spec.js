@@ -24,6 +24,13 @@ test('the dials do what they say: more complexity, more corners a km; more eleva
   for (let i = 1; i < up.length; i++) expect(up[i], up.map(x => x.toFixed(0)).join(' ')).toBeGreaterThan(up[i - 1] * 1.2);
 });
 
+test('the width: one all the way, or wide where cars brake and narrow where they queue; even along the garages; no corner folds', () => {
+  const spread = vary => mean(Array.from({ length: 24 }, (_, k) => {
+    const T = G.TRACKGEN.build({ seed: 40 + k, len: 2.6 + (k % 5), elev: 0.5, cx: (k % 8) / 8, vary }), w = Array.from(T.w), P = T.pit, at = `seed ${40 + k}, vary ${vary}`; expect(Math.min(...w), at).toBeGreaterThan(8); expect(Math.max(...w), at).toBeLessThan(19.6);
+    const g = []; for (let s = P.s0 - 20; s < P.s1 + 20; s += 4) g.push(w[((Math.round(s / T.ds) % T.N) + T.N) % T.N]); expect(Math.max(...g) - Math.min(...g), at).toBeLessThan(0.3);
+    for (let i = 0; i < T.N; i++) { if (1 / Math.max(1e-6, Math.abs(T.k[i])) - w[i] / 2 < 2.4) throw new Error(`${at}: the inside edge folds`); if (Math.abs(w[(i + 1) % T.N] - w[i]) / T.ds > 0.16) throw new Error(`${at}: a step in the width`); } return Math.max(...w) - Math.min(...w);
+  })); const a = spread(0), b = spread(0.5), c = spread(1); expect(a).toBeLessThan(4); expect(b).toBeGreaterThan(a + 1); expect(c).toBeGreaterThan(b + 1);
+});
 test('even the simplest circuit has a hard corner', () => { for (let seed = 1; seed <= 25; seed++) { const T = G.TRACKGEN.build({ seed, len: 5, elev: 0.3, cx: 0.05 }); expect(Math.min(...T.corners.map(c => c.R)), `seed ${seed}`).toBeLessThan(60); } });
 
 test('the land lets the road through: no ground over the asphalt, no tree on the track, no ramp too steep', () => {

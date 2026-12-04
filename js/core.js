@@ -4,7 +4,7 @@
    lit in linear light; the render pipeline tone-maps at the end. 1 unit = 1 m. */
 const V3 = THREE.Vector3;
 const CFG = {
-  seed: 0, len: 0, elev: -1, cx: -1, biome: '',     // 0 / −1: rolled from the seed (TRACKGEN.roll); seed 0: a new one at every start
+  seed: 0, len: 0, elev: -1, cx: -1, vary: -1, biome: '',     // 0 / −1: rolled from the seed (TRACKGEN.roll); seed 0: a new one at every start
   cam: 'over',                            // 'over' the whole track | 'fly' along it | 'at' round one point of it
   az: 35, el: 0, zoom: 100, s: 0, dist: 160,
   timeMode: 'real', fixedHour: 12, lat: 46, lon: -new Date().getTimezoneOffset() / 4,
@@ -12,7 +12,7 @@ const CFG = {
   we: typeof window.wallpaperRegisterAudioListener === 'function'
 };
 const QS = new URLSearchParams(location.search);
-for (const [k, c] of [['seed', 'seed'], ['len', 'len'], ['elev', 'elev'], ['cx', 'cx'], ['az', 'az'], ['el', 'el'], ['zoom', 'zoom'], ['s', 's'], ['d', 'dist']]) if (QS.has(k)) CFG[c] = parseFloat(QS.get(k));
+for (const [k, c] of [['seed', 'seed'], ['len', 'len'], ['elev', 'elev'], ['cx', 'cx'], ['vary', 'vary'], ['az', 'az'], ['el', 'el'], ['zoom', 'zoom'], ['s', 's'], ['d', 'dist']]) if (QS.has(k)) CFG[c] = parseFloat(QS.get(k));
 if (QS.has('cam')) CFG.cam = QS.get('cam'); if (QS.has('biome')) CFG.biome = QS.get('biome');
 if (QS.has('hour')) { CFG.timeMode = 'fixed'; CFG.fixedHour = parseFloat(QS.get('hour')); }
 if (QS.has('q')) CFG.quality = QS.get('q');

@@ -1,10 +1,12 @@
 'use strict';
 /* ===== The circuit generator =====
-   TRACKGEN.build({ seed, len, elev, cx }) → a closed circuit as plain data. Three dials:
+   TRACKGEN.build({ seed, len, elev, cx, vary }) → a closed circuit as plain data. Four dials:
      len   length of a lap, km (2–10)
      elev  0..1 how much it climbs and falls (a few metres … some 150 m)
      cx    0..1 complexity: how many corners, and how many of them are tight. A simple track still has a hard braking
            zone and may have a chicane; a complex one still has its long straight.
+     vary  0..1 how much the width changes: 0 the same all the way; 1 wide where cars can brake side by side, narrow where
+           they must queue (rolled from the seed when left out)
    How: the outline of a cluster of honeycomb cells (a loop that folds in on itself and never crosses), its corners
    simplified → folds, chicanes, esses and kinks put into its edges → every corner rounded with a radius of its own →
    scaled to the length → the best of several. The heights come after (js/mapgen.js: the track lies on the land).
@@ -13,7 +15,8 @@ const TRACK_DS = 2;        // m between the samples of the centre line
 const TG = {
   clear: 48,               // m between two parts of the track that are not neighbours along it, centre to centre
   minR: 11,                // m, the tightest corner
-  width: [11.5, 14],       // m
+  width: [11.5, 14],       // m; what `vary` may make of it: never under wmin (a street, elsewhere), never over wmax
+  wmin: [8.4, 8.8], wmax: 19,
   wantCorners: cx => lerp(1.7, 4, cx),       // a km
   wantSlow: cx => lerp(0.16, 0.46, cx),        // the share of corners under SLOW_R
   tries: 260, good: 9
@@ -196,7 +199,8 @@ function speedProfile(T) {
 
 const TRACKGEN = {
   /* the dials a seed rolls by itself (a race calendar's random track) */
-  roll(seed) { const r = mulberry32(seed ^ 0x5eed); return { seed, biome: BIOME_KEYS[Math.floor(mulberry32(seed ^ 0xb10e)() * BIOME_KEYS.length)], len: +(r() < 0.1 ? lerp(7, 10, r()) : lerp(2.2, 6.8, (r() + r()) / 2)).toFixed(2), elev: +(r() ** 1.2).toFixed(2), cx: +r().toFixed(2) }; },
+  vary(seed) { const r = mulberry32(seed ^ 0x3a1e); return r() < 0.25 ? 0 : +lerp(0.4, 1, r()).toFixed(2); },   // one circuit in four keeps one width
+  roll(seed) { const r = mulberry32(seed ^ 0x5eed); return { seed, biome: BIOME_KEYS[Math.floor(mulberry32(seed ^ 0xb10e)() * BIOME_KEYS.length)], len: +(r() < 0.1 ? lerp(7, 10, r()) : lerp(2.2, 6.8, (r() + r()) / 2)).toFixed(2), elev: +(r() ** 1.2).toFixed(2), cx: +r().toFixed(2), vary: this.vary(seed) }; },
   /* the plan of one try, or null */
   attempt(seed, len, cx) {
     const rng = mulberry32(seed), L = len * 1000, lf = clamp((len - 2) / 6, 0, 1.3);
@@ -258,25 +262,46 @@ const TRACKGEN = {
     T.straight = { i0: -Math.round(back / ds), i1: Math.round((L - back) / ds), L }; T.corners = findCorners(T).sort((a, b) => a.ia - b.ia);
   },
   /* widths, the racing line, the speeds, the kerbs, the run-off: everything that follows from the plan */
-  dress(T, seed, street) {
-    const rng = mulberry32(seed ^ 0x7a11), { N, ds } = T, W = lerp(TG.width[0], TG.width[1], rng()), w = new Float64Array(N);
-    for (let i = 0; i < N; i++) { const s = i > N / 2 ? i - N : i; w[i] = W + (s > T.straight.i0 && s < T.straight.i1 ? 2 : 0) + (vnoise(i * ds / 420, 3.5, seed & 1023) - 0.5) * 1.4; }
-    T.w = smoothLoop(w, 22 / ds); T.line = racingLine(T); speedProfile(T);
+  dress(T, seed, street, vary) {
+    const rng = mulberry32(seed ^ 0x7a11), { N, ds } = T; T.w = this.widths(T, seed, lerp(TG.width[0], TG.width[1], rng()), street, vary); T.line = racingLine(T); speedProfile(T);
     T.corners.forEach((c, n) => { c.no = n + 1; c.v = T.v[c.ia]; c.s = c.ia * ds; let va = 0; for (let k = 0; k < 130 / ds; k++) va = Math.max(va, T.v[(c.i0 - k + N) % N]); c.va = va; c.kind = c.R < 24 && Math.abs(c.ang) > 100 * DEG ? 'hairpin' : c.R < SLOW_R ? 'slow' : c.R < 110 ? 'medium' : 'fast'; });
     this.kerbs(T, rng); this.runoff(T, rng, street);
-    this.pits(T);
+    this.pits(T); this.passing(T);
     T.runL = smoothLoop(T.runL, 12 / ds); T.runR = smoothLoop(T.runR, 12 / ds);
+  },
+  /* how wide the road is at every sample. Wide: from the end of a straight through the braking zone into a slow corner. Narrow: corners that follow one
+     another, and whole stretches at random. Along the garages it does not change */
+  widths(T, seed, W, street, vary) {
+    const { N, ds, k, corners: C } = T, n = C.length, rng = mulberry32(seed ^ 0x31d7), up = new Float64Array(N), down = new Float64Array(N), w = new Float64Array(N), lim = new Float64Array(N), P = this.pitSpan(T), lo = TG.wmin[street ? 0 : 1], at = i => ((Math.round(i) % N) + N) % N; if (street) W -= 1.1 * vary;
+    C.forEach((c, j) => {
+      const b = C[(j + n - 1) % n]; let S = at(c.i0 - b.i0 - b.n) * ds; if (S > T.L * 0.8) S = 0; const q = smoothstep(110, 360, S) * smoothstep(105, 36, c.R) * smoothstep(28 * DEG, 70 * DEG, Math.abs(c.ang)), u = rng(), v = rng();
+      if (q > 0.2 && u < 0.88) { const a = -Math.min(S * 0.75, lerp(120, 220, v)) / ds, e = c.n * 0.6, t = 70 / ds, A = lerp(3, 7.8, q * lerp(0.65, 1, v)); for (let i = a; i < e + t; i++) up[at(c.i0 + i)] = Math.max(up[at(c.i0 + i)], A * smoothstep(a, a * 0.45, i) * smoothstep(e + t, e, i)); }
+      else if (S < 100 || u < 0.3) { const A = lerp(0.8, 2.9, v), t = 45 / ds; for (let i = -t; i < c.n + t; i++) down[at(c.i0 + i)] = Math.max(down[at(c.i0 + i)], A * smoothstep(-t, 0, i) * smoothstep(c.n + t, c.n, i)); }
+    });
+    for (let i = 0; i < N; i++) {
+      const s = i > N / 2 ? i - N : i, a = i / N * TAU, r = T.L / 620 / TAU, z = vnoise(40 + Math.cos(a) * r, 40 + Math.sin(a) * r, seed & 1023) - 0.5; w[i] = clamp(W + (s > T.straight.i0 && s < T.straight.i1 ? 2 : 0) + z * lerp(1.2, 4.4, vary) + vary * (up[i] - (up[i] ? Math.max(0, 1 - up[i]) : 1) * down[i]), lo, TG.wmax);
+      lim[i] = 1e9; for (let j = -5; j <= 5; j++) lim[i] = Math.min(lim[i], 2 * (1 / Math.max(1e-4, Math.abs(k[at(i + j)])) - 4.6)); w[i] = Math.min(w[i], lim[i]);   // the inside of a hairpin must not fold
+    }
+    const o = smoothLoop(w, 22 / ds); for (let i = 0; i < N; i++) { const s = (i > N / 2 ? i - N : i) * ds; o[i] = Math.min(lerp(o[i], W + 2, smoothstep(P.s0 - 100, P.s0 - 42, s) * smoothstep(P.s1 + 100, P.s1 + 42, s)), lim[i] + 1.4); } return o;
+  },
+  /* where a race can be passed in: [{ c the corner, i0 … i1 from where they draw level to its apex, q 0..1 how good a place it is }] */
+  passing(T) {
+    const { N, ds } = T; T.spots = []; for (const c of T.corners) { const i = ((c.i0 - Math.round(25 / ds)) % N + N) % N; c.pass = smoothstep(10, 38, c.va - c.v) * smoothstep(9.8, 16, T.w[i]); if (c.pass > 0.42) T.spots.push({ c: c.no, i0: ((c.i0 - Math.round(150 / ds)) % N + N) % N, i1: c.ia, q: c.pass }); }
+  },
+  /* where along the start straight the pits lie */
+  pitSpan(T) {
+    const { ds } = T, a0 = -Math.min(-T.straight.i0 * ds - 6, 330), a1 = Math.min(T.straight.i1 * ds - 6, 260), t = Math.min(72, (a1 - a0) * 0.22), n = clamp(Math.floor((a1 - a0 - 2 * t - 14) / PIT.box), 12, 30), h = n * PIT.box / 2, c = clamp(-30, a0 + t + 7 + h, Math.max(a0 + t + 7 + h, a1 - t - 7 - h)); return { a0, a1, t, n, s0: c - h, s1: c + h };
   },
   /* the pits: inside the circuit, along the start straight. s: m from the line (before it negative). a0…a1 the pit lane, its ends `t` long; s0…s1 the n garages */
   pits(T) {
-    const { N, ds } = T, side = T.corners.reduce((a, c) => a + c.ang, 0) > 0 ? 1 : -1, a0 = -Math.min(-T.straight.i0 * ds - 6, 330), a1 = Math.min(T.straight.i1 * ds - 6, 260), t = Math.min(72, (a1 - a0) * 0.22), n = clamp(Math.floor((a1 - a0 - 2 * t - 14) / PIT.box), 12, 30), h = n * PIT.box / 2, c = clamp(-30, a0 + t + 7 + h, Math.max(a0 + t + 7 + h, a1 - t - 7 - h));
-    let D = PIT.D; for (let s = a0; s < a1; s += 6) { const i = ((Math.round(s / ds) % N) + N) % N; D = Math.min(D, Math.max(30, T.clear[i] - T.w[i] - 18)); } T.pit = { side, a0, a1, t, n, s0: c - h, s1: c + h, D };
+    const { N, ds } = T, side = T.corners.reduce((a, c) => a + c.ang, 0) > 0 ? 1 : -1, S = this.pitSpan(T), { a0, a1 } = S;
+    let D = PIT.D; for (let s = a0; s < a1; s += 6) { const i = ((Math.round(s / ds) % N) + N) % N; D = Math.min(D, Math.max(30, T.clear[i] - T.w[i] - 18)); } T.pit = { side, ...S, D };
     const R = side > 0 ? [T.runR, T.trapR, T.tarR] : [T.runL, T.trapL, T.tarL]; for (let s = a0 - 14; s < a1 + 14; s += ds) { const i = ((Math.round(s / ds) % N) + N) % N; R[0][i] = Math.max(R[0][i], this.pitOut(T, clamp(s, a0, a1)) + 2.5); if (s > a0 - 8 && s < a1 + 8) R[1][i] = R[2][i] = 0; }
   },
   /* the pit lane's middle, and the outer edge of the pits' asphalt: m from the track's edge */
   pitIn: (T, s) => { const P = T.pit; return smoothstep(P.a0, P.a0 + P.t, s) * smoothstep(P.a1, P.a1 - P.t, s); },
-  pitLane(T, s) { return lerp(-2.6, PIT.lane, this.pitIn(T, s)); },
-  pitOut(T, s) { const P = T.pit, f = smoothstep(P.s0 - 34, P.s0 - 9, s) * smoothstep(P.s1 + 34, P.s1 + 9, s); return Math.max(lerp(this.pitLane(T, s) + PIT.half + 1.6, P.D, f), 1); },
+  pitLane(T, s) { return lerp(-PIT.half - 0.4, PIT.lane, this.pitIn(T, s)); },
+  pitOut(T, s) { const P = T.pit, f = smoothstep(P.s0 - 34, P.s0 - 9, s) * smoothstep(P.s1 + 34, P.s1 + 9, s); return Math.max(lerp(this.pitLane(T, s) + PIT.half + 1.6 * smoothstep(0, 34, Math.min(s - P.a0, P.a1 - s)), P.D, f), 0.1); },
   /* kerbs lie where the cars put their wheels: where the racing line comes to the edge of the track at a corner */
   kerbs(T, rng) {
     const { N, ds } = T, near = new Uint8Array(N); T.kerbs = [];
@@ -307,12 +332,12 @@ const TRACKGEN = {
     for (const k of ['trapL', 'trapR', 'tarL', 'tarR']) { const a = smoothLoop(T[k], 7 / ds); for (let i = 0; i < N; i++) a[i] = a[i] < 5 ? a[i] * 2 - 5 : a[i]; T[k] = a; }   // a strip too thin to stop anything is none
   },
   build(p) {
-    const T = this.plan(p.seed, p.len, p.cx); this.start(T); this.dress(T, p.seed, !!(p.biome && BIOMES[p.biome].street));
-    T.seed = p.seed; T.params = { seed: p.seed, len: p.len, elev: p.elev, cx: p.cx };
+    const T = this.plan(p.seed, p.len, p.cx); this.start(T); const vary = p.vary === undefined ? this.vary(p.seed) : p.vary; this.dress(T, p.seed, !!(p.biome && BIOMES[p.biome].street), vary);
+    T.seed = p.seed; T.params = { seed: p.seed, len: p.len, elev: p.elev, cx: p.cx, vary };
     return T;
   },
   stats(T) {
-    const s = { km: T.L / 1000, corners: T.corners.length, slow: T.corners.filter(c => c.R < SLOW_R).length, minR: 1 / T.k.reduce((a, k) => Math.max(a, Math.abs(k)), 0), straight: T.straight.L, full: T.full, lap: T.lap, vmax: T.v.reduce((a, b) => Math.max(a, b), 0) * 3.6 };
+    const s = { km: T.L / 1000, corners: T.corners.length, slow: T.corners.filter(c => c.R < SLOW_R).length, minR: 1 / T.k.reduce((a, k) => Math.max(a, Math.abs(k)), 0), straight: T.straight.L, full: T.full, lap: T.lap, vmax: T.v.reduce((a, b) => Math.max(a, b), 0) * 3.6, wide: [T.w.reduce((a, b) => Math.min(a, b)), T.w.reduce((a, b) => Math.max(a, b))], spots: T.spots.length };
     if (T.y) { let lo = 1e9, hi = -1e9, up = 0, g = 0; for (let i = 0; i < T.N; i++) { const d = T.y[(i + 1) % T.N] - T.y[i]; lo = Math.min(lo, T.y[i]); hi = Math.max(hi, T.y[i]); up += Math.max(0, d); g = Math.max(g, Math.abs(d) / T.ds); } Object.assign(s, { drop: hi - lo, climb: up, grade: g }); }
     return s;
   }

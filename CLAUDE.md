@@ -18,7 +18,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
    kerbs, run-off, the racing line and its rubber, the sky, day and night by the clock.
 2. **Biomes, weather, the day** — done: ten biomes (two of them seaside street circuits, asked for by the user), villages / lanes / fields / lakes / the sea,
    six kinds of weather, a track that gets wet and dries, floodlights and lit houses at night (the masts of stage 3 are here already).
-3. **Trackside objects, generated** — **done, waiting for the user's word**: pit lane and garages, the pit wall, start gantry, race control, grandstands with their crowd, marshals' posts,
+3. **Trackside objects, generated** — done: pit lane and garages, the pit wall, start gantry, race control, grandstands with their crowd, marshals' posts,
    barriers / tyres / fences, bridges, arches, boards, screens, the paddock, car parks and tents. Parametric, varied by the seed; a showroom page (`models.html`).
 4. **Cars**: several body archetypes of our own (front-, mid-, rear-engined…) with variations; a livery shader (schemes,
    colours, numbers, sponsors' decals); showroom.
@@ -86,10 +86,12 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 ### How a circuit is made
 - **Pure**: no THREE, DOM, Date or `Math.random` in the pure files (a test throws on it): a seed is the same track
   everywhere, and a race can be worked out without a screen.
-- `TRACKGEN.build({ seed, len, elev, cx })`. `plan` tries sub-seeds and keeps the best of the first `TG.good` that work
+- `TRACKGEN.build({ seed, len, elev, cx, vary })`. `plan` tries sub-seeds and keeps the best of the first `TG.good` that work
   (`score`: corners a km, share of slow ones, one long straight, one hard corner). One try (`attempt`): the outline of a
   cluster of honeycomb cells (never crosses itself) → simplified → some corners opened into long sweeps (`sweep`) → chicanes,
   folds, esses, kinks put into the edges (`planPoly`) → a radius for each corner (`roundPoly`) → scaled to the length → eased.
+- **The width is a dial too** (`vary`, asked for by the user; rolled from the seed, one circuit in four keeps one width): `widths` opens the road from the end of a straight through the
+  braking zone into a slow corner (up to 19 m) and closes it where corners follow one another (down to 8.4). Even along the garages. `T.spots` / `corner.pass`: where a race can be passed in.
 - `start` puts sample 0 on the line; `dress` adds widths, the racing line (`racingLine`), speeds (`speedProfile`, `CAR`), kerbs,
   run-off. The result `T`: arrays a sample (`TRACK_DS` 2 m) `x z tx tz k w line v brk y bank runL/R trapL/R tarL/R`, and
   `corners`, `kerbs`, `straight`, `pit` (the pit lane's room, for stage 3), `L`, `lap`.
@@ -124,7 +126,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Running & testing
 - Browser preview: `python -m http.server 8771` here → `/`, `/models.html` (`?m=` `&seed=`) and `/tracks.html` (`?set=seeds&from=1&n=16`). URL parameters:
-  `?seed= ?len= ?elev= ?cx=` (what is left out is rolled from the seed), `?hour=`, `?biome=` (woods autumn alpine desert med coast north city riviera marina), `?weather=` (clear fair overcast rain storm fog drying), `?cam=over|fly|at` (`?s=` metres along the lap, `?d=`
+  `?seed= ?len= ?elev= ?cx= ?vary=` (what is left out is rolled from the seed), `?hour=`, `?biome=` (woods autumn alpine desert med coast north city riviera marina), `?weather=` (clear fair overcast rain storm fog drying), `?cam=over|fly|at` (`?s=` metres along the lap, `?d=`
   distance; `?on=boat2:3` the fourth nearest great yacht to `s`, also `boat0 boat1 house block5 tree0 mast post mark screen park0 park1 span0 span1 stand0…3 tyres`), `?az= ?el= ?zoom=`, `?gl=webgl2`, `?exp=`.
 - Tests: `powershell -ExecutionPolicy Bypass -File tools/test.ps1 [file / -g pattern]` (Playwright in Docker, SwiftShader; no local Node).
 - Review sheets: `tools/test.ps1 -c tools/preview.config.js [-g "biome|weather|night|close|model|venue|sheet"]` → `review/*.jpg`; any one view:
@@ -132,7 +134,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=14`.
+  (WE's CEF caches aggressively). Current: `v=16`.
 - Personal git identity in this repo (`wladbelsky`, set locally). No remote yet. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

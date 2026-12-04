@@ -6,7 +6,7 @@
 const MAP_CELL = 4, CHUNK_CELLS = 64, CHUNK_M = MAP_CELL * CHUNK_CELLS;
 const BED = 0.12;          // m the ground lies under the asphalt
 const MAP = {
-  half: 0, n: 0, v: 0, h: null, forest: null, conifer: null, dry: null, edge: null, trap: null, tar: null, trees: null,
+  half: 0, n: 0, v: 0, h: null, forest: null, conifer: null, dry: null, edge: null, trap: null, tar: null, trees: null, near: null,
   /* hills, about −1..1; `lam` m across */
   unit(x, z) {
     const s = this.s, l = this.lam, d = this.tilt ? (x * this.tc + z * this.ts) / this.ext : 0, t = this.tilt ? -this.tilt * d / (1 + 0.45 * Math.abs(d)) : 0; x += this.ox; z += this.oz;
@@ -88,7 +88,7 @@ const MAP = {
         if (Math.abs(dx * tx + dz * tz) < SLAB) { const e = hw - Math.abs(o), r = o > 0; room[k] = Math.max(room[k], e + (r ? T.runR[i] : T.runL[i])); gO[k] = Math.max(gO[k], e + (r ? T.trapR[i] : T.trapL[i])); tO[k] = Math.max(tO[k], e + (r ? T.tarR[i] : T.tarL[i])); }
       }
     }
-    room = this.soften(room, 2); gO = this.soften(gO, 1); tO = this.soften(tO, 2); this.room = room;
+    room = this.soften(room, 2); gO = this.soften(gO, 1); tO = this.soften(tO, 2); this.room = room; this.near = n1;
     const E = this.edge = new Float32Array(M).fill(60), trap = this.trap = new Float32Array(M).fill(-6), tar = this.tar = new Float32Array(M).fill(-6);
     for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) {
       const n = n1[k]; if (n < 0) continue;
@@ -97,7 +97,7 @@ const MAP = {
       h[k] = lerp(h[k], y, e < 2.5 ? 1 : smoothstep(-fall, 0, room[k])); E[k] = Math.min(60, e);
       trap[k] = Math.max(-6, Math.min(e - 4.5, gO[k] + 2.6)); tar[k] = Math.max(-6, Math.min(e + 2, gO[k] > tO[k] ? -6 : tO[k]));
     }
-    this.relief(); this.masks(p); this.city = null; this.piers = this.boats = this.mole = []; this.blocks = this.farBlocks = new Float32Array(0);
+    this.venue(T, p); this.relief(); this.masks(p); this.parking(T, p); this.city = null; this.piers = this.boats = this.mole = []; this.blocks = this.farBlocks = new Float32Array(0);
     if (this.B.city) this.plan(T, p); else { this.settle(T, p, this.B); this.clearings(); this.fields(p, this.B); }
     this.plant(p);
   },

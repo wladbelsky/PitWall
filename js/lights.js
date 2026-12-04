@@ -13,7 +13,7 @@ const LIGHTS = {
   place(T) {
     const N = T.N, rng = mulberry32(T.seed ^ 0x119), step = Math.round(lerp(46, 58, rng()) / T.ds); this.masts = []; this.lamps = [];
     for (let i = 0, k = 0; i < N - step / 2; i += step, k++) for (const sg of k % 2 ? [1, -1] : [-1, 1]) {   // from side to side; where there is no room on one, the other
-      const o = sg * (T.w[i] / 2 + (sg > 0 ? T.runR[i] : T.runL[i]) + 4.4), x = T.x[i] - T.tz[i] * o, z = T.z[i] + T.tx[i] * o, r = MAP.sample(MAP.room, x, z); if (r > -0.8 || MAP.wet(x, z, 0.4) || MAP.sample(MAP.trap, x, z) > -1 || MAP.sample(MAP.tar, x, z) > -1) continue;
+      const o = sg * (T.w[i] / 2 + (sg > 0 ? T.runR[i] : T.runL[i]) + 4.4), x = T.x[i] - T.tz[i] * o, z = T.z[i] + T.tx[i] * o, r = MAP.sample(MAP.room, x, z); if (r > -0.8 || MAP.posts.some(q => Math.hypot(q.x - x, q.z - z) < 4.5) || MAP.spans.some(q => [q.a, q.b].some(e => Math.hypot(e[0] - x, e[1] - z) < 7)) || MAP.wet(x, z, 0.4) || MAP.sample(MAP.trap, x, z) > -1 || MAP.sample(MAP.tar, x, z) > -1) continue;
       const e = sg * (T.w[i] / 2 - 2); this.masts.push({ x, z, y: groundH(x, z), a: Math.atan2(T.tx[i] * -sg, -T.tz[i] * -sg), h: lerp(13, 20, clamp((Math.abs(o) - 14) / 30, 0, 1)), px: T.x[i] - T.tz[i] * e, pz: T.z[i] + T.tx[i] * e }); break;
     }
     for (const L of MAP.lanes) for (let i = 0, s = 12; i < L.length - 1; i++) { const [ax, az] = L[i], [bx, bz] = L[i + 1], l = Math.hypot(bx - ax, bz - az) || 1; for (; s < l; s += 34) { const x = lerp(ax, bx, s / l) - (bz - az) / l * 3.6, z = lerp(az, bz, s / l) + (bx - ax) / l * 3.6; if (MAP.towns.some(t => Math.hypot(t.x - x, t.z - z) < t.R * 1.05) && MAP.sample(MAP.room, x, z) < -4) this.lamps.push({ x, z, y: groundH(x, z) }); } s -= l; }
@@ -21,6 +21,8 @@ const LIGHTS = {
   map(scene) {
     const V = MAP.v, H = MAP.half, a = new Float32Array(V * V * 2), add = (x, z, R, r0, k, c) => { const ci = Math.round((x + H) / MAP_CELL), cj = Math.round((z + H) / MAP_CELL), e = Math.ceil(R / MAP_CELL); for (let j = Math.max(0, cj - e); j <= Math.min(V - 1, cj + e); j++) for (let i = Math.max(0, ci - e); i <= Math.min(V - 1, ci + e); i++) { const d = Math.hypot(-H + i * MAP_CELL - x, -H + j * MAP_CELL - z); if (d < R) a[(j * V + i) * 2 + c] += k * (1 - (d / R) ** 2) ** 2 / (1 + (d / r0) ** 2); } };
     for (const m of this.masts) add(m.px, m.pz, 46, 17, 0.62, 0); for (const l of this.lamps) add(l.x, l.z, 26, 8, 0.7, 1);
+    const P = TRACK.pit, at = KIT.at; PITS.along(TRACK, P.side); for (let s = P.s0 - 20; s < P.s1 + 20; s += 9) for (const v of [13, PIT.front + PIT.deep + 12]) { const q = KIT.at(s, 0, v); add(q[0], q[2], 24, 10, 0.34, 0); } KIT.at = at;   // under the garages' roof, over the paddock, over the stands
+    for (const S of MAP.stands) if (S.roof) for (let u = -S.L / 2 + 5; u < S.L / 2; u += 11) add(S.x + S.ux * u + S.vx * S.D * 0.5, S.z + S.uz * u + S.vz * S.D * 0.5, 24, 10, 0.3, 1);
     if (MAP.city) for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) if (MAP.farm[k] > 0.3) a[k * 2 + 1] += 0.8 * smoothstep(-13, 2, MAP.street(-H + i * MAP_CELL, -H + j * MAP_CELL)) * lerp(0.7, 1.25, vnoise(i / 6, j / 6, 5));
     const t = this.texAt(), b = t.image.data; for (let k = 0; k < V * V; k++) { b[k * 4] = 255 * Math.min(1, a[k * 2] / 1.6); b[k * 4 + 1] = 255 * Math.min(1, a[k * 2 + 1] / 1.6); b[k * 4 + 3] = 255; }
     t.needsUpdate = true; const { Fn, texture, vec3 } = THREE.TSL, L = this.light = new THREE.DirectionalLight(0xffffff, 1); L.position.set(0, 1000, 0); scene.add(L, L.target);

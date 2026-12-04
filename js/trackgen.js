@@ -19,6 +19,8 @@ const TG = {
   tries: 260, good: 9
 };
 const SLOW_R = 42;
+/* the pits across, m from the track's edge: the wall, the pit lane's middle, where the garages begin; how deep they are; the paddock's far edge; m a garage is wide */
+const PIT = { wall: 3.2, lane: 9.6, half: 3.7, front: 17.6, deep: 12, D: 52, box: 6 };
 
 /* ---- the plan: a polygon ---- */
 const HEX_DIR = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
@@ -262,10 +264,19 @@ const TRACKGEN = {
     T.w = smoothLoop(w, 22 / ds); T.line = racingLine(T); speedProfile(T);
     T.corners.forEach((c, n) => { c.no = n + 1; c.v = T.v[c.ia]; c.s = c.ia * ds; let va = 0; for (let k = 0; k < 130 / ds; k++) va = Math.max(va, T.v[(c.i0 - k + N) % N]); c.va = va; c.kind = c.R < 24 && Math.abs(c.ang) > 100 * DEG ? 'hairpin' : c.R < SLOW_R ? 'slow' : c.R < 110 ? 'medium' : 'fast'; });
     this.kerbs(T, rng); this.runoff(T, rng, street);
-    T.pit = { side: T.corners.reduce((a, c) => a + c.ang, 0) > 0 ? 1 : -1, i0: T.straight.i0, i1: T.straight.i1 };   // the pit lane's room: inside the circuit along the main straight (built in stage 3)
-    for (let s = T.pit.i0; s < T.pit.i1; s++) { const i = (s + N) % N, f = smoothstep(0, 60, (s - T.pit.i0) * ds) * smoothstep(0, 60, (T.pit.i1 - s) * ds), side = T.pit.side > 0 ? T.runR : T.runL; side[i] = Math.max(side[i], Math.min(lerp(side[i], street ? 30 : 46, f), Math.max(8, (T.clear[i] - T.w[i]) / 2 - 2))); }
+    this.pits(T);
     T.runL = smoothLoop(T.runL, 12 / ds); T.runR = smoothLoop(T.runR, 12 / ds);
   },
+  /* the pits: inside the circuit, along the start straight. s: m from the line (before it negative). a0…a1 the pit lane, its ends `t` long; s0…s1 the n garages */
+  pits(T) {
+    const { N, ds } = T, side = T.corners.reduce((a, c) => a + c.ang, 0) > 0 ? 1 : -1, a0 = -Math.min(-T.straight.i0 * ds - 6, 330), a1 = Math.min(T.straight.i1 * ds - 6, 260), t = Math.min(72, (a1 - a0) * 0.22), n = clamp(Math.floor((a1 - a0 - 2 * t - 14) / PIT.box), 12, 30), h = n * PIT.box / 2, c = clamp(-30, a0 + t + 7 + h, Math.max(a0 + t + 7 + h, a1 - t - 7 - h));
+    let D = PIT.D; for (let s = a0; s < a1; s += 6) { const i = ((Math.round(s / ds) % N) + N) % N; D = Math.min(D, Math.max(30, T.clear[i] - T.w[i] - 18)); } T.pit = { side, a0, a1, t, n, s0: c - h, s1: c + h, D };
+    const R = side > 0 ? [T.runR, T.trapR, T.tarR] : [T.runL, T.trapL, T.tarL]; for (let s = a0 - 14; s < a1 + 14; s += ds) { const i = ((Math.round(s / ds) % N) + N) % N; R[0][i] = Math.max(R[0][i], this.pitOut(T, clamp(s, a0, a1)) + 2.5); if (s > a0 - 8 && s < a1 + 8) R[1][i] = R[2][i] = 0; }
+  },
+  /* the pit lane's middle, and the outer edge of the pits' asphalt: m from the track's edge */
+  pitIn: (T, s) => { const P = T.pit; return smoothstep(P.a0, P.a0 + P.t, s) * smoothstep(P.a1, P.a1 - P.t, s); },
+  pitLane(T, s) { return lerp(-2.6, PIT.lane, this.pitIn(T, s)); },
+  pitOut(T, s) { const P = T.pit, f = smoothstep(P.s0 - 34, P.s0 - 9, s) * smoothstep(P.s1 + 34, P.s1 + 9, s); return Math.max(lerp(this.pitLane(T, s) + PIT.half + 1.6, P.D, f), 1); },
   /* kerbs lie where the cars put their wheels: where the racing line comes to the edge of the track at a corner */
   kerbs(T, rng) {
     const { N, ds } = T, near = new Uint8Array(N); T.kerbs = [];

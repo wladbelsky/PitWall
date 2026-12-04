@@ -4,7 +4,7 @@ const { test, expect } = require('@playwright/test');
 const root = path.resolve(__dirname, '..'), read = f => fs.readFileSync(path.join(root, f), 'utf8');
 
 test('every script and stylesheet carries the same cache-buster, the one CLAUDE.md names', () => {
-  const vs = ['index.html', 'tracks.html'].flatMap(f => [...read(f).matchAll(/(?:src|href)="[^"]+\?v=(\d+)"/g)].map(m => m[1]));
+  const vs = ['index.html', 'tracks.html', 'models.html'].flatMap(f => [...read(f).matchAll(/(?:src|href)="[^"]+\?v=(\d+)"/g)].map(m => m[1]));
   expect(vs.length).toBeGreaterThan(5); expect(new Set(vs).size, 'one version on all tags').toBe(1); expect(read('CLAUDE.md')).toContain('Current: `v=' + vs[0] + '`');
 });
 test('CLAUDE.md lists the scripts in the order index.html loads them', () => {

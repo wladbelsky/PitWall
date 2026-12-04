@@ -5,7 +5,7 @@ const fs = require('fs');
 const { test } = require('../tests/support/harness');
 test.setTimeout(10 * 60 * 1000);
 test.use({ viewport: { width: 1920, height: 1080 } });
-const W = '?seed=11&len=4.4&elev=0.45&cx=0.5', AL = '?seed=19&len=5&elev=0.9&cx=0.6&biome=alpine', RV = '?seed=61&len=3.4&elev=0.6&cx=0.8&biome=riviera&weather=fair&hour=10&cam=at&s=744', AU = '?seed=12&len=4&elev=0.8&cx=1&biome=autumn', SHOTS = {
+const W = '?seed=11&len=4.4&elev=0.45&cx=0.5', AL = '?seed=19&len=5&elev=0.9&cx=0.6&biome=alpine', V1 = '?seed=1&weather=fair', RV = '?seed=61&len=3.4&elev=0.6&cx=0.8&biome=riviera&weather=fair&hour=10&cam=at&s=744', AU = '?seed=12&len=4&elev=0.8&cx=1&biome=autumn', SHOTS = {
   'biome 1 woods': W + '&biome=woods&weather=fair&hour=16', 'biome 2 autumn': AU + '&weather=fair&hour=16', 'biome 3 alpine': AL + '&weather=fair&hour=16', 'biome 4 desert': '?seed=21&len=5&elev=0.6&cx=0.5&biome=desert&weather=clear&hour=17.5',
   'biome 5 mediterranean': '?seed=33&len=4.5&elev=0.7&cx=0.7&biome=med&weather=clear&hour=17', 'biome 6 coast': '?seed=44&len=4.8&elev=0.6&cx=0.6&biome=coast&weather=fair&hour=15',
   'biome 7 north': '?seed=52&len=4.6&elev=0.4&cx=0.6&biome=north&weather=fair&hour=10', 'biome 8 city': '?seed=61&len=3.6&elev=0.2&cx=0.6&biome=city&weather=fair&hour=16.5',
@@ -14,6 +14,9 @@ const W = '?seed=11&len=4.4&elev=0.45&cx=0.5', AL = '?seed=19&len=5&elev=0.9&cx=
   'model 1 yacht': RV + '&on=boat2:1&d=80&el=12&az=0', 'model 2 boats': RV + '&on=boat0:3&d=34&el=14&az=40', 'model 3 quay': RV + '&on=boat2:1&d=45&el=4&az=165', 'model 4 street': RV + '&on=block0:4&d=60&el=14&az=120', 'model 5 corner': RV + '&on=block1:2&d=60&el=14&az=120',
   'model 6 village': W + '&biome=woods&weather=fair&hour=16&cam=at&s=900&on=house:2&d=45&el=14&az=40', 'model 7 firs': W + '&biome=woods&weather=fair&hour=16&cam=at&s=900&on=tree1&d=32&el=8&az=250', 'model 8 palm': RV + '&on=tree3&d=34&el=8&az=40',
   'model 9 night harbour': RV.replace('hour=10', 'hour=22') + '&on=boat0:3&d=60&el=14&az=40', 'model 10 night street': RV.replace('hour=10', 'hour=22') + '&on=block0:4&d=60&el=14&az=120',
+  'venue 1 straight': V1 + '&hour=15&cam=fly&s=-170', 'venue 2 pits': V1 + '&hour=15&cam=at&s=-30&d=230&el=20&az=270', 'venue 3 paddock': V1 + '&hour=15&cam=at&s=-60&d=170&el=24&az=250', 'venue 4 night': V1 + '&hour=22&cam=fly&s=-170', 'venue 5 garages': '?seed=1&weather=fair&hour=15&cam=at&s=-60&d=19&el=14&az=80',
+  'venue 6 wing': '?seed=2&weather=fair&hour=15&cam=at&s=-30&on=stand3&d=70&el=10&az=230', 'venue 7 tents': '?seed=3&biome=coast&weather=fair&hour=15&cam=fly&s=-160', 'venue 8 bridge': W + '&biome=woods&weather=fair&hour=15&cam=at&s=900&on=span1&d=48&el=8&az=200', 'venue 9 city': '?seed=61&len=3.6&elev=0.2&cx=0.6&biome=city&weather=fair&hour=16.5&cam=fly&s=-170',
+  'venue 10 riviera': '?seed=61&len=3.4&elev=0.6&cx=0.8&biome=riviera&weather=fair&hour=10&cam=fly&s=700', 'venue 11 entry': V1 + '&hour=15&cam=at&s=-270&d=90&el=24&az=200', 'venue 12 corner': '?seed=3&biome=coast&weather=fair&hour=15&cam=at&s=1400&on=stand0&d=50&el=10&az=190',
   'weather 1 storm': W + '&biome=woods&weather=storm&hour=14', 'weather 2 fog': '?seed=52&len=4.6&elev=0.6&cx=0.6&biome=north&weather=fog&hour=7', 'weather 3 drying': AU + '&weather=drying&hour=16&cam=at&s=900&d=110&el=16&az=160', 'weather 4 rain': W + '&biome=woods&weather=rain&hour=15&cam=fly&s=1100',
   'night 1 woods': W + '&biome=woods&weather=clear&hour=23', 'night 2 city': '?seed=61&len=3.6&elev=0.2&cx=0.6&biome=city&weather=clear&hour=23', 'night 4 city rain': '?seed=61&len=3.6&elev=0.2&cx=0.6&biome=city&weather=rain&hour=22&cam=fly&s=1900', 'close 6 city': '?seed=61&len=3.6&elev=0.2&cx=0.6&biome=city&weather=fair&hour=17&cam=fly&s=1900', 'night 3 rain': W + '&biome=woods&weather=rain&hour=22.5&cam=fly&s=1100',
   'close 1 alpine': AL + '&weather=fair&hour=9&cam=fly&s=700', 'close 2 desert': '?seed=21&len=5&elev=0.6&cx=0.5&biome=desert&weather=clear&hour=17&cam=fly&s=2600', 'close 3 valley': W + '&biome=woods&weather=fair&hour=17&cam=at&s=3950&d=330&el=15&az=250',
@@ -27,4 +30,9 @@ for (const [name, query] of Object.entries(SHOTS)) test(name, async ({ wp }) => 
 for (const [name, q] of [['sheet dials', ''], ['sheet seeds', '?set=seeds&from=200&n=16']]) test(name, async ({ page }) => {
   await page.setViewportSize({ width: 1800, height: 1000 }); await page.goto('/tracks.html' + q); await page.waitForFunction(() => document.title === 'ready', null, { timeout: 120000 });
   fs.mkdirSync('review', { recursive: true }); await page.screenshot({ path: `review/${name.replace(/ /g, '-')}.jpg`, type: 'jpeg', quality: 90, fullPage: true });
+});
+/* the showroom: SHOW='Stand: wing|Arch' … -g models */
+test('models', async ({ page }) => {
+  const list = (process.env.SHOW || '').split('|').filter(Boolean); await page.addInitScript(() => { window.requestAnimationFrame = () => 0; }); await page.setViewportSize({ width: 960, height: 540 }); await page.goto('/models.html?gl=webgl2&hour=15' + (process.env.SHOWQ || '')); await page.waitForFunction(() => shownReady, null, { timeout: 60000, polling: 100 }); await page.evaluate(() => { document.getElementById('n').style.display = 'none'; });
+  fs.mkdirSync('review', { recursive: true }); let i = 0; for (const m of list) fs.writeFileSync(`review/quick-m${i++}.jpg`, Buffer.from(await page.evaluate(async n => { show(n); for (let k = 0; k < 2; k++) { renderer._nodes.nodeFrame.update(); draw(0.1); } return renderer.domElement.toDataURL('image/jpeg', 0.9).split(',')[1]; }, m), 'base64'));
 });

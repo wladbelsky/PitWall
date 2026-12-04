@@ -1,0 +1,109 @@
+'use strict';
+/* ===== The pits drawn: the lane, the pit wall, the garages, race control, the gantry over the start, the paddock =====
+   All in the track's own frame (PITS.along): u metres from the start line, v metres out from the track's edge on the pits' side,
+   h over the road there — so the building follows the straight, its bends and its slope. Numbers: PIT, T.pit (js/trackgen.js).   */
+const TEAMS_HUE = [0xc8201c, 0x1f5fb8, 0xf0b21a, 0x17191d, 0x1d7a48, 0xf4f6f8, 0xff7a1a, 0x7a1fd0, 0x2f9be0, 0x8a8f96, 0x6a1f3c, 0x7fb02a, 0x123a5e, 0xd83a7a, 0x52c0b0];
+const PITS = {
+  along(T, side) {
+    const N = T.N; KIT.at = (u, h, v) => { const f = ((u / T.ds) % N + N) % N, i = Math.floor(f) % N, j = (i + 1) % N, t = f - Math.floor(f), o = side * (lerp(T.w[i], T.w[j], t) / 2 + v); return [lerp(T.x[i], T.x[j], t) - lerp(T.tz[i], T.tz[j], t) * o, lerp(MAP.road(T, i, o), MAP.road(T, j, o), t) + h, lerp(T.z[i], T.z[j], t) + lerp(T.tx[i], T.tx[j], t) * o]; };
+  },
+  /* a thing with a frame of its own, stood at u v and turned by a */
+  put(u, h, v, a, f) { const p = KIT.at, c = Math.cos(a), s = Math.sin(a); KIT.at = (x, y, z) => p(u + x * c - z * s, h + y, v + x * s + z * c); f(); KIT.at = p; },
+  build(scene, T) {
+    const P = T.pit, rng = mulberry32(T.seed ^ 0x9175), g = new THREE.Group(); scene.add(g); this.slab(g, T);
+    const S = this.look = { wall: [0xe9e6de, 0xd8d4ca, 0xc9ccd0, 0xb8a890][Math.floor(rng() * 4)], mark: TEAMS_HUE[Math.floor(rng() * 5)], two: rng() < 0.82, roof: Math.floor(rng() * 3), hue: Math.floor(rng() * 15) };
+    this.along(T, P.side); KIT.open(); const dp = Math.min(PIT.deep, P.D - 18.5); for (let i = 0; i < P.n; i++) this.garage(P.s0 + i * PIT.box, i, dp, S, rng); this.roof(P, dp, S); KIT.mesh(g);
+    KIT.open(); this.tower(P, dp, S, P.s1 + 6.4 < P.a1 - P.t * 0.4 ? P.s1 + 5.6 : P.s0 - 5.6); this.wall(T, P, S, rng); KIT.mesh(g); KIT.open(); this.netting(P); KIT.mesh(g, { mat: KIT.net(), shadow: false });
+    if (P.D > 46) { KIT.open(); this.paddock(P, dp, rng); KIT.mesh(g); } KIT.open(); this.gantry(T, P, S, rng); KIT.mesh(g);
+  },
+  /* the asphalt from the track's edge to the back of the paddock */
+  slab(root, T) {
+    const P = T.pit, C = [-0.4, 0, 1.6, PIT.wall, 5, 7, 9, 11, 13.5, 16, PIT.front, 24, 31, 38, 45, 52], pos = [], nor = [], pit = [], idx = [], st = 3, n = Math.ceil((P.a1 - P.a0) / st), W = C.length + 1; this.along(T, P.side);
+    for (let j = 0; j <= n; j++) { const s = lerp(P.a0, P.a1, j / n), out = TRACKGEN.pitOut(T, s), lane = TRACKGEN.pitLane(T, s); for (let c = 0; c < W; c++) { const e = c === W - 1, v = e ? out + 0.5 : Math.min(C[c], out); pos.push(...KIT.at(s, e ? -0.5 : 0.014, v)); nor.push(0, 1, 0); pit.push(v, s, lane, out); } if (j) for (let c = 0; c < W - 1; c++) { const a = (j - 1) * W + c, b = a + W; if (P.side > 0) idx.push(a, a + 1, b, a + 1, b + 1, b); else idx.push(a, b, a + 1, a + 1, b, b + 1); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('pit', new THREE.Float32BufferAttribute(pit, 4)); g.setIndex(idx);
+    const { Fn, attribute, texture, positionWorld, vec3, float, mix, abs, fract, floor, step, smoothstep: ss } = THREE.TSL, a = attribute('pit', 'vec4'), v = a.x, s = a.y, d = v.sub(a.z), one = x => float(1).sub(x), m = new THREE.MeshLambertNodeMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }), L = (x, w) => aaLine(x, w), inS = (a0, b0) => step(a0, s).mul(step(s, b0));
+    m.colorNode = Fn(() => {
+      const p = positionWorld.xz, n0 = texture(TEX.noise, p.div(3.1)), n1 = texture(TEX.noise, p.div(47)), grain = n0.b.mul(0.2).add(n0.r.mul(0.14)).add(n1.r.mul(0.25)).add(0.72), c = col3(0x66676a).mul(grain).toVar(), boxes = inS(P.s0, P.s1), u = fract(s.sub(P.s0).div(PIT.box)).sub(0.5).mul(PIT.box), apron = aaEdge(v.sub(PIT.lane + PIT.half)).mul(aaEdge(float(PIT.front + 0.4).sub(v))).mul(inS(P.s0 - 8, P.s1 + 8));
+      c.assign(mix(c, col3(0xa9a69e).mul(grain), apron)); const verge = aaEdge(d.negate().sub(PIT.half)); c.assign(mix(c, col3(0x2f6b3c).mul(grain).mul(1.05), verge)); c.assign(mix(c, vec3(0.72), verge.mul(L(fract(s.sub(v).div(5)).sub(0.5).mul(5), 0.7)).mul(one(inS(P.s0 - 30, P.s1 + 30)))));   // painted where the lane parts from the track
+      c.assign(mix(c, vec3(0.74), L(abs(d).sub(PIT.half), 0.16))); c.assign(mix(c, vec3(0.72), L(d, 0.12).mul(step(0.45, fract(s.div(6)))).mul(0.9)));
+      c.assign(mix(c, vec3(0.75, 0.6, 0.1), L(v.sub(PIT.lane + PIT.half + 1), 0.14).mul(boxes))); c.assign(mix(c, vec3(0.74), boxes.mul(step(PIT.lane + PIT.half + 1, v)).mul(step(v, PIT.front)).mul(L(abs(u).sub(2.5), 0.12)))); c.assign(mix(c, vec3(0.74), boxes.mul(L(u, 0.1)).mul(step(PIT.lane + PIT.half + 1, v)).mul(step(v, PIT.lane + PIT.half + 2.2))));
+      const lim = L(s.sub(P.s0 - 24), 0.5).max(L(s.sub(P.s1 + 24), 0.5)).mul(step(abs(d), PIT.half)); c.assign(mix(c, vec3(0.75), lim)); c.mulAssign(one(ss(0.6, 0.05, abs(abs(d).sub(0.85))).mul(0.16)).mul(one(n1.g.sub(0.5).max(0).mul(0.3))));   // the speed limit's lines; where wheels run
+      return c.mul(mix(float(1), float(0.5), U.wet));
+    })(); const me = new THREE.Mesh(g, m); me.receiveShadow = true; me.renderOrder = -1; root.add(me);
+  },
+  garage(u0, i, dp, S, rng) {
+    const K = KIT, f = PIT.front, w = PIT.box, u = u0 + w / 2, team = TEAMS_HUE[(S.hue + (i >> 1) * 4) % 15], pale = K.c(team).map(x => lerp(x, 0.8, 0.55)), h = 3.5, deep = Math.min(7.5, dp - 2), shut = rng() < 0.16, R = KIND.room, a = u0 + 0.28, b = u0 + w - 0.28;
+    K.box(u0, 0, f + 0.3, 0.56, 4.3, 0.6, S.wall, KIND.concrete, 0, 'd'); if (i === 0) K.box(u0 + dp * 0, 0, f + dp / 2, 0.3, 4.3, dp, S.wall, KIND.concrete, 0, 'd'); K.box(u, h, f + 0.28, w, 0.8, 0.56, S.wall, KIND.plain, 0, 'rl'); K.face([[a, h + 0.12, f - 0.02], [b, h + 0.12, f - 0.02], [b, h + 0.62, f - 0.02], [a, h + 0.62, f - 0.02]], team);
+    const s = this.read(u, f - 0.05); if (i % 2 === 0) K.poster([u0 + w - 0.5, h + 0.02, f - 0.05], [u0 + w + 0.5, h + 0.02, f - 0.05], 0.72, s, K.MARK.no((i >> 1) % 30 + 1), true);
+    if (shut) K.face([[a, 0, f + 0.3], [b, 0, f + 0.3], [b, h, f + 0.3], [a, h, f + 0.3]], 0xb9bec2, KIND.rib, [[0, 0], [0, w], [h, w], [h, 0]]);
+    else {   // the inside, lit: floor, walls, ceiling, what a crew needs
+      const e = f + deep; K.face([[a, 0.04, f], [b, 0.04, f], [b, 0.04, e], [a, 0.04, e]], [0.3, 0.31, 0.33], R); K.face([[a, 0, e], [b, 0, e], [b, h, e], [a, h, e]], pale, R); K.face([[a, 0, f], [a, 0, e], [a, h, e], [a, h, f]], 0xe4e6e8, R); K.face([[b, 0, f], [b, 0, e], [b, h, e], [b, h, f]], 0xe4e6e8, R); K.face([[a, h, f], [b, h, f], [b, h, e], [a, h, e]], 0x9a9ea2, R);
+      for (const x of [-1.3, 1.3]) K.face([[u + x - 0.14, h - 0.03, f + 0.8], [u + x + 0.14, h - 0.03, f + 0.8], [u + x + 0.14, h - 0.03, e - 0.5], [u + x - 0.14, h - 0.03, e - 0.5]], 0xffffff, KIND.lamp); K.face([[a + 0.4, 1.9, e - 0.03], [b - 0.4, 1.9, e - 0.03], [b - 0.4, 3, e - 0.03], [a + 0.4, 3, e - 0.03]], team, R);
+      for (let k = 0; k < 3; k++) K.box(a + 0.9 + k * 1.75, 0.04, e - 0.4, 1.5, 1.05, 0.6, k === 1 ? 0x2a2d31 : team, R, 0, 'db'); const t = rng() < 0.5 ? a + 0.5 : b - 0.5; for (let k = 0; k < 2; k++) K.rod([t, 0.04, f + 2 + k * 0.85], [t, 1.35, f + 2 + k * 0.85], 0.34, 0.34, 10, 0x1c1d20, KIND.tyre, true);
+    }
+    // the back
+    const z = f + dp; K.face([[u0, 0, z], [u0 + w, 0, z], [u0 + w, 4.3, z], [u0, 4.3, z]], S.wall, KIND.concrete); K.face([[u - 1.6, 0, z + 0.03], [u + 1.6, 0, z + 0.03], [u + 1.6, 3, z + 0.03], [u - 1.6, 3, z + 0.03]], 0x8e9499, KIND.rib, [[0, 0], [0, 3], [3, 3], [3, 0]]);
+  },
+  /* the world direction in which a board at u v of the track's frame is read: from the track */
+  read: (u, v) => { const a = KIT.at(u, 0, v), b = KIT.at(u, 0, v - 1); return [b[0] - a[0], b[2] - a[2]]; },
+  /* above the garages: rooms behind glass and a terrace, or just a roof */
+  roof(P, dp, S) {
+    const K = KIT, f = PIT.front, z = f + dp, a = P.s0 - 0.3, b = P.s1 + 0.3, n = P.n, w = (b - a) / n; let h = 4.3; const slab = (h0, t, v0, v1, col) => { for (let i = 0; i < n; i++) K.box(a + (i + 0.5) * w, h0, (v0 + v1) / 2, w, t, v1 - v0, col, 0, 0, (i ? 'l' : '') + (i < n - 1 ? 'r' : '')); };
+    if (S.two) {
+      slab(h, 0.35, f - 2.2, z + 0.3, S.wall); h += 0.35; const g = f + 0.6; for (let i = 0; i < n; i++) { const x = a + i * w, y = x + w; K.face([[x, h, g], [y, h, g], [y, h + 3.4, g], [x, h + 3.4, g]], 0xd8dcde, KIND.glass, null, 0.3); K.face([[x, h, z], [y, h, z], [y, h + 3.4, z], [x, h + 3.4, z]], S.wall, i % 3 ? KIND.plain : KIND.glass, null, 0.6); K.face([[x, h, f - 2.1], [y, h, f - 2.1], [y, h + 1.05, f - 2.1], [x, h + 1.05, f - 2.1]], S.mark, KIND.cloth); if (i % 5 === 2) { const s = this.read(x, f); K.poster([x - w * 0.6, h + 0.08, f - 2.16], [x + w * 1.6 - 0.4, h + 0.08, f - 2.16], 0.9, s, (i * 5 + S.hue) % 24); } }
+      for (const x of [a, b]) K.face([[x, h, g], [x, h, z], [x, h + 3.4, z], [x, h + 3.4, g]], S.wall, KIND.plain); for (let i = 0; i <= n; i += 2) K.beam([a + i * w, h, f - 1.9], [a + i * w, h + 3.5, f - 1.9], 0.16, 0xe4e6e8); h += 3.4;
+    }
+    if (S.roof === 0) { slab(h, 0.4, f - 2.6, z + 0.6, 0x9a9ea2); for (let i = 2; i < n; i += 5) K.box(a + i * w, h + 0.4, z - 3, 3, 1.5, 2.4, 0xc4c8cb, KIND.rib); }   // flat, with its plant
+    else if (S.roof === 1) for (let i = 0; i < n; i++) {   // a wing, rising to the track
+      const x = a + i * w, y = x + w, A = [[h + 0.3, z + 1], [h + 1.7, f - 4.4]]; K.face([[x, A[0][0], A[0][1]], [y, A[0][0], A[0][1]], [y, A[1][0], A[1][1]], [x, A[1][0], A[1][1]]], 0xe8eaec, KIND.rib, [[0, 0], [w, 0], [w, 20], [0, 20]]); K.face([[x, A[0][0] - 0.3, A[0][1]], [y, A[0][0] - 0.3, A[0][1]], [y, A[1][0] - 0.3, A[1][1]], [x, A[1][0] - 0.3, A[1][1]]], 0xb4b8bc); K.face([[x, A[1][0] - 0.3, A[1][1]], [y, A[1][0] - 0.3, A[1][1]], [y, A[1][0], A[1][1]], [x, A[1][0], A[1][1]]], S.mark); if (i % 2 === 0) K.beam([x, h, f + 0.6], [x, h + 1.2, f - 3.6], 0.2, 0xd8dcde);
+    } else for (let i = 0; i < n; i += 2) { const x = a + i * w, W = Math.min(2, n - i) * w, m = 6; for (let k = 0; k < m; k++) { const p = k / m, q = (k + 1) / m, y = t => h + 0.35 + Math.sin(t * Math.PI) * 1.5; K.face([[x + p * W, y(p), f - 3.2], [x + q * W, y(q), f - 3.2], [x + q * W, y(q), z + 0.6], [x + p * W, y(p), z + 0.6]], 0xeceef0, KIND.cloth); K.face([[x + p * W, h, f + 0.6], [x + q * W, h, f + 0.6], [x + q * W, y(q), f + 0.6], [x + p * W, y(p), f + 0.6]], 0xd8dcde, KIND.glass, null, 0.2); } }   // barrel vaults
+  },
+  /* race control: a tower at the end of the garages, its top all glass */
+  tower(P, dp, S, u) {
+    const K = KIT, v = PIT.front + 5.2, w = 8.6, d = 9.6, n = 4, t = 3.5; for (let i = 0; i < n; i++) { K.box(u, i * t, v, w, t, d, S.wall, KIND.concrete, 0, 'dt'); for (const z of [v - d / 2 - 0.03, v + d / 2 + 0.03]) K.face([[u - w / 2 + 1, i * t + 1, z], [u + w / 2 - 1, i * t + 1, z], [u + w / 2 - 1, i * t + 2.8, z], [u - w / 2 + 1, i * t + 2.8, z]], 0xd8dcde, KIND.glass, null, 0.1 * i); }
+    const h = n * t, q = 1.5; K.box(u, h, v - 0.8, w + q, 0.4, d + q + 1.6, 0xd8dcde); const a = u - (w + q) / 2 + 0.2, b = u + (w + q) / 2 - 0.2, e = v - 0.8 - (d + q + 1.6) / 2 + 0.2, f = v - 0.8 + (d + q + 1.6) / 2 - 0.2, o = 0.7; K.face([[a, h + 0.4, e], [b, h + 0.4, e], [b + o, h + 3.6, e - o], [a - o, h + 3.6, e - o]], 0xd8dcde, KIND.glass); K.face([[a, h + 0.4, f], [b, h + 0.4, f], [b + o, h + 3.6, f + o], [a - o, h + 3.6, f + o]], 0xd8dcde, KIND.glass); K.face([[a, h + 0.4, e], [a, h + 0.4, f], [a - o, h + 3.6, f + o], [a - o, h + 3.6, e - o]], 0xd8dcde, KIND.glass); K.face([[b, h + 0.4, e], [b, h + 0.4, f], [b + o, h + 3.6, f + o], [b + o, h + 3.6, e - o]], 0xd8dcde, KIND.glass);
+    K.box(u, h + 3.6, v - 0.8, w + q + 1.8, 0.5, d + q + 3.4, S.mark); K.rod([u, h + 4.1, v], [u, h + 13, v], 0.12, 0.04, 6, 0xc8ccd0); for (const x of [-2.4, 2.4]) K.rod([u + x, h + 4.1, v + 2], [u + x, h + 4.9, v + 2], 0.5, 0.75, 10, 0xe8eaec, 0, true); const s = this.read(u, v); K.poster([u - 3.6, h - 1.1, v - d / 2 - 0.08], [u + 3.6, h - 1.1, v - d / 2 - 0.08], 0.9, s, S.hue); K.screen(u, 8.2, v - d / 2 - 0.15, 6.4, 3.4, s);
+  },
+  /* the pit wall itself, and the stands the teams run their race from */
+  wall(T, P, S, rng) {
+    const K = KIT, a = P.s0 - 28, b = P.s1 + 28, v = PIT.wall + 0.2, n = Math.ceil((b - a) / 4), w = (b - a) / n; for (let i = 0; i < n; i++) { const u = a + (i + 0.5) * w; K.box(u, 0, v, w, 1.05, 0.36, 0xd4d2cb, KIND.concrete, 0, 'drl' + (i ? '' : '')); if (i % 3 === 0 && rng() < 0.75) { const s = this.read(u, v); K.poster([u - 2, 0.12, v - 0.2], [u + w * 1.5 - 0.1, 0.12, v - 0.2], 0.78, s, Math.floor(rng() * 24)); } K.beam([a + i * w, 1.05, v], [a + i * w, 2.4, v], 0.07, 0x9aa2a6); } for (const u of [a, b]) K.face([[u, 0, v - 0.18], [u, 0, v + 0.18], [u, 1.05, v + 0.18], [u, 1.05, v - 0.18]], 0xf0b21a);
+    for (let i = 0; i < P.n; i += 2) {
+      const u = P.s0 + (i + 1) * PIT.box, team = TEAMS_HUE[(S.hue + (i >> 1) * 4) % 15], z = v + 0.3, W = 3.6, x0 = u - W / 2, x1 = u + W / 2; K.box(u, 0, z + 0.9, W, 0.5, 1.5, 0x3a3d42, 0, 0, 'd'); K.box(u, 0.5, z + 0.25, W, 0.75, 0.3, team, 0, 0, 'd');   // a platform, a desk
+      K.box(u, 2.75, z + 0.75, W + 0.3, 0.14, 2, team); for (const x of [x0, x1]) { K.beam([x, 0.5, z + 1.6], [x, 2.75, z + 1.6], 0.09, 0xd8dcde); K.beam([x, 1.2, z + 0.1], [x, 2.75, z - 0.1], 0.07, 0xd8dcde); } K.face([[x0, 2.2, z - 0.12], [x1, 2.2, z - 0.12], [x1, 2.75, z - 0.12], [x0, 2.75, z - 0.12]], team);
+      const s = this.read(u, z).map(q => -q); for (let k = 0; k < 3; k++) K.screen(u - 1.15 + k * 1.15, 1.3, z + 0.28, 1, 0.58, s, 0.2 + k * 0.23); for (let k = 0; k < 3; k++) { K.rod([u - 1.15 + k * 1.15, 0.5, z + 1], [u - 1.15 + k * 1.15, 1.08, z + 1], 0.05, 0.05, 5, 0x9aa2a6); K.box(u - 1.15 + k * 1.15, 1.08, z + 1, 0.42, 0.09, 0.42, 0x1c1d20); } K.rod([x1, 2.8, z + 1.5], [x1, 4.6, z + 1.5], 0.025, 0.012, 4, 0x2a2d31);
+    }
+  },
+  netting(P) { const a = P.s0 - 28, b = P.s1 + 28, n = Math.ceil((b - a) / 4), w = (b - a) / n, v = PIT.wall + 0.2; for (let i = 0; i < n; i++) { const u = a + i * w; KIT.face([[u, 1.05, v], [u + w, 1.05, v], [u + w, 2.4, v], [u, 2.4, v]], 0xffffff); } },
+  /* over the start: a truss, or a slab; the five lights look back at the grid */
+  gantry(T, P, S, rng) {
+    const K = KIT, u = 5, o = MAP.run(T, MAP.si(T, u), -P.side) + WALL_OUT + 0.6, A = K.at(u, 0, PIT.wall + 0.2); this.along(T, -P.side); const B = K.at(u, 0, o), L = Math.hypot(B[0] - A[0], B[2] - A[2]), ux = (B[0] - A[0]) / L, uz = (B[2] - A[2]) / L, y = Math.max(A[1], B[1]), i = MAP.si(T, u), back = [-T.tx[i], -T.tz[i]], fwd = [T.tx[i], T.tz[i]], sg = -uz * T.tx[i] + ux * T.tz[i] > 0 ? 1 : -1;   // v runs with the race × sg
+    K.frame(A[0], y, A[2], ux, uz, -uz, ux); const H = 6.6, t = 1.7, d = 1.3, slab = rng() < 0.45, f = sg * 1, mid = P.side ? (T.w[i] / 2 + PIT.wall + 0.2) : 0;
+    for (const x of [0, L]) { const g = x ? B[1] - y : A[1] - y; if (slab) K.box(x, g - 0.5, 0, 1, H + t - g + 0.5, d, 0xe4e6e8); else for (const p of [-0.6, 0.6]) for (const q of [-0.55, 0.55]) K.beam([x + p * 0.8, g - 0.3, q], [x + p * 0.8, H + t, q], 0.13, 0xc4c8cb); if (!slab) for (let h = g + 0.3, k = 0; h < H; h += 1.1, k++) for (const q of [-0.55, 0.55]) K.beam([x - 0.48 * (k % 2 ? 1 : -1), h, q], [x + 0.48 * (k % 2 ? 1 : -1), h + 1.1, q], 0.07, 0xc4c8cb); }
+    if (slab) K.box(L / 2, H, 0, L + 1, t, d, S.mark); else K.truss([-0.5, H, 0], [L + 0.5, H, 0], 1.1, t, 1.7, 0.13, 0xc4c8cb);
+    const n = Math.max(1, Math.floor((L - 1) / 12.2)), w = Math.min(12, (L - 1) / n - 0.3); for (const [dir, z] of [[back, -f * (d / 2 + 0.08)], [fwd, f * (d / 2 + 0.08)]]) for (let k = 0; k < n; k++) { const x = L / 2 + (k - (n - 1) / 2) * (w + 0.3); K.poster([x - w / 2, H + 0.1, z], [x + w / 2, H + 0.1, z], w / 8, dir, (S.hue + k) % 24); }
+    for (let k = 0; k < 5; k++) { const x = mid + (k - 2) * 1.15; K.box(x, H - 1.75, -f * 0.35, 0.86, 1.75, 0.34, 0x17191d); for (let j = 0; j < 4; j++) K.lampDisc(x, H - 1.5 + j * 0.4, -f * 0.54, 0.15, back, j < 2 ? 0x5a0c0a : 0x2a0a0a); } for (let k = 0; k * 0.6 < L; k++) for (const z of [-f * (d / 2 + 0.03), f * (d / 2 + 0.03)]) K.face([[k * 0.6, H - 0.28, z], [Math.min(L, k * 0.6 + 0.6), H - 0.28, z], [Math.min(L, k * 0.6 + 0.6), H + 0.02, z], [k * 0.6, H + 0.02, z]], k % 2 ? 0x17191d : 0xf4f6f8);
+  },
+  /* behind the garages: transporters side by side, awnings between them, the teams' guest houses at the ends */
+  paddock(P, dp, rng) {
+    const z = PIT.front + dp + 5.5, n = Math.floor((P.s1 - P.s0) / 7.4); for (let i = 0; i < n; i++) {
+      const u = P.s0 + (i + 0.5) * (P.s1 - P.s0) / n, team = TEAMS_HUE[(this.look.hue + i * 4) % 15], r = rng(); if (r < 0.13) { this.put(u, 0, z + 6, 0, () => this.guest(team)); continue; } if (r < 0.2) continue;
+      this.put(u - 1.3, 0, z, Math.PI / 2, () => this.truck(team, Math.floor(rng() * 24))); KIT.face([[u + 0.1, 3.5, z + 1], [u + 3.9, 2.9, z + 1], [u + 3.9, 2.9, z + 10], [u + 0.1, 3.5, z + 10]], team, KIND.cloth); for (const q of [1, 5.5, 10]) KIT.beam([u + 3.9, 0, z + q], [u + 3.9, 2.9, z + q], 0.07, 0xd8dcde); for (let k = 0; k < 2; k++) KIT.rod([u + 1.4 + k * 0.8, 0, z + 2], [u + 1.4 + k * 0.8, 1.1, z + 2], 0.34, 0.34, 8, 0x1c1d20, KIND.tyre, true);
+    }
+  },
+  /* a transporter: from 0 to 16 m along u */
+  truck(col, brand) {
+    const K = KIT, w = 2.5; K.box(7.2, 1.15, 0, 13.4, 2.8, w, col); K.box(7.2, 0.55, 0, 9, 0.6, w - 0.5, 0x2a2d31); for (const s of [-1, 1]) { const a = K.at(7, 0, 0), b = K.at(7, 0, s), z = s * (w / 2 + 0.02); K.poster([1.2, 1.9, z], [12.6, 1.9, z], 1.35, [b[0] - a[0], b[2] - a[2]], brand); }
+    for (const x of [1.6, 2.9, 4.2, 12.6, 15.2]) for (const s of [-1, 1]) K.rod([x, 0.5, s * (w / 2 - 0.32)], [x, 0.5, s * (w / 2 + 0.02)], 0.5, 0.5, 12, 0x1c1d20, 0, true); K.box(15.1, 0.7, 0, 2, 2.9, w - 0.06, col); K.box(15.2, 3.6, 0, 1.6, 0.5, w - 0.5, col); K.face([[16.12, 2.1, -1.1], [16.12, 2.1, 1.1], [16.12, 3.3, 1.05], [16.12, 3.3, -1.05]], 0x2a2d31, KIND.glass); for (const s of [-1, 1]) K.face([[15, 2.2, s * (w / 2 - 0.01)], [15.9, 2.2, s * (w / 2 - 0.01)], [15.8, 3.2, s * (w / 2 - 0.01)], [15, 3.2, s * (w / 2 - 0.01)]], 0x2a2d31, KIND.glass);
+  },
+  /* two floors of glass on a trailer */
+  guest(col) { const K = KIT; K.box(0, 0.3, 0, 6.4, 0.2, 11, 0xd8dcde); for (const h of [0.5, 3.5]) { K.box(0, h, 0, 6, 2.8, 10, 0xe4e6e8, KIND.glass, 0.4, 'dt'); K.box(0, h + 2.8, 0, 6.5, 0.22, 10.6, col); } for (const x of [-3.1, 3.1]) K.beam([x, 6.5, 5], [x, 8.6, 5], 0.06, 0xc8ccd0); }
+};
+/* a board that reads the right way round for whoever looks from `dir` (a world direction, x z); from a to b, H tall */
+KIT.poster = function (a, b, H, dir, cell, small) {
+  let A = this.at(...a), B = this.at(...b); const keep = this.at; if ((B[0] - A[0]) * dir[1] - (B[2] - A[2]) * dir[0] < 0) [A, B] = [B, A]; this.at = (x, y, z) => [x, y, z]; this.sign([A, B, [B[0], B[1] + H, B[2]], [A[0], A[1] + H, A[2]]], cell, small); this.at = keep;
+};
+/* a lit screen w × h seen from `dir`, its lower edge's middle at u t v */
+KIT.screen = function (u, t, v, w, h, dir, r = 0.5) {
+  let A = this.at(u - w / 2, t, v), B = this.at(u + w / 2, t, v); const keep = this.at; if ((B[0] - A[0]) * dir[1] - (B[2] - A[2]) * dir[0] < 0) [A, B] = [B, A]; this.at = (x, y, z) => [x, y, z]; this.face([A, B, [B[0], B[1] + h, B[2]], [A[0], A[1] + h, A[2]]], 0x000000, KIND.screen, [[0, 0], [1, 0], [1, 1], [0, 1]], r); this.at = keep;
+};
+KIT.lampDisc = function (u, h, v, r, dir, col) { const n = 10, P = []; for (let i = 0; i < n; i++) P.push([u + Math.cos(i / n * TAU) * r, h + Math.sin(i / n * TAU) * r, v]); this.face(P, col, KIND.lamp); };

@@ -18,8 +18,8 @@ Commits and pushes only when asked (the first commit was part of the approved pl
    kerbs, run-off, the racing line and its rubber, the sky, day and night by the clock.
 2. **Biomes, weather, the day** — done: ten biomes (two of them seaside street circuits, asked for by the user), villages / lanes / fields / lakes / the sea,
    six kinds of weather, a track that gets wet and dries, floodlights and lit houses at night (the masts of stage 3 are here already).
-3. **Trackside objects, generated**: pit lane and garages, start grid and gantry, grandstands, towers, marshal posts,
-   barriers / tyres / fences, bridges, boards, the paddock. Parametric, varied by the seed; a showroom page.
+3. **Trackside objects, generated** — **done, waiting for the user's word**: pit lane and garages, the pit wall, start gantry, race control, grandstands with their crowd, marshals' posts,
+   barriers / tyres / fences, bridges, arches, boards, screens, the paddock, car parks and tents. Parametric, varied by the seed; a showroom page (`models.html`).
 4. **Cars**: several body archetypes of our own (front-, mid-, rear-engined…) with variations; a livery shader (schemes,
    colours, numbers, sponsors' decals); showroom.
 5. **Driving and cameras**: the racing line and speed profile, a field of 20–30 cars, fights, overtakes, mistakes, pit stops
@@ -55,7 +55,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   `THREE.TSL` and the add-ons in `tools/three-entry.js`, rebuilt by `tools/build_three.ps1`; never edit it.
 - `WebGPURenderer`, node materials only; WebGL 2 is the fallback (`?gl=webgl2`, what the tests run on).
 - **Colour management is on** (unlike Motherbase): colours in sRGB hex, lit in linear light, ACES at the end of `PIPE`.
-- 1 unit = 1 m, y up. Load order: `noise → biomes → trackgen → mapgen → places → city → core → sky → plants → terrain → trackmesh → town → boats → lights → main`.
+- 1 unit = 1 m, y up. Load order: `noise → biomes → trackgen → mapgen → places → city → venue → brands → core → sky → plants → terrain → trackmesh → town → boats → kit → pits → stands → fences → lights → main`.
 
 | File | Contents |
 |---|---|
@@ -65,6 +65,8 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 | `js/mapgen.js` | `MAP`: the land, the track's heights, woods; `groundH` — **pure** |
 | `js/places.js` | adds to `MAP`: the sea, lakes, lanes, villages and their houses, fields — **pure** |
 | `js/city.js` | the city biome's plan, adds to `MAP`: the street grid (a formula, also in the ground's shader), blocks, towers, park walks — **pure** |
+| `js/venue.js` | adds to `MAP`: where everything built round the circuit stands — pits' land, stands, barriers (the outline of the run-off), bridges, posts, boards, screens, car parks — **pure** |
+| `js/brands.js` | `BRANDS`: the companies of this world, all invented (boards now, sponsors later) — **pure** |
 | `js/core.js` | `CFG`, URL parameters, the sun, `SKY_KEYS`, generated textures `TEX`, shared uniforms `U`, `aaLine` / `aaEdge` |
 | `js/sky.js` | `SKY` (`SKY.at(direction)`: background, air, what water and wet asphalt mirror; haze, mist, clouds' shadows), `WEATHER` and `WX`, the rain |
 | `js/plants.js` | `PLANTS` / `PLANT`: every species in three or four grains of detail, their materials |
@@ -72,8 +74,13 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 | `js/trackmesh.js` | `TRACKMESH`: asphalt (rubber, lines, grid, water and what it mirrors) and kerbs |
 | `js/town.js` | `WATER` (lakes, the sea), `TOWN` (all houses; windows, doors, shops, tiles are in the shader, by `FACE`; balconies and awnings by the track are geometry) |
 | `js/boats.js` | `YARD`: the boats built from smooth patches, four grains of detail; `BOATS`: the harbour drawn — the quay, pontoons, boats, the mole |
+| `js/kit.js` | `KIT`: the writer of geometry and the one material everything trackside is made with (`KIND`: concrete, glass, boards, screens, seats with their crowd…); `KIT.atlas` the boards |
+| `js/pits.js` | `PITS`: the pit lane, garages, pit wall, race control, gantry, paddock, all in the track's own frame (`along`) |
+| `js/stands.js` | `STANDS`: grandstands, people |
+| `js/fences.js` | `FENCES`: barriers, fences, boards, posts, bridges, screens, visitors' cars and tents |
 | `js/lights.js` | `LIGHTS`: floodlight masts, street lamps, the map of their light |
 | `js/main.js` | scene, cameras, time of day, the loop |
+| `models.html`, `js/show.js` | the showroom: every model on its own, built by the same code |
 | `tracks.html`, `js/sheet.js` | many circuits at once, flat, with their height profiles and numbers |
 
 ### How a circuit is made
@@ -92,6 +99,14 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   a union or a weighted mean over all samples near a place, never "the nearest sample's"**: that one tore at the inside of corners.
 - The ground shader reads distances from a texture (`TERRAIN.field`: m from the road's edge, the gravel, the asphalt run-off): edges stay sharp.
 
+### What stands round the circuit
+- **The pits** lie inside the loop along the start straight: `T.pit` (`side`, `a0…a1` the lane, `s0…s1` the garages, `n` of them, `D` how deep) and `PIT` (m from the track's edge).
+  `TRACKGEN.pitLane(T, s)` is the lane's middle: what cars will follow. `s` is metres from the start line, negative before it (`MAP.si`, `MAP.sAt`).
+- **Barriers are one contour**: the line where `MAP.wallRoom` is −1.1, traced (`MAP.trace`), so they never cut a corner's inside. `WALL` kinds a point.
+- Whatever is placed takes its ground with `MAP.take` (levels it, raises `room`): woods, villages, the city and lanes then keep away by themselves. Order in `MAP.build`: land → venue → woods → car parks → villages or city.
+- **A new object**: geometry through `KIT` in a frame (`KIT.frame`, `KIT.turn`, `PITS.along`), a row in `ITEMS` (`js/show.js`), so it can be looked at alone. Boards go through `KIT.poster(a, b, height, direction it is read from, company)`.
+- People: `STANDS.person`. The crowd is drawn on the seats by the shader far away, as instances near the camera.
+
 ### The land, the weather, the night
 - **A new biome is a row in `BIOMES`** (relief, woods, crops, houses, plants, weather, palette, how the whole-track view frames it). A seed
   rolls its biome (`TRACKGEN.roll`); `p.biome` names one.
@@ -108,20 +123,20 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   anything lit gets it (cars too) at the cost of one texture read.
 
 ## Running & testing
-- Browser preview: `python -m http.server 8771` here → `/` and `/tracks.html` (`?set=seeds&from=1&n=16`). URL parameters:
+- Browser preview: `python -m http.server 8771` here → `/`, `/models.html` (`?m=` `&seed=`) and `/tracks.html` (`?set=seeds&from=1&n=16`). URL parameters:
   `?seed= ?len= ?elev= ?cx=` (what is left out is rolled from the seed), `?hour=`, `?biome=` (woods autumn alpine desert med coast north city riviera marina), `?weather=` (clear fair overcast rain storm fog drying), `?cam=over|fly|at` (`?s=` metres along the lap, `?d=`
-  distance; `?on=boat2:3` the fourth nearest great yacht to `s`, also `boat0 boat1 house block5 tree0 mast`), `?az= ?el= ?zoom=`, `?gl=webgl2`, `?exp=`.
+  distance; `?on=boat2:3` the fourth nearest great yacht to `s`, also `boat0 boat1 house block5 tree0 mast post mark screen park0 park1 span0 span1 stand0…3 tyres`), `?az= ?el= ?zoom=`, `?gl=webgl2`, `?exp=`.
 - Tests: `powershell -ExecutionPolicy Bypass -File tools/test.ps1 [file / -g pattern]` (Playwright in Docker, SwiftShader; no local Node).
-- Review sheets: `tools/test.ps1 -c tools/preview.config.js [-g "biome|weather|night|close|sheet"]` → `review/*.jpg`; any one view:
+- Review sheets: `tools/test.ps1 -c tools/preview.config.js [-g "biome|weather|night|close|model|venue|sheet"]` → `review/*.jpg`; any one view:
   `$env:SHOT = '?seed=3&cam=fly&s=400'` with `-g quick`.
 
 ## Rules / conventions
-- **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=11`.
-- Personal git identity in this repo (`wladbelsky`, set locally). No remote yet.
+- **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
+  (WE's CEF caches aggressively). Current: `v=14`.
+- Personal git identity in this repo (`wladbelsky`, set locally). No remote yet. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.
-- **Measured** (2026-12-04, Intel UHD 770, WebGPU, 1920×1080): the whole track 42–56 ms a frame, along it 30–38, the harbour ~43.
+- **Measured** (2026-12-04, Intel UHD 770, WebGPU, 1920×1080): the whole track 42–64 ms a frame, along it 30–45 (the start straight 44), the harbour ~43.
   **The frame is spent on pixels, not on triangles**: half the resolution halves it, everything in its coarsest model saves 4–12 ms by the track and nothing from above — more LOD is not
   worth it (asked by the user, measured). What helps: drawing the nearest first (`TERRAIN.gather`), cheaper shaders far away, a lower resolution.
   There is no quality setting yet (stage 13). In a hidden Browser pane nothing animates: step and render by hand, then `queue.onSubmittedWorkDone()`.

@@ -1,7 +1,7 @@
 // The generator alone, in Node (no page): js/noise.js, trackgen.js and mapgen.js are pure
 const fs = require('fs'), path = require('path');
 const { test, expect } = require('@playwright/test');
-const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join('\n');
+const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join('\n');
 const M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in the generator'); };
 const load = () => new Function('Math', src + ';return { TRACKGEN, MAP, TG, groundH, BIOME_KEYS };')(M);
 const G = load(), AX = [0.05, 0.35, 0.65, 0.95], mean = a => a.reduce((x, y) => x + y, 0) / a.length;
@@ -55,6 +55,12 @@ for (const biome of G.BIOME_KEYS) test(`biome ${biome}: nothing on the track, no
     const inside = (x, z) => { let c = false; for (let i = 0, j = T.N - 1; i < T.N; j = i++) if ((T.z[i] > z) !== (T.z[j] > z) && x < (T.x[j] - T.x[i]) * (z - T.z[i]) / (T.z[j] - T.z[i]) + T.x[i]) c = !c; return c; };
     for (let i = 0; i < C.length; i += 8) if (inside(C[i], C[i + 1])) throw new Error(`${at}: a city building inside the track`);
     for (const L of M.lanes) for (const q of L) if (M.sample(M.room, q[0], q[1]) > -4) throw new Error(`${at}: a lane across the track`);
+    // what js/venue.js puts round the track
+    const P = T.pit; expect(P.n, at).toBeGreaterThanOrEqual(12); expect(P.s0 > P.a0 && P.s1 < P.a1, at).toBe(true); expect(M.walls.length, at).toBeGreaterThanOrEqual(2); expect(M.stands.length, at).toBeGreaterThan(2); expect(M.posts.length, at).toBeGreaterThan(5);
+    for (let s = P.a0 + 4; s < P.a1 - 4; s += 7) for (let v = 1; v < G.TRACKGEN.pitOut(T, s) - 1; v += 5) { const i = M.si(T, s), o = P.side * (T.w[i] / 2 + v), d = G.groundH(T.x[i] - T.tz[i] * o, T.z[i] + T.tx[i] * o) - M.road(T, i, o); if (d > 0) throw new Error(`${at}: the ground over the pits' asphalt by ${d.toFixed(2)} m at ${s.toFixed(0)}, ${v}`); }
+    for (const W of M.walls) for (let m = 0; m < W.n; m += 3) if (M.sample(M.edge, W.x[m], W.z[m]) < 1.6) throw new Error(`${at}: a barrier on the track`);
+    for (const S of M.stands) for (const [u, v] of [[-S.L / 2, 0], [0, 0], [S.L / 2, 0], [-S.L / 2, S.D], [S.L / 2, S.D]]) { const x = S.x + S.ux * u + S.vx * v, z = S.z + S.uz * u + S.vz * v; if (M.sample(M.wallRoom, x, z) > -1.2) throw new Error(`${at}: a stand in the run-off`); if (M.wet(x, z, 0.2)) throw new Error(`${at}: a stand in the water`); for (let k = 0; k < C.length; k += 8) if (Math.hypot(C[k] - x, C[k + 1] - z) < 5) throw new Error(`${at}: a stand in a house`); }
+    for (const q of [...M.posts, ...M.screens]) if (M.sample(M.wallRoom, q.x, q.z) > -1.2) throw new Error(`${at}: a post in the run-off`);
     for (const L of M.lakes) expect(M.sample(M.room, L.x, L.z), at).toBeLessThan(-20);
   }
 });

@@ -1,0 +1,133 @@
+'use strict';
+/* ===== What is built round the circuit: where everything stands =====
+   Pure, adds to MAP (called from MAP.build before the woods, the villages and the city, which keep clear of it all through `room`).
+   The pits lie along the start straight (T.pit, PIT: js/trackgen.js). Barriers follow the outline of the run-off, so they never
+   cut through a track that comes close to itself. A stand, a screen…: x, z its front's middle; ux uz along it; vx vz away from the track. */
+const WALL = { armco: 0, tyres: 1, block: 2, fence: 3 }, WALL_DS = 3, WALL_OUT = 1.1;   // kinds of barrier; m between its points; m it stands behind the run-off
+const STAND = { tread: 0.82, rise: 0.44, front: 1.5, back: 2.2 };
+Object.assign(MAP, {
+  stands: [], walls: [], posts: [], spans: [], screens: [], marks: [], parks: [], wallRoom: null,
+  venue(T, p) {
+    const rng = mulberry32(p.seed ^ 0x57a4d); this.wallRoom = Float32Array.from(this.room); this.stands = []; this.parks = []; this.pitPad(T); this.seats(T, mulberry32(p.seed ^ 0x5ea75)); this.trace(T); this.bridges(T, rng); this.posted(T, rng); this.boards(T, rng);
+  },
+  si: (T, s) => ((Math.round(s / T.ds) % T.N) + T.N) % T.N,
+  run: (T, i, sg) => sg > 0 ? T.runR[i] : T.runL[i],
+  /* m along the lap from the start line, the stretch before it negative */
+  sAt: (T, i) => (i > T.N / 2 ? i - T.N : i) * T.ds,
+  /* the land under the pits lies just below their asphalt */
+  pitPad(T) {
+    const P = T.pit, V = this.v, H = this.half, h = this.h; for (let k = 0; k < V * V; k++) {
+      const n = this.near[k]; if (n < 0) continue; const s = this.sAt(T, n); if (s < P.a0 - 12 || s > P.a1 + 12) continue;
+      const dx = -H + (k % V) * MAP_CELL - T.x[n], dz = -H + ((k / V) | 0) * MAP_CELL - T.z[n], o = dz * T.tx[n] - dx * T.tz[n], d = o * P.side - T.w[n] / 2; if (d < 0.5) continue;
+      const E = TRACKGEN.pitOut(T, s), w = smoothstep(E + 8, E + 2.5, d) * smoothstep(P.a0 - 12, P.a0 - 1, s) * smoothstep(P.a1 + 12, P.a1 + 1, s); h[k] = lerp(h[k], this.road(T, n, o) - BED - 0.22, w);
+    }
+  },
+
+  /* ---- grandstands ---- */
+  /* can a rectangle L along and D deep stand here? → the heights of the ground under it */
+  clearFor(x, z, ux, uz, vx, vz, L, D, gap = 1.9, room = this.room) {
+    let lo = 1e9, hi = -1e9, f = 0, m = 0; for (let u = -L / 2; u <= L / 2 + 0.01; u += L / Math.ceil(L / 6)) for (let v = 0; v <= D + 0.01; v += D / Math.ceil(D / 5)) {
+      const X = x + ux * u + vx * v, Z = z + uz * u + vz * v; if (Math.max(Math.abs(X), Math.abs(Z)) > this.half - 22 || this.sample(room, X, Z) > -gap || this.wet(X, Z, 0.9)) return null;
+      const y = this.sample(this.h, X, Z); lo = Math.min(lo, y); hi = Math.max(hi, y); if (v === 0) { f += y; m++; }
+    }
+    return { lo, hi, y: f / m };
+  },
+  /* the ground made level under it, and the place taken */
+  take(x, z, ux, uz, vx, vz, L, D, y, level = true) {
+    const V = this.v, H = this.half, R = Math.hypot(L / 2, D) + 18, ci = Math.round((x + H) / MAP_CELL), cj = Math.round((z + H) / MAP_CELL), e = Math.ceil(R / MAP_CELL);
+    for (let j = Math.max(0, cj - e); j <= Math.min(V - 1, cj + e); j++) for (let i = Math.max(0, ci - e); i <= Math.min(V - 1, ci + e); i++) {
+      const dx = -H + i * MAP_CELL - x, dz = -H + j * MAP_CELL - z, u = Math.abs(dx * ux + dz * uz) - L / 2, v = dx * vx + dz * vz, w = Math.max(-v, v - D), d = Math.hypot(Math.max(0, u), Math.max(0, w)), k = j * V + i; if (d > 16) continue;
+      if (level) this.h[k] = lerp(this.h[k], y, smoothstep(14, 1.5, d) * smoothstep(-0.2, -3, this.wallRoom[k])); this.room[k] = Math.max(this.room[k], 2 - d);
+    }
+  },
+  /* one block beside sample i, q m from its middle; it moves outwards until there is room. row: its neighbours do not push it (a row of blocks stands in line) */
+  stand(T, i, sg, L, rows, o, q = 0, row = false) {
+    const ux = T.tx[i], uz = T.tz[i], vx = -T.tz[i] * sg, vz = T.tx[i] * sg, D = rows * STAND.tread + STAND.back; q = Math.max(q, T.w[i] / 2 + this.run(T, i, sg) + 2.6);
+    for (let t = 0; t < 16; t++, q += 1.6) { const x = T.x[i] + vx * q, z = T.z[i] + vz * q, g = this.clearFor(x, z, ux, uz, vx, vz, L, D, 1.9, row ? this.wallRoom : this.room); if (!g) continue; if (o === null) return q; if (g.hi - g.lo > 11 || Math.abs(g.y - T.y[i]) > 7) return null; const y = Math.max(g.y, T.y[i] - 2.5); this.take(x, z, ux, uz, vx, vz, L, D, y); const S = Object.assign({ x, z, ux, uz, vx, vz, L, rows, D, y, i, sg }, o); this.stands.push(S); return S; }
+    return null;
+  },
+  seats(T, rng) {
+    const P = T.pit, B = this.B, { ds } = T, big = lerp(0.35, 1, rng()), look = { roof: 1 + Math.floor(rng() * 3), hue: rng() };   // a venue's main stands are of one make
+    // opposite the pits, block after block
+    const rows = Math.round(lerp(12, 26, big)), L = lerp(38, 56, rng()), n = Math.round(lerp(2, 6, big)), mid = clamp(lerp(P.s0, P.s1, 0.62), -60, 20); const at = []; for (let k = 0; k < n; k++) { const s = mid + (k - (n - 1) / 2) * (L + 5); if (s > T.straight.i0 * ds + L * 0.3 && s < T.straight.i1 * ds - L * 0.3) at.push(this.si(T, s)); } const q = Math.max(0, ...at.map(i => this.stand(T, i, -P.side, L, rows, null, 0, true) || 0)); for (const i of at) this.stand(T, i, -P.side, L, rows, { main: true, ...look }, q, true);
+    // and where there is something to see: hard braking, hairpins, the way out of a slow corner
+    const want = Math.round(clamp(T.L / 1000 * lerp(0.7, 1.5, big) + 1, 3, 11)), C = T.corners.map(c => ({ c, q: (c.va - c.v) * (c.kind === 'hairpin' ? 1.5 : 1) + rng() * 16 })).filter(q => q.q > 14).sort((a, b) => b.q - a.q); let got = 0;
+    for (const { c } of C) {
+      if (got >= want) break; const out = -Math.sign(c.ang), where = rng(), s = c.kind === 'hairpin' && where < 0.5 ? c.ia * ds : where < 0.62 ? c.i0 * ds - lerp(25, 60, rng()) : (c.i0 + c.n) * ds + lerp(12, 40, rng()), r = Math.round(lerp(7, 18, rng() * lerp(0.6, 1, big))), l = lerp(24, 48, rng()), roof = rng() < 0.4 * big ? look.roof : 0, m = rng() < 0.45 * big ? 2 : 1; let ok = 0;
+      for (let k = 0; k < m; k++) if (this.stand(T, this.si(T, s + (k - (m - 1) / 2) * (l + 9)), out, l, r, { main: false, roof, hue: roof ? look.hue : rng() })) ok = 1; got += ok;
+    }
+    // big screens across the track from the stands
+    this.screens = []; for (const S of this.stands) {
+      if (this.screens.some(q => Math.hypot(q.x - S.x, q.z - S.z) < 150) || this.screens.length > 5) continue; const i = S.i, sg = -S.sg, vx = -T.tz[i] * sg, vz = T.tx[i] * sg, pit = sg === P.side && this.sAt(T, i) > P.a0 && this.sAt(T, i) < P.a1; if (pit) continue;
+      for (let q = T.w[i] / 2 + this.run(T, i, sg) + 4, t = 0; t < 12; t++, q += 2.5) { const x = T.x[i] + vx * q, z = T.z[i] + vz * q, g = this.clearFor(x, z, T.tx[i], T.tz[i], vx, vz, 11, 4, 2.2); if (!g) continue; const a = Math.atan2(S.z - z, S.x - x); this.take(x, z, T.tx[i], T.tz[i], vx, vz, 11, 4, g.y, false); this.screens.push({ x, z, y: g.y, a, w: lerp(9, 13, rng()) }); break; }
+    }
+  },
+
+  /* ---- barriers: the outline of the run-off ---- */
+  trace(T) {
+    const V = this.v, H = this.half, R = this.wallRoom, L0 = -WALL_OUT, pos = new Map(), link = new Map(), P = T.pit, street = this.B.street; this.walls = [];
+    const pt = id => { if (pos.has(id)) return; const k = id >> 1, e = id & 1 ? V : 1, t = (L0 - R[k]) / (R[k + e] - R[k]), i = k % V, j = (k / V) | 0; pos.set(id, id & 1 ? [i, j + t] : [i + t, j]); link.set(id, []); }, join = (a, b) => { pt(a); pt(b); link.get(a).push(b); link.get(b).push(a); };
+    for (let j = 0; j < V - 1; j++) for (let i = 0, k = j * V; i < V - 1; i++, k++) {
+      const a = R[k] > L0, b = R[k + 1] > L0, c = R[k + V + 1] > L0, d = R[k + V] > L0; if (a === b && b === c && c === d) continue; const N = k * 2, E = (k + 1) * 2 + 1, S = (k + V) * 2, W = k * 2 + 1, x = []; if (a !== b) x.push(N); if (b !== c) x.push(E); if (c !== d) x.push(S); if (d !== a) x.push(W);
+      if (x.length === 2) join(x[0], x[1]); else if ((R[k] + R[k + 1] + R[k + V] + R[k + V + 1]) / 4 > L0 === a) { join(N, E); join(S, W); } else { join(N, W); join(S, E); }
+    }
+    const seen = new Set(); for (const first of pos.keys()) {
+      if (seen.has(first)) continue; const L = []; let k = first, prev = -1; while (k !== undefined && !seen.has(k)) { seen.add(k); L.push(pos.get(k)); const n = link.get(k), q = n.find(v => v !== prev && !seen.has(v)); prev = k; k = q; }
+      const pts = L.map(([i, j]) => [-H + i * MAP_CELL, -H + j * MAP_CELL]); let len = 0; for (let i = 0; i < pts.length; i++) { const b = pts[(i + 1) % pts.length]; len += Math.hypot(b[0] - pts[i][0], b[1] - pts[i][1]); } if (len < 60) continue;
+      const q = resampleLoop(pts, WALL_DS), n = q.N, W = { n, x: smoothLoop(q.x, 1.25), z: smoothLoop(q.z, 1.25), i: new Int32Array(n), sg: new Int8Array(n), kind: new Uint8Array(n), net: new Uint8Array(n), nx: new Float32Array(n), nz: new Float32Array(n) };
+      for (let m = 0; m < n; m++) {   // the nearest part of the track, the way to it, what kind of barrier belongs here
+        const x = W.x[m], z = W.z[m], a = (m + n - 1) % n, b = (m + 1) % n; let i = this.near[this.vert(x, z)], bd = 1e9; if (i < 0) i = 0; for (let t = -14; t <= 14; t++) { const j = (i + t + T.N) % T.N, d = (T.x[j] - x) ** 2 + (T.z[j] - z) ** 2; if (d < bd) { bd = d; W.i[m] = j; } } i = W.i[m];
+        const dx = x - T.x[i], dz = z - T.z[i], sg = dz * T.tx[i] - dx * T.tz[i] > 0 ? 1 : -1; W.sg[m] = sg; let nx = W.z[b] - W.z[a], nz = -(W.x[b] - W.x[a]); const l = Math.hypot(nx, nz) || 1, f = nx * dx + nz * dz > 0 ? -1 / l : 1 / l; W.nx[m] = nx * f; W.nz[m] = nz * f;
+        const s = this.sAt(T, i), trap = sg > 0 ? Math.max(T.trapR[i], T.tarR[i]) : Math.max(T.trapL[i], T.tarL[i]), back = sg === P.side && s > P.a0 + P.t * 0.6 && s < P.a1 - P.t * 0.6; W.kind[m] = back ? WALL.fence : trap > 8 ? WALL.tyres : street ? WALL.block : WALL.armco;
+        W.net[m] = !back && (street || this.stands.some(S => { const u = Math.abs((x - S.x) * S.ux + (z - S.z) * S.uz) - S.L / 2, v = (x - S.x) * S.vx + (z - S.z) * S.vz; return u < 14 && v < 3 && v > -34; })) ? 1 : 0;
+      }
+      for (const a of [W.kind, W.net]) { const c = Uint8Array.from(a); for (let m = 0; m < n; m++) { const N = {}; for (let t = -4; t <= 4; t++) { const v = c[(m + t + n) % n]; N[v] = (N[v] || 0) + 1; } a[m] = +Object.keys(N).sort((p, q) => N[q] - N[p])[0]; } }   // no scraps
+      this.walls.push(W);
+    }
+  },
+  /* the point of a barrier nearest to sample i on one side: [x, z, nx, nz (towards the track)] */
+  wallBy(T, i, sg) {
+    let b = null, bd = 90 * 90; for (const W of this.walls) for (let m = 0; m < W.n; m++) { if (W.sg[m] !== sg) continue; const g = Math.abs(((W.i[m] - i + T.N * 1.5) % T.N) - T.N / 2); if (g > 9) continue; const d = (W.x[m] - T.x[i]) ** 2 + (W.z[m] - T.z[i]) ** 2 + g * g; if (d < bd) { bd = d; b = [W.x[m], W.z[m], W.nx[m], W.nz[m]]; } } return b;
+  },
+
+  /* ---- over the track: footbridges and arches, where it is narrow between its barriers ---- */
+  bridges(T, rng) {
+    const { N, ds } = T, P = T.pit, cand = []; this.spans = [];
+    for (let i = 0; i < N; i += 4) {
+      const s = this.sAt(T, i); if (s > P.a0 - 60 && s < P.a1 + 60) continue; const l = T.w[i] / 2 + T.runL[i], r = T.w[i] / 2 + T.runR[i]; let k = 0; for (let t = -8; t <= 8; t += 2) k = Math.max(k, Math.abs(T.k[(i + t + N) % N])); if (l + r > 46 || k > 1 / 160) continue;
+      const L = this.wallBy(T, i, -1), R = this.wallBy(T, i, 1); if (!L || !R) continue; const w = Math.hypot(L[0] - R[0], L[1] - R[1]); if (w > 52 || w < 14) continue; cand.push([w / 30 + k * 60 + rng() * 0.9, i, L, R, w]);
+    }
+    cand.sort((a, b) => a[0] - b[0]); const want = Math.round(clamp(T.L / 2400 + rng(), 1, 4));
+    for (const [, i, L, R, w] of cand) {
+      if (this.spans.length >= want) break; if (this.spans.some(q => { const g = Math.abs(((q.i - i + N * 1.5) % N) - N / 2) * ds; return g < 520; })) continue;
+      const ends = [L, R].map(q => [q[0] - q[2] * 2.6, q[1] - q[3] * 2.6]); if (ends.some(([x, z]) => this.sample(this.room, x, z) > -2 || this.wet(x, z, 0.7))) continue;
+      const foot = rng() < 0.6, yl = this.sample(this.h, ...ends[0]), yr = this.sample(this.h, ...ends[1]); if (Math.abs(yl - yr) > 4) continue; this.spans.push({ i, foot, a: ends[0], b: ends[1], yl, yr, y: Math.max(yl, yr, T.y[i]), r: rng() });
+      for (const [x, z] of ends) this.take(x, z, T.tx[i], T.tz[i], -T.tz[i], T.tx[i], foot ? 9 : 3, 1, 0, false);
+    }
+  },
+  /* marshals: before every corner, and never far apart; on the outside, behind the barrier */
+  posted(T, rng) {
+    const { N, ds } = T, P = T.pit, at = []; this.posts = []; for (const c of T.corners) at.push([c.i0 - Math.round(14 / ds), -Math.sign(c.ang), c.no]); for (let i = 0; i < N; i += Math.round(150 / ds)) at.push([i, rng() < 0.5 ? 1 : -1, 0]);
+    for (const [i0, sg0, no] of at) {
+      const i = (i0 + N) % N, s = this.sAt(T, i); if (this.posts.some(q => Math.abs(((q.i - i + N * 1.5) % N) - N / 2) * ds < (no ? 45 : 150))) continue;
+      for (const sg of [sg0, -sg0]) { if (sg === P.side && s > P.a0 - 10 && s < P.a1 + 10) continue; const w = this.wallBy(T, i, sg); if (!w) continue; const x = w[0] - w[2] * 2.1, z = w[1] - w[3] * 2.1; if (this.sample(this.room, x, z) > -2.4 || this.wet(x, z, 0.6)) continue; this.posts.push({ i, no, x, z, a: Math.atan2(w[3], w[2]), y: this.sample(this.h, x, z) }); break; }
+    }
+  },
+  /* countdown boards before the braking zones */
+  boards(T) {
+    const { N, ds } = T; this.marks = []; for (const c of T.corners) {
+      if (c.va - c.v < 16) continue; const sg = -Math.sign(c.ang); let b = 0; for (let k = 0; k < 260 / ds; k++) { const i = (c.ia - k + N) % N; if (T.brk[i] > 0.25) b = k; } const i0 = c.ia - b + Math.round(8 / ds);   // where they brake
+      for (const m of [200, 150, 100, 50]) { const i = ((i0 + Math.round((60 - m) / ds)) % N + N) % N; if (m === 200 && c.va < 62) continue; const o = sg * (T.w[i] / 2 + Math.min(4.6, this.run(T, i, sg) - 1)); this.marks.push({ m, x: T.x[i] - T.tz[i] * o, z: T.z[i] + T.tx[i] * o, a: Math.atan2(T.tz[i], T.tx[i]) }); }
+    }
+  },
+
+  /* where the visitors leave their cars and pitch their tents: level open ground not far from the stands (after the woods are known) */
+  parking(T, p) {
+    if (this.B.city) return; const rng = mulberry32(p.seed ^ 0xca25), want = 2 + Math.floor(rng() * 3), H = this.half;
+    for (let t = 0; t < 700 && this.parks.length < want; t++) {
+      const S = this.stands[Math.floor(rng() * this.stands.length)]; if (!S) return; const L = lerp(56, 104, rng()), D = lerp(34, 64, rng()), q = S.D + lerp(22, 130, rng()), u = (rng() - 0.5) * 150, x = S.x + S.vx * q + S.ux * u, z = S.z + S.vz * q + S.uz * u, g = this.clearFor(x, z, S.ux, S.uz, S.vx, S.vz, L, D, 9); if (!g || g.hi - g.lo > 3.6) continue;
+      let f = 0, n = 0; for (let a = -L / 2; a <= L / 2; a += 8) for (let b = 0; b <= D; b += 8) { f += this.sample(this.forest, x + S.ux * a + S.vx * b, z + S.uz * a + S.vz * b); n++; } if (f / n > 0.12) continue;
+      this.take(x, z, S.ux, S.uz, S.vx, S.vz, L, D, 0, false); this.parks.push({ x, z, ux: S.ux, uz: S.uz, vx: S.vx, vz: S.vz, L, D, camp: rng() < 0.35, full: lerp(0.55, 0.96, rng()) });
+    }
+  }
+});

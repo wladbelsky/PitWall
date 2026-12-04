@@ -23,7 +23,7 @@ function init() {
   const seed = CFG.seed || 1 + Math.floor(Math.random() * 99999), p = TRACKGEN.roll(seed); if (BIOMES[CFG.biome]) p.biome = CFG.biome; if (CFG.len) p.len = CFG.len; if (CFG.elev >= 0) p.elev = CFG.elev; if (CFG.cx >= 0) p.cx = CFG.cx;
   const t0 = performance.now(); TRACK = TRACKGEN.build(p); const t1 = performance.now(); MAP.build(TRACK, p); const t2 = performance.now();
   if (!QS.has('az')) { if (MAP.sea) VIEW.az = MAP.sea.quay ? MAP.sea.a + 0.36 : MAP.sea.a + Math.PI + 0.45; if (MAP.city && !MAP.sea) VIEW.az = MAP.city.dir + Math.PI + 0.12; }   // the sea, the towers: behind the track
-  U.low.value = MAP.lowY; SKY.init(scene, sun); TERRAIN.build(scene); TRACKMESH.build(scene, TRACK); WATER.build(scene); TOWN.build(scene); BOATS.build(scene); LIGHTS.build(scene, TRACK); WEATHER.init(scene);
+  U.low.value = MAP.lowY; SKY.init(scene, sun); TERRAIN.build(scene); TRACKMESH.build(scene, TRACK); WATER.build(scene); TOWN.build(scene); BOATS.build(scene); PITS.build(scene, TRACK); STANDS.build(scene); FENCES.build(scene, TRACK); LIGHTS.build(scene, TRACK); WEATHER.init(scene);
   console.log(`track ${JSON.stringify(p)}: plan ${(t1 - t0).toFixed(0)} ms, land ${(t2 - t1).toFixed(0)} ms, meshes ${(performance.now() - t2).toFixed(0)} ms, ${MAP.trees.length / 5} trees, ${(MAP.houses.length + MAP.blocks.length + MAP.farBlocks.length) / 8} houses, ${LIGHTS.masts.length} masts, weather ${WEATHER.kind}`);
   PIPE.scene = THREE.TSL.pass(scene, camera); PIPE.rp = new THREE.RenderPipeline(renderer); PIPE.bloom = THREE.bloom(PIPE.scene, 0.16, 0.5, 1.4); PIPE.rp.outputNode = CFG.bloom ? PIPE.scene.add(PIPE.bloom) : PIPE.scene;
   ready = true; addEventListener('resize', resize); WEATHER.update(0); updateEnvironment(); resize(); step(0);
@@ -45,10 +45,12 @@ function fitTrack(dir) {
   }
   VIEW.fit = d; VIEW.tgt.copy(c);
 }
-/* ?on=boat2:3 — the fourth nearest boat of kind 2 to the point s; also house, block5, tree0, mast: models seen close */
+/* ?on=boat2:3 — the fourth nearest boat of kind 2 to the point s; also house, block5, tree0, mast, post, mark, screen, park0 (1: tents), span0 (1: a footbridge), stand0…3 by its roof, tyres: models seen close */
 function spot(out) {
   const [, name, kind, i] = /^([a-z]+)(\d*):?(\d*)$/.exec(QS.get('on')), at = [], put = (x, z, k, y) => { if (kind === '' || +kind === k) at.push([x, z, y, Math.hypot(x - out.x, z - out.z)]); }, flat = a => { for (let j = 0; j < a.length; j += 8) put(a[j], a[j + 1], a[j + 7], groundH(a[j], a[j + 1]) + a[j + 5] * 0.5); };
-  if (name === 'boat') for (const b of MAP.boats) put(b[0], b[1], b[4], MAP.sea.y + b[3] * 0.1); else if (name === 'mast') for (const m of LIGHTS.masts) put(m.x, m.z, 0, m.y + m.h * 0.8); else if (name === 'tree') for (let j = 0; j < MAP.trees.length; j += 5) put(MAP.trees[j], MAP.trees[j + 1], MAP.trees[j + 2], groundH(MAP.trees[j], MAP.trees[j + 1]) + 4); else flat(name === 'house' ? MAP.houses : MAP.blocks);
+  const own = { post: [MAP.posts, () => 0, 2], mark: [MAP.marks, () => 0, 1], screen: [MAP.screens, () => 0, 6], park: [MAP.parks, q => +q.camp, 1], stand: [MAP.stands, q => q.roof, 5] }[name];
+  if (own) for (const q of own[0]) put(q.x, q.z, own[1](q), groundH(q.x, q.z) + own[2]); else if (name === 'span') for (const q of MAP.spans) put((q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2, +q.foot, q.y + 5); else if (name === 'tyres') { for (const W of MAP.walls) for (let m = 0; m < W.n; m += 12) if (W.kind[m] === WALL.tyres) put(W.x[m], W.z[m], 0, W.y[m] + 0.8); }
+  else if (name === 'boat') for (const b of MAP.boats) put(b[0], b[1], b[4], MAP.sea.y + b[3] * 0.1); else if (name === 'mast') for (const m of LIGHTS.masts) put(m.x, m.z, 0, m.y + m.h * 0.8); else if (name === 'tree') for (let j = 0; j < MAP.trees.length; j += 5) put(MAP.trees[j], MAP.trees[j + 1], MAP.trees[j + 2], groundH(MAP.trees[j], MAP.trees[j + 1]) + 4); else flat(name === 'house' ? MAP.houses : MAP.blocks);
   const p = at.sort((a, b) => a[3] - b[3])[Math.min(at.length - 1, +i)]; if (p) out.set(p[0], p[2], p[1]);
 }
 function placeCamera(dt) {
@@ -60,7 +62,7 @@ function placeCamera(dt) {
     camera.fov = 48; VIEW.s += dt * 42; pt(VIEW.s, 4, 15, VIEW.pos); pt(VIEW.s + 85, 0, 1, VIEW.tgt); VIEW.pos.y = Math.max(VIEW.pos.y, groundH(VIEW.pos.x, VIEW.pos.z) + 5); near = 0.8; sh = 750;
     const k = dt ? 1 - Math.exp(-dt * 2.4) : 1; camera.position.lerp(VIEW.pos, k); VIEW.look.lerp(VIEW.tgt, k); camera.lookAt(VIEW.look);
   } else {   // round the point s of the track; az 0: from ahead of it, looking back
-    camera.fov = 34; pt(CFG.s, 0, 1, VIEW.tgt); if (QS.has('on')) spot(VIEW.tgt); const i = Math.floor(CFG.s / TRACK.ds) % TRACK.N, a = VIEW.az + Math.atan2(TRACK.tz[i], TRACK.tx[i]), D = CFG.dist;
+    camera.fov = 34; pt(CFG.s, 0, 1, VIEW.tgt); if (QS.has('on')) spot(VIEW.tgt); const i = MAP.si(TRACK, CFG.s), a = VIEW.az + Math.atan2(TRACK.tz[i], TRACK.tx[i]), D = CFG.dist;
     camera.position.set(VIEW.tgt.x + Math.cos(el) * Math.cos(a) * D, VIEW.tgt.y + Math.sin(el) * D, VIEW.tgt.z + Math.cos(el) * Math.sin(a) * D); camera.position.y = Math.max(camera.position.y, groundH(camera.position.x, camera.position.z) + 2); camera.lookAt(VIEW.tgt); near = Math.max(0.5, D * 0.08); sh = D * 4 + 500;
   }
   if (!VIEW.near || Math.abs(near / VIEW.near - 1) > 0.02 || sh !== VIEW.sh || VIEW.asp !== camera.aspect) { camera.near = VIEW.near = near; camera.far = far; VIEW.sh = sh; VIEW.asp = camera.aspect; camera.updateProjectionMatrix(); csm.maxFar = sh; if (csm.mainFrustum) csm.updateFrustums(); }
@@ -68,7 +70,7 @@ function placeCamera(dt) {
   const still = camera.position.distanceToSquared(VIEW.was) < 1e-6 && (VIEW.shT -= dt) > 0; VIEW.was.copy(camera.position); if (!still) VIEW.shT = SHADOW_T;
   VIEW.n++; csm.lights.forEach((l, i) => { l.shadow.autoUpdate = false; if (!still && (!dt || VIEW.n % (1 << i) === 0)) l.shadow.needsUpdate = true; });   // moving: the near cascade every frame, the next every second, the far one every fourth
   VIEW.rain = CFG.cam === 'over' ? near / 11 : 1; const H = renderer.domElement.height, f = 2 * Math.tan(camera.fov / 2 * DEG); U.ppm.value = H / f; U.px.value = H / 1080;
-  camera.updateMatrixWorld(); TERRAIN.lod(camera.position, H, f); TOWN.lod(camera.position, H / f);
+  camera.updateMatrixWorld(); TERRAIN.lod(camera.position, H, f); TOWN.lod(camera.position, H / f); KIT.see(camera.position, H / f);
 }
 
 /* ---- the time of day ---- */

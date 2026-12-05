@@ -65,9 +65,9 @@ test('in a browser the settings list every property, feed the same listener, kee
   const r = await wp.run(() => {
     const ctl = k => document.querySelector(`#cfg [data-k="${k}"]`), keys = Object.keys(WE_PROPERTIES).filter(k => !['schemecolor', 'savecode', 'saveqr'].includes(k)), missing = keys.filter(k => !ctl(k));
     const m = ctl('manager'); m.value = 'race'; m.dispatchEvent(new Event('change')); const c = ctl('camera'); c.value = 'heli'; c.dispatchEvent(new Event('change'));
-    return { gear: !!document.getElementById('cfgGear'), web: document.body.classList.contains('web'), we: CFG.we, missing, manager: CFG.manager, waitHidden: ctl('wait').closest('.cfg-row').style.display === 'none', hourHidden: ctl('fixedhour').closest('.cfg-row').style.display === 'none', kept: JSON.parse(localStorage.getItem('pw.settings.v1')).props.manager, io: document.querySelectorAll('#cfg [data-io]').length };
+    return { gear: !!document.getElementById('cfgGear'), web: document.body.classList.contains('web'), we: CFG.we, missing, manager: CFG.manager, waitHidden: ctl('wait').closest('.cfg-row').style.display === 'none', hourHidden: ctl('fixedhour').closest('.cfg-row').style.display === 'none', kept: JSON.parse(localStorage.getItem('pw.settings.v2')).props,  io: document.querySelectorAll('#cfg [data-io]').length };
   });
-  expect(r).toEqual({ gear: true, web: true, we: false, missing: [], manager: 'race', waitHidden: false, hourHidden: true, kept: 'race', io: 6 });
+  expect(r).toEqual({ gear: true, web: true, we: false, missing: [], manager: 'race', waitHidden: false, hourHidden: true, kept: { manager: 'race', camera: 'heli' }, io: 6 });   // only what differs from the default is kept
   await wp.boot({ we: false, query: '?cam=over&hour=12&cfg' }); expect(await wp.run(() => [CFG.manager, CFG.cam])).toEqual(['race', 'over']);   // kept; the camera the address names wins
 });
 test('no settings drawer inside Wallpaper Engine', async ({ wp }) => { await wp.boot({ query: '?cam=over&hour=12&cfg' }); expect(await wp.run(() => [!!document.getElementById('cfgGear'), document.body.classList.contains('web')])).toEqual([false, false]); });
@@ -85,4 +85,10 @@ test('the import question shows a hostile save as text', async ({ wp }) => {
   await wp.boot({ we: false, query: '?cam=over&hour=12' });
   const r = await wp.run(() => { const S = GAME.state(); S.team = Object.assign({}, S.team, { name: 'X<img src=x onerror="window.__x=1">', races: '<img src=x onerror="window.__x=2">' }); S.event = { name: '<b>E</b>' }; S.mode = 'race'; SAVEIO.ask(S, 'PW1.x.00000000'); return { img: document.querySelectorAll('#ask img, #ask b:not(.x)').length, text: document.querySelector('#ask .nm').textContent }; });
   await wp.page.waitForTimeout(200); expect(r.img).toBe(0); expect(r.text).toBe('X<img src=x onerror="window.__x=1">'); expect(await wp.run(() => window.__x)).toBe(undefined);
+});
+test('settings kept by an older version lose its defaults: the team manager is the new default', async ({ wp }) => {
+  await wp.boot({ we: false, query: '?hour=12&cfg' }); await wp.run(() => { localStorage.removeItem('pw.settings.v2'); localStorage.setItem('pw.settings.v1', JSON.stringify({ props: { manager: 'all', camera: 'heli', hud: true } })); });
+  await wp.boot({ we: false, query: '?hour=12&cfg' });   // (the first load of a page clears the storage: the old settings go in between)
+  expect(await wp.run(() => [CFG.manager, document.querySelector('#cfg [data-k="camera"]').value, localStorage.getItem('pw.settings.v1'), JSON.parse(localStorage.getItem('pw.settings.v2')).props])).toEqual(['off', 'heli', null, { camera: 'heli' }]);   // a choice of its own is kept, at once in the new place
+  await wp.boot({ we: false, query: '?hour=12&cfg' }); expect(await wp.run(() => document.querySelector('#cfg [data-k="camera"]').value)).toBe('heli');   // and after another load
 });

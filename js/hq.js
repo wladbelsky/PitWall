@@ -124,12 +124,12 @@ const HQV = {
   },
   offices(P, lv, col) {   // glass floors on a concrete frame, fins on the front, the top floor set back; a canopy over the door; solar panels
     const C = this.C, [w, d] = this.sz(P, lv), f = [0, 2, 4, 6][lv], fh = 3.6, h = f * fh;
-    KIT.box(0, 0, d / 2, w, h, d, C.glass, KIND.glass); for (let i = 0; i <= f; i++) KIT.box(0, Math.max(0, i * fh - 0.35), d / 2, w + 0.5, 0.35, d + 0.5, C.wall, KIND.concrete);
-    for (let u = -w / 2; u <= w / 2 + 0.01; u += w / Math.round(w / 2.6)) KIT.box(u, 0, -0.32, 0.18, h, 0.6, C.wall2);
-    KIT.box(-w / 2 + 2.6, 0, d * 0.62, 5.2, h + 2.6, d * 0.5, C.wall, KIND.concrete); KIT.box(-w / 2 + 2.6, h + 2.6, d * 0.62, 5.5, 0.2, d * 0.5 + 0.3, C.dark);   // the core: stairs and lifts
+    KIT.box(0, 0, d / 2, w, h - 0.05, d, C.glass, KIND.glass); for (let i = 0; i <= f; i++) KIT.box(0, Math.max(0, i * fh - 0.35), d / 2, w + 0.5, 0.35, d + 0.5, C.wall, KIND.concrete);
+    for (let u = -w / 2; u <= w / 2 + 0.01; u += w / Math.round(w / 2.6)) KIT.box(u, 0, -0.32, 0.18, h - 0.02, 0.6, C.wall2);
+    KIT.box(-w / 2 + 2.3, 0, d * 0.62, 5.2, h + 2.6, d * 0.5, C.wall, KIND.concrete); KIT.box(-w / 2 + 2.3, h + 2.6, d * 0.62, 5.5, 0.2, d * 0.5 + 0.3, C.dark);   // the core: stairs and lifts, standing out of the glass (in its plane the two faces flickered: the user)
     if (lv >= 2) { const pw = w * 0.62, pu = w * 0.14; KIT.box(pu, h, d * 0.55, pw, 3.3, d * 0.6, C.glass, KIND.glass); this.roof(pu, d * 0.25, pw + 0.4, d * 0.6 + 0.4, h + 3.3, { plant: 2 }); this.roof(w * 0.1, 0, w * 0.8, d * 0.24, h, {}); KIT.box(pu, h + 3.5, d * 0.27, pw * 0.7, 1.7, 0.3, col); }
     else { this.roof(1.3, 0, w - 2.6, d, h, { sun: true }); KIT.box(2, h + 0.7, 0.4, w * 0.5, 1.5, 0.3, col); }
-    KIT.box(w * 0.14, 3.3, -2.4, w * 0.34, 0.3, 4.8, C.wall); for (const s of [-1, 1]) KIT.box(w * 0.14 + s * w * 0.15, 0, -4.5, 0.24, 3.3, 0.24, C.metal, KIND.steel); KIT.box(w * 0.14, 0, -0.1, 3, 2.6, 0.14, C.dark);
+    KIT.box(w * 0.14, 3.2, -2.4, w * 0.34, 0.3, 4.8, C.wall); for (const s of [-1, 1]) KIT.box(w * 0.14 + s * w * 0.15, 0, -4.5, 0.24, 3.2, 0.24, C.metal, KIND.steel); KIT.box(w * 0.14, 0, -0.1, 3, 2.6, 0.14, C.dark);
   },
   sim(P, lv, col) {   // a white box lifted on columns over a glass foyer, a black band of windows round it; at the top a dome
     const C = this.C, [w, d] = this.sz(P, lv), h = [0, 4.6, 5.6, 6.4][lv], lift = lv >= 2 ? 3.2 : 0;
@@ -157,7 +157,7 @@ const HQV = {
   transport(P, lv, col) {   // a tall garage with doors the trucks fit; beside it the yard where they stand, noses to the street
     const C = this.C, [w, d] = this.sz(P, lv), h = [0, 6.6, 8, 9.4][lv], gw = w * 0.56, gu = -w / 2 + gw / 2;
     this.walls(gu, 1, gw, d - 1, h, C.wall2, KIND.rib); this.roof(gu, 1, gw, d - 1, h, { sun: lv >= 2, plant: 1 }); this.doors(gu, gw - 1.6, Math.max(1, lv), 5.6, col, 0.93); KIT.box(gu, h - 1.2, 0.9, gw, 0.5, 0.1, col);
-    const yu = w / 2 - (w - gw) / 2; KIT.box(yu, 0.08, d / 2, w - gw - 1, 0.025, d - 1, C.tar); for (let i = 0; i <= lv; i++) this.slab(yu - lv * 2.1 + i * 4.2 - 0.06, 0.8, yu - lv * 2.1 + i * 4.2 + 0.06, d - 0.8, C.line, 0.107);   // the bays
+    const yu = w / 2 - (w - gw) / 2; KIT.box(yu, 0.08, d / 2, w - gw - 1, 0.025, d - 1, C.tar); for (let i = 0; i <= lv; i++) this.slab(yu - lv * 2.1 + i * 4.2 - 0.06, 0.8, yu - lv * 2.1 + i * 4.2 + 0.06, d - 0.8, C.line, 0.125);   // the bays (2 cm over the tarmac: 2 mm flickered from afar)
     for (let i = 0; i < lv; i++) { const u = yu - (lv - 1) * 2.1 + i * 4.2; this.truck(u, 1.2, col, d > 18); }
   },
   wheel(u, y, v, along, r = 0.52, w = 0.34) { const a = along === 'u' ? [u - w / 2, y, v] : [u, y, v - w / 2], b = along === 'u' ? [u + w / 2, y, v] : [u, y, v + w / 2]; KIT.rod(a, b, r, r, 14, 0x16171a, KIND.tyre, true); const c = along === 'u' ? [[u - w / 2 - 0.01, y, v], [u + w / 2 + 0.01, y, v]] : [[u, y, v - w / 2 - 0.01], [u, y, v + w / 2 + 0.01]]; KIT.rod(c[0], c[1], r * 0.5, r * 0.5, 10, 0xb9bec4, 0, true); },
@@ -168,7 +168,7 @@ const HQV = {
     KIT.box(u, 0.86, v - 0.02, 1.9, 0.95, 0.06, C.dark, KIND.rib); for (const s of [-1, 1]) { KIT.box(u + s * 1.02, 0.5, v - 0.03, 0.36, 0.2, 0.06, 0xfff2d0, KIND.lamp); KIT.box(u + s * 1.26, 2.45, v + 1.0, 0.05, 0.85, 1.1, C.glass, G); KIT.box(u + s * 1.5, 2.5, v + 0.25, 0.1, 0.55, 0.3, C.dark); KIT.box(u + s * 1.1, 0.42, v + 1.1, 0.4, 0.75, 1.5, C.dark); }
     this.quad([[u - 1.15, 2.2, v + 0.1], [u + 1.15, 2.2, v + 0.1], [u + 1.15, 3.4, v + 0.2], [u - 1.15, 3.4, v + 0.2]], C.glass, G);
     this.quad([[u - 1.2, 3.6, v + 0.5], [u + 1.2, 3.6, v + 0.5], [u + 1.2, 4.2, v + 2.3], [u - 1.2, 4.2, v + 2.3]], col); for (const s of [-1, 1]) this.quad([[u + s * 1.2, 3.6, v + 0.5], [u + s * 1.2, 4.2, v + 2.3], [u + s * 1.2, 3.6, v + 2.3]], col);   // the wind deflector
-    for (const s of [-1, 1]) { KIT.rod([u + s * 0.95, 0.72, v + 2.7], [u + s * 0.95, 0.72, v + 4], 0.34, 0.34, 10, C.metal, 0, true); this.wheel(u + s * 1.08, 0.52, v + 1.15, 'u'); for (const b of [4.9, 6.2]) this.wheel(u + s * 1.0, 0.52, v + b, 'u', 0.52, 0.6); }
+    for (const s of [-1, 1]) { KIT.rod([u + s * 0.95, 0.72, v + 2.7], [u + s * 0.95, 0.72, v + 4], 0.34, 0.34, 10, C.metal, 0, true); this.wheel(u + s * 1.1, 0.52, v + 1.15, 'u'); for (const b of [4.9, 6.2]) this.wheel(u + s * 1.0, 0.52, v + b, 'u', 0.52, 0.6); }
     KIT.rod([u, 0.9, v + 5.5], [u, 1.02, v + 5.5], 0.55, 0.55, 12, C.dark, 0, true);   // the fifth wheel
     if (!trailer) return; const t0 = v + 3.1, L = 13.6, tc = t0 + L / 2;
     KIT.box(u, 1.02, tc, 2.3, 0.26, L, C.dark); KIT.box(u, 1.28, tc, 2.55, 2.72, L, 0xf4f4f1); KIT.box(u, 1.28, tc, 2.58, 0.75, L - 0.3, col); KIT.box(u, 2.03, tc, 2.58, 0.1, L - 0.3, C.dark); KIT.box(u, 3.3, tc - 2, 2.585, 0.35, L * 0.4, col);
@@ -180,16 +180,16 @@ const HQV = {
     KIT.box(u, 0.28, v, l - 0.3, 0.5, 2.45, C.dark); KIT.box(u, 0.72, v, l, 0.75, 2.55, 0xeef0f2); KIT.box(u, 1.47, v, l, 0.34, 2.57, col); KIT.box(u, 1.81, v, l, top - 1.81, 2.55, 0xeef0f2); KIT.box(u, top, v, l - 0.5, 0.12, 2.3, C.wall2);
     for (const s of [-1, 1]) { KIT.box(u + 0.5, 2.0, v + s * 1.285, l * 0.78, 0.95, 0.05, C.glass, G); for (const b of [-l * 0.34, l * 0.26, l * 0.36]) { KIT.box(u + b, 0.3, v + s * 1.22, 1.4, 0.7, 0.14, C.dark); this.wheel(u + b, 0.52, v + s * 1.14, 'v', 0.52, 0.4); } }
     this.quad([[f - 0.02, 1.9, v - 1.15], [f - 0.02, 1.9, v + 1.15], [f + 0.25, top - 0.15, v + 1.15], [f + 0.25, top - 0.15, v - 1.15]], C.glass, G); KIT.box(f - 0.03, 0.5, v, 0.08, 0.3, 2.3, C.dark); for (const s of [-1, 1]) { KIT.box(f - 0.04, 0.95, v + s * 0.9, 0.06, 0.2, 0.4, 0xfff2d0, KIND.lamp); KIT.box(f + 0.3, 2.3, v + s * 1.5, 0.3, 0.6, 0.1, C.dark); }
-    KIT.box(f + 1.6, 0.6, v - 1.29, 0.95, 2.1, 0.05, C.dark); for (let i = 0; i < 2; i++) { KIT.box(u - l * 0.15 + i * l * 0.35, top + 0.12, v, 2, 0.4, 1.5, 0x9aa1a9, KIND.rib); }   // the door, the coolers on the roof
+    KIT.box(f + 1.6, 0.6, v - 1.31, 0.95, 2.1, 0.08, C.dark); for (let i = 0; i < 2; i++) { KIT.box(u - l * 0.15 + i * l * 0.35, top + 0.12, v, 2, 0.4, 1.5, 0x9aa1a9, KIND.rib); }   // the door, the coolers on the roof
     if (slide) KIT.box(u + l * 0.12, 1.1, v + 1.6, l * 0.4, top - 1.5, 0.7, 0xe4e6e8);   // the room that slides out at the back
     // the awning, sloping down from the roof's edge to its posts; under it a floor, tables and chairs
     const aw = l * 0.8, a0 = v - 1.28, a1 = v - 5.6; this.quad([[u - aw / 2, top - 0.1, a0], [u + aw / 2, top - 0.1, a0], [u + aw / 2, top - 0.75, a1], [u - aw / 2, top - 0.75, a1]], col, KIND.cloth); KIT.box(u, top - 1.05, a1, aw, 0.3, 0.04, C.line, KIND.cloth);
-    for (const s of [-1, 0, 1]) KIT.box(u + s * (aw / 2 - 0.1), 0, a1, 0.07, top - 0.75, 0.07, C.metal, KIND.steel); KIT.box(u, 0.08, (a0 + a1) / 2, aw, 0.03, a0 - a1, 0x8b6f52);
+    for (const s of [-1, 0, 1]) KIT.box(u + s * (aw / 2 - 0.1), 0, a1, 0.07, top - 0.78, 0.07, C.metal, KIND.steel); KIT.box(u, 0.08, (a0 + a1) / 2, aw, 0.03, a0 - a1, 0x8b6f52);
     for (let i = 0, n = Math.max(2, Math.round(aw / 3.4)); i < n; i++) this.table(u - aw / 2 + (i + 0.5) * aw / n, (a0 + a1) / 2 - 0.2);
   },
   motorhome(P, lv, col) {   // one coach, then two bigger ones with a room slid out; at the top a hospitality unit of two floors with a terrace
     const C = this.C, v = P.D * 0.56;
-    if (lv === 3) { const w = P.L * 0.9, d = P.D * 0.7; this.walls(0, 3, w, d, 3.4, C.wall); this.band(0, 0.7, w - 2.4, 2.2, 2.93); KIT.box(0, 3.4, 3 + d / 2 + 1.2, w, 3.2, d - 2.4, C.glass, KIND.glass); this.roof(0, 5.4, w + 0.5, d - 1.9, 6.6, { plant: 1, mark: col }); KIT.box(0, 3.4, 3.2 + 1.2, w, 0.2, 2.6, C.pave2); for (let u = -w / 2 + 0.5; u <= w / 2; u += 2.5) KIT.box(u, 3.6, 3.1, 0.06, 1, 0.06, C.metal, KIND.steel); KIT.box(0, 4.56, 3.1, w, 0.06, 0.06, C.metal, KIND.steel);
+    if (lv === 3) { const w = P.L * 0.9, d = P.D * 0.7; this.walls(0, 3, w, d, 3.4, C.wall); this.band(0, 0.7, w - 2.4, 2.2, 2.93); KIT.box(0, 3.4, 3 + d / 2 + 1.2, w, 3.2, d - 2.4, C.glass, KIND.glass); this.roof(0, 5.4, w + 0.5, d - 1.9, 6.6, { plant: 1, mark: col }); KIT.box(0, 3.4, 3.2 + 1.2, w + 0.1, 0.2, 2.6, C.pave2); for (let u = -w / 2 + 0.5; u <= w / 2; u += 2.5) KIT.box(u, 3.6, 3.1, 0.06, 1, 0.06, C.metal, KIND.steel); KIT.box(0, 4.56, 3.1, w, 0.06, 0.06, C.metal, KIND.steel);
       this.quad([[-w * 0.4, 3.75, 3], [w * 0.4, 3.75, 3], [w * 0.4, 3.1, -2.6], [-w * 0.4, 3.1, -2.6]], col, KIND.cloth); for (const s of [-1, 0, 1]) KIT.box(s * w * 0.39, 0, -2.6, 0.1, 3.1, 0.1, C.metal, KIND.steel); KIT.box(0, 0.08, 0.2, w * 0.8, 0.03, 5.4, 0x8b6f52); for (let i = 0; i < 6; i++) this.table(-w * 0.33 + i * w * 0.132, 0.2); return; }
     if (lv === 1) this.coach(0, v, 10, 2.9, col, false); else for (const s of [-1, 1]) this.coach(s * 8.2, v, 13.4, 3.3, col, true);
   },

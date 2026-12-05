@@ -33,10 +33,27 @@ const PADDOCK = {
       Object.defineProperty(ev, 'T', { value: { d: d + 'Z', km: T.L / 1000, turns: T.corners.length, sx: T.x[0] * k + ox, sz: T.z[0] * k + oz }, enumerable: false, configurable: true }); }
     return ev.T;
   },
+  /* the forecast as small cards (the user: not a bar of colours nobody could read): an icon of the sky and when it comes. Up to six changes
+     each with its own card; a long race in six equal parts, each with its main sky (rain when there is a fair share of it). Icons drawn here */
+  WXN: { clear: 'Clear', fair: 'Fair', overcast: 'Overcast', rain: 'Rain', storm: 'Storm', fog: 'Fog', drying: 'Drying' },
+  icon(k) {
+    const sun = '<circle cx="12" cy="12" r="4.2" fill="#f2cf55"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" stroke="#f2cf55" stroke-width="1.8" stroke-linecap="round"/>';
+    const cloud = (f, t = '') => `<path transform="${t}" d="M7 19.5h10.2a3.8 3.8 0 0 0 .3-7.6 5.3 5.3 0 0 0-10.2-1A4.3 4.3 0 0 0 7 19.5z" fill="${f}"/>`;
+    return { clear: sun, fair: `<g transform="scale(.72)">${sun}</g>` + cloud('#e3e8ed', 'translate(5 5.5) scale(.76)'),
+      overcast: cloud('#7f8b98', 'translate(5 -2) scale(.8)') + cloud('#b9c2cb', 'translate(-1 2) scale(.9)'),
+      rain: cloud('#a3aeb9', 'translate(0 -4)') + '<path d="M8 17.5l-1.6 3.6M12.3 17.5l-1.6 3.6M16.6 17.5l-1.6 3.6" stroke="#5a9be6" stroke-width="1.9" stroke-linecap="round"/>',
+      storm: cloud('#5d6874', 'translate(0 -4)') + '<path d="M12.6 14.2l-3.2 4.6h2.7l-1.5 4 4.6-5.7h-2.8l1.7-2.9z" fill="#f2cf55"/>',
+      fog: '<path d="M4 8.5h16M2.5 12.5h19M5 16.5h14" stroke="#c9ced3" stroke-width="2.2" stroke-linecap="round"/>',
+      drying: `<g transform="translate(9.5 -.5) scale(.6)">${sun}</g><path d="M9 8c2.7 3.5 4.2 5.8 4.2 7.7a4.2 4.2 0 0 1-8.4 0c0-1.9 1.5-4.2 4.2-7.7z" fill="none" stroke="#7fb0e0" stroke-width="1.7"/>` }[k] || sun;
+  },
   sky(ev) {
-    const P = CAREER.forecast(ev), L = ev.mins * 60, seg = P.map((p, i) => { const b = i + 1 < P.length ? P[i + 1][0] : L; return `<i style="flex:${Math.max(0.001, b - p[0]).toFixed(0)};background:${this.WC[p[1]]}"></i>`; }).join(''), wet = k => k === 'rain' || k === 'storm';
+    const P = CAREER.forecast(ev), L = ev.mins * 60, wet = k => k === 'rain' || k === 'storm', end = i => i + 1 < P.length ? P[i + 1][0] : L;
+    let C = []; for (const p of P) if (!C.length || C[C.length - 1][1] !== p[1]) C.push([p[0], p[1]]);   // the same sky twice in a row is one card
+    if (C.length > 6) { C = []; for (let n = 0; n < 6; n++) { const a = L * n / 6, b = L * (n + 1) / 6, w = {}; P.forEach((p, i) => { const d = Math.min(b, end(i)) - Math.max(a, p[0]); if (d > 0) w[p[1]] = (w[p[1]] || 0) + d; }); let k = Object.keys(w).sort((x, y) => w[y] - w[x])[0]; const r = ['storm', 'rain'].find(q => w[q] > (b - a) * 0.15); if (r) k = r; if (!C.length || C[C.length - 1][1] !== k) C.push([a, k]); } }
+    const hm = t => { const m = Math.round(t / 60); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h' + (m % 60 ? String(m % 60).padStart(2, '0') : ''); };
+    const cards = C.map(([t, k]) => `<div class="wx${wet(k) ? ' wet' : ''}" style="--w:${this.WC[k]}" title="${this.WXN[k]} ${t ? 'from ' + CAREER.when(t) : 'at the start'}"><svg viewBox="0 0 24 24">${this.icon(k)}</svg><span>${t ? hm(t) : 'START'}</span></div>`).join('');
     const w = P.find(p => p[0] > 0 && wet(p[1]) !== wet(P[0][1])), say = wet(P[0][1]) ? (w ? 'Wet, drying at ' : 'Wet all race') : (w ? 'Dry, rain at ' : 'Dry'), at = w ? CAREER.when(w[0]) : '';
-    return `<div class="sky"><div class="wb">${seg}</div><span>${say}${at}</span></div>`;
+    return `<div class="sky"><div class="wxs">${cards}</div><span>${say}${at}</span></div>`;
   },
   draw() {
     const G = GAME, t = G.team, s = G.sum, M = CAREER.money, L = CAREER.next(t); if (!t || !G.offer) return;
@@ -50,7 +67,7 @@ const PADDOCK = {
     const cards = G.offer.map((e, i) => { const T = this.lap(e) || { d: '', km: e.track.len, turns: '…', sx: -9, sz: -9 }, poor = e.fee > 0 && e.fee > t.money;
       return `<div class="ev${e.club ? ' club' : ''}"><div class="len">${CAREER.len(e.mins)}</div><svg viewBox="0 0 170 96"><path d="${T.d}"/><circle cx="${T.sx.toFixed(1)}" cy="${T.sz.toFixed(1)}" r="3.2"/></svg>`
         + `<div class="nm">${e.name}</div><div class="sub">${BIOMES[e.track.biome].name} · ${T.km.toFixed(2)} km · ${T.turns} turns · ${CAREER.field(e.str)}</div>${this.sky(e)}`
-        + `<div class="kv"><span>Field</span><b>${e.n} cars</b></div><div class="kv"><span>Purse</span><b>${M(e.purse)}</b></div><div class="kv"><span>Win</span><b>${M(CAREER.paid(e, 1))}</b></div><div class="kv"><span>Entry</span><b>${e.fee ? M(e.fee) : 'free'}</b></div>`
+        + `<div class="kv"><span>Field</span><b>${e.n} cars</b></div><div class="kv"><span>Purse</span><b>${M(e.purse)}</b></div><div class="kv"><span>Win</span><b>${M(CAREER.paid(e, 1))}</b></div><div class="kv"><span>Entry</span><b>${e.fee ? M(e.fee) : 'free'}</b></div>${CFG.start === 'random' ? `<div class="kv"><span>Start</span><b>${CAREER.start(e) === 'rolling' ? 'Rolling' : 'Standing'}</b></div>` : ''}`
         + `<button data-act="enter" data-i="${i}"${poor ? ' disabled' : ''}>${poor ? 'CANNOT AFFORD' : 'ENTER'}</button></div>`; }).join('');
     const lic = `<div class="box"><div class="h">LICENCE ${LICENCE[t.lic].name}</div><div class="sub">Races up to ${CAREER.len(Math.max(...CAREER.mins(t))).toLowerCase()}</div>` + (L ? `<div class="kv"><span>Next: ${L.name}</span><b>${CAREER.len(L.mins[0])} races</b></div><div class="kv"><span>Reputation</span><b class="${t.rep >= L.rep ? 'ok' : 'no'}">${t.rep} / ${L.rep}</b></div><div class="kv"><span>Fee</span><b class="${t.money >= L.fee ? 'ok' : 'no'}">${M(L.fee)}</b></div><button data-act="upgrade"${CAREER.can(t) ? '' : ' disabled'}>UPGRADE</button>` : '<div class="sub">The highest there is</div>') + '</div>';
     const spo = `<div class="box"><div class="h">SPONSORS <small>${t.sponsors.length} / ${t.slots}</small></div>` + t.sponsors.map(c => `<div class="sp on"><b>${c.name}</b><span>${M(c.per)} a race · ${c.left} left</span><span class="${c.got ? 'ok' : ''}">${c.got ? 'Bonus won: ' + M(c.bonus) : `Bonus ${M(c.bonus)} for ${CAREER.goal(c.goal)} · ${c.have} of ${c.goal.need}`}</span></div>`).join('')
@@ -65,7 +82,7 @@ const PADDOCK = {
     const seat = p.role === 'driver' && !hire ? `<button class="seat s${p.seat}" data-act="seat" data-id="${p.id}">${p.seat < 0 ? 'RESTING' : 'CAR ' + (p.seat + 1)}</button>` : '';
     const fat = p.role === 'driver' ? `<div class="st fat"><span>FATIGUE</span><span class="sb"><i style="width:${(p.fat * 100).toFixed(0)}%;background:${p.fat > 0.55 ? '#ef4a3c' : p.fat > 0.3 ? '#f4c534' : '#5ed17a'}"></i></span><b>${Math.round(p.fat * 100)}</b></div>` : '';
     const act = hire ? `<button data-act="hire" data-i="${i}"${full || poor ? ' disabled' : ''}>${full ? 'NO ROOM' : 'HIRE ' + M(p.wage * STAFF.sign)}</button>`
-      : `<button data-act="train" data-id="${p.id}"${PEOPLE.canTrain(t, p) ? '' : ' disabled'}>${p.tr > 0 ? 'AGAIN IN ' + p.tr : 'TRAIN ' + M(PEOPLE.cost(p))}</button><button class="ghost" data-act="fire" data-id="${p.id}"${p.role === 'driver' && PEOPLE.of(t, 'driver').length <= 2 || t.money < p.wage * STAFF.part ? ' disabled' : ''}>${this.sure === p.id ? 'SURE?' : 'RELEASE'}</button>`;
+      : `<button data-act="train" data-id="${p.id}"${p.tr > 0 ? ' class="wait"' : ''}${PEOPLE.canTrain(t, p) ? '' : ' disabled'}${p.tr > 0 ? ` title="Trained lately: training again after ${p.tr} more ${p.tr === 1 ? 'race' : 'races'}"` : ''}>${p.tr > 0 ? `TRAIN AGAIN<br>AFTER ${p.tr} ${p.tr === 1 ? 'RACE' : 'RACES'}` : 'TRAIN ' + M(PEOPLE.cost(p))}</button><button class="ghost" data-act="fire" data-id="${p.id}"${p.role === 'driver' && PEOPLE.of(t, 'driver').length <= 2 || t.money < p.wage * STAFF.part ? ' disabled' : ''}>${this.sure === p.id ? 'SURE?' : 'RELEASE'}</button>`;
     return `<div class="pc"><div class="top"><b class="ov">${Math.round(PEOPLE.ov(p) * 100)}</b><div class="who"><div class="nm">${p.n}</div><div class="sub">${R.label} · ${M(p.wage)}/day</div></div>${seat}</div>${bars}${fat}<div class="act">${act}</div></div>`;
   },
   team(t) {

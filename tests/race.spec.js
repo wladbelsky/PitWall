@@ -2,8 +2,8 @@
 const fs = require('fs'), path = require('path'); const { test, expect } = require('@playwright/test');
 const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue', 'brands', 'bodywork', 'entry', 'race', 'sim'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join(String.fromCharCode(10)), M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in a race'); };
 const { TRACKGEN, MAP, ENTRY, RACE } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE };')(M);
-function run(seed, mins, wet = 0) {
-  const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), { seed, mins, wet }), n = {}; let over = 0, still = 0, off = 0, sum = 0; const say = RACE.say; RACE.say = function (R, k, ...a) { n[k] = (n[k] || 0) + 1; return say.call(this, R, k, ...a); };
+function run(seed, mins, wet = 0, start) {
+  const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), { seed, mins, wet, start }), n = {}; let over = 0, still = 0, off = 0, sum = 0; const say = RACE.say; RACE.say = function (R, k, ...a) { n[k] = (n[k] || 0) + 1; return say.call(this, R, k, ...a); };
   try { for (let i = 0; !R.over && R.t < mins * 60 + 900; i++) { RACE.step(R); if (i % 25) continue; for (const a of R.cars) { sum += a.x + a.z; if (a.mode === 'race' && a.v < 2 && R.t > R.go + 15) still++; if (a.mode === 'race' && !a.err && Math.abs(a.o) > T.w[a.k] / 2 + 0.8) off++; for (const b of R.cars) if (a.i < b.i && a.mode === 'race' && b.mode === 'race' && Math.abs(RACE.apart(T, a.s, b.s)) < 4 && Math.abs(a.o - b.o) < 1.4) over++; } } } finally { RACE.say = say; }
   return { R, T, n, over, still, off, sum };
 }
@@ -18,4 +18,30 @@ test('the same seed is the same race; in the rain it is slower', () => { test.se
 test('a wheel on the track brings the safety car: it picks up the leader, the field closes up, then the race goes on', () => {
   test.setTimeout(60000); const p = TRACKGEN.roll(7), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(7, 26), { seed: 2, mins: 30 }), was = []; for (let i = 0; i < 60 / RACE.dt; i++) RACE.step(R); R.flag = 'green'; RACE.alarm(R, null, 500); let led = 0, f = ''; for (let i = 0; i < 900 / RACE.dt && !(f === 'in' && R.flag === 'green'); i++) { RACE.step(R); if (R.flag !== f) was.push(f = R.flag); if (R.sc.mode === 'race' && R.first && RACE.apart(T, R.first.s, R.sc.s) > 0 && RACE.apart(T, R.first.s, R.sc.s) < 60) led++; if (f === 'in' && R.flag === 'green') break; }
   expect(was.join()).toContain('sc,in,green'); expect(led * RACE.dt).toBeGreaterThan(20);
+});
+/* the start (the user, 2026-12-05: the cars went every way at once): off the grid each keeps its lane, then comes over to the line by the
+   first braking; nobody turns sharply aside at walking pace */
+const launch = (seed, keep = true) => {
+  const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), { seed, mins: 20 }), o0 = R.cars.map(c => c.o), p0 = R.cars.map(c => c.p), end = R.cars.map(() => -1e9); let lane = 0, ang = 0;
+  for (let i = 0; R.t < R.go + 30; i++) { RACE.step(R); for (const c of R.cars) { if (c.launch) end[c.i] = c.launch[2]; if (!keep && c.launch) c.launch = null; if (c.mode !== 'race' || c.err || !(c.p < end[c.i])) continue; if (c.p < p0[c.i] + 60) lane = Math.max(lane, Math.abs(c.o - o0[c.i])); if (c.v > 2) ang = Math.max(ang, Math.abs(Math.atan(c.u / c.v)) * 180 / Math.PI); } }
+  return { lane, ang };
+};
+test('off the grid the cars keep their lanes, then come over to the line', () => {
+  for (const seed of [3, 5, 14, 21]) { const a = launch(seed), b = launch(seed, false); expect(a.lane, 'seed ' + seed).toBeLessThan(0.6); expect(a.ang, 'seed ' + seed).toBeLessThan(Math.min(10, b.ang * 0.5)); }
+});
+/* a rolling start (the user, 2026-12-05): two by two behind the safety car, which goes into the pits; the green before the line, then the
+   lanes as from the grid; the race runs to its end as a standing one does */
+test('a rolling start: two by two behind the safety car, the green at the line, and a race like any other', () => {
+  test.setTimeout(120000);
+  for (const seed of [3, 5, 14, 21]) {
+    const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), { seed, mins: 20, start: 'rolling' }), col = R.cars.map(c => c.o), say = 'seed ' + seed; let lane = 0, swap = 0;
+    expect(R.rolling, say).toBe(1); expect(R.sc.mode, say).toBe('race'); expect(Math.min(...R.cars.map(c => c.v))).toBeGreaterThan(20);
+    while (R.flag === 'grid' && R.t < 200) { RACE.step(R); for (const c of R.cars) { lane = Math.max(lane, Math.abs(c.o - col[c.i])); swap = Math.max(swap, Math.abs(((c.pos - 1) >> 1) - (c.i >> 1))); } }
+    const atGreen = R.cars.filter(c => (c.pos - 1) >> 1 !== c.i >> 1).length;
+    const f = R.first, back = Math.min(...R.cars.map(c => c.p));
+    expect(R.flag, say).toBe('green'); expect(R.sc.mode, say + ': the safety car is in').toBe('pit'); expect(R.go, say).toBe(R.t); expect(f.p, say).toBeGreaterThan(RACE.green(R) - 1); expect(f.p, say).toBeLessThan(0);
+    expect(lane, say + ': the columns held').toBeLessThan(0.6); expect(swap, say + ': an accordion in the corners, never more than a row').toBeLessThanOrEqual(1); expect(atGreen, say + ': in their rows at the green').toBeLessThanOrEqual(2); expect(f.p - back, say + ': the field together').toBeLessThan(13 * RACE.ROW + 60);
+    expect(R.ev.filter(e => e.k === 'start').length, say).toBe(1);
+  }
+  for (const seed of [3, 14]) { const { R, over, still, off } = run(seed, 10, 0, 'rolling'), say = 'seed ' + seed + ' rolling'; expect(R.over, say).toBe(true); expect(R.rolling, say).toBe(1); expect(over, say).toBeLessThan(40); expect(still, say).toBeLessThan(400); expect(off, say).toBeLessThan(60); }
 });

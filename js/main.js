@@ -10,7 +10,7 @@ window.wallpaperPropertyListener = {
     if (!web) CFG.we = true; const has = k => p && p[k] !== undefined && p[k] !== null;
     if (has('savecode') && !web) SAVEIO.prop(p.savecode.value); if (has('saveqr') && !web) SAVEIO.qrProp(p.saveqr.value);   // a save code pasted, a QR picture picked: offered on the wallpaper once it is up (js/transfer.js)
     if (has('camera') && !(typeof GAME !== 'undefined' && GAME.mode === 'base')) { CFG.cam = p.camera.value; if (typeof CAMS !== 'undefined') CAMS.shot = null; VIEW.fit = 0; }   // at the base the camera is the base's: a race's page gets the property when it loads
-    if (has('follow')) { CFG.follow = p.follow.value; if (typeof CAMS !== 'undefined') CAMS.shot = null; } if (has('labels')) CFG.labels = !!p.labels.value;
+    if (has('follow')) { CFG.follow = p.follow.value; if (typeof CAMS !== 'undefined') CAMS.shot = null; } if (has('labels')) CFG.labels = !!p.labels.value; if (has('start')) CFG.start = p.start.value;   // from the next race on
     if (has('hud')) { CFG.hud = !!p.hud.value; if (typeof HUD !== 'undefined' && HUD.el && !(typeof PADDOCK !== 'undefined' && PADDOCK.on)) HUD.el.style.display = CFG.hud ? '' : 'none'; }
     if (has('timemode')) CFG.timeMode = p.timemode.value; if (has('fixedhour')) CFG.fixedHour = p.fixedhour.value;
     if (has('manager')) CFG.manager = p.manager.value; if (has('wait')) CFG.wait = p.wait.value; if (has('volume')) { CFG.volume = p.volume.value; if (typeof SOUND !== 'undefined') SOUND.level(); }

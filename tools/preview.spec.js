@@ -118,3 +118,19 @@ test('parked', async ({ wp }) => {
   await wp.boot({ query: '?race=1&mins=4&cam=at&s=-40&d=150&el=30&az=250&hour=15&weather=fair' }); await wp.run(() => { const R = ACTION.R; for (let i = 0; i < 300000 && !R.over; i++) RACE.step(R); for (let i = 0; i < Math.round(R.T.lap * 2.6 / RACE.dt); i++) RACE.step(R); }); await wp.sim(1);
   for (const [i, az, d, el] of [[1, 80, 45, 22], [2, 100, 70, 26], [3, 60, 30, 16]]) { await wp.run(([az, d, el]) => { VIEW.az = az * DEG; CFG.dist = d; CFG.el = el; }, [az, d, el]); await wp.sim(0.2); await wp.shot(`review/parked-${i}.jpg`); }
 });
+/* a pit stop close up (… -g "pit stop"): the crew run out, round the car and back — legs and arms swing, the body dips at each step */
+test('pit stop', async ({ wp }) => {
+  test.setTimeout(600000); fs.mkdirSync('review', { recursive: true });
+  await wp.boot({ query: '?seed=5&len=3&mins=30&hour=14&weather=fair&cam=at&d=20&el=30&dof=0&t=100' });
+  const got = await wp.run(() => {
+    const R = ACTION.R, P = R.T.pit, c = R.cars[4]; window.__pc = c;
+    for (let i = 0; i < 40000; i++) { RACE.step(R); if (c.mode === 'race' && c.ss > P.a0 - 200 && c.ss < P.a0 - 120) { c.call = { why: ['tyres'], tyre: 'M', fuel: 40, swap: true, slip: false, hold: 24 }; break; } }
+    for (let i = 0; i < 40000 && c.mode !== 'pit'; i++) RACE.step(R); return c.mode;
+  });
+  if (got !== 'pit') throw new Error('the car did not come in: ' + got);
+  /* the camera put after placeCamera, whoever calls it (the frame drawn calls it too) */
+  await wp.run(() => { const pc = placeCamera, V = new V3(), E = new V3(); placeCamera = dt => { pc(dt); const R = ACTION.R, T = R.T, P = T.pit, c = __pc, b = RACE.box(R, c), i = MAP.si(T, b), o0 = P.side * (T.w[i] / 2 + 16); pt(b, o0 + 1.2 * P.side, 0.7, V); pt(b - 7, o0 - 7 * P.side, 4.5, E); camera.position.copy(E); camera.lookAt(V); camera.fov = 42; camera.near = 0.3; camera.updateProjectionMatrix(); }; });
+  const look = () => wp.run(() => [__pc.pit, __pc.stop ? +__pc.stop.toFixed(1) : 0]);
+  for (let k = 0; k < 240 && !(await wp.run(() => __pc.pit === 1)); k++) await wp.sim(0.1);
+  let n = 0; for (const dt of [0.1, 2.6, 0.25, 0.25, 0.25, 0.25, 6, 0.3, 0.3, 9, 0.3, 0.3]) { await wp.sim(dt); const st = await look(); await page2(wp, `review/pitstop-${++n}.jpg`); console.log(n, JSON.stringify(st)); }
+});

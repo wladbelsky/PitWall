@@ -32,14 +32,14 @@ for (const [w, h] of [[412, 915], [360, 640], [915, 412]]) test(`the base on a t
   }
 });
 
-/* the drivers' labels (js/labels.js; the user, 2026-12-05): over the cars near enough, place, driver, team; off by the property; in the
+/* the drivers' labels (js/labels.js; the user, 2026-12-05): over the cars near enough, place, number, driver, team; off by the property; in the
    overview only the player's cars, always */
 test('drivers’ labels: over the cars in the picture, off when asked, the player’s in the overview', async ({ wp }) => {
-  test.setTimeout(300000); await wp.boot({ query: '?race=1&mins=10&cam=tv&hud=1&hour=14' }); await wp.run(() => { const R = ACTION.R; for (let i = 0; i < 2500; i++) RACE.step(R); }); await wp.sim(1);
-  const seen = () => wp.run(() => [...document.querySelectorAll('#tags .dl:not(.off)')].map(e => ({ pos: +e.querySelector('.ps').textContent, nm: e.querySelector('.nm').textContent, tm: e.querySelector('.tm').textContent, me: e.classList.contains('me'), line: parseFloat(e.querySelector('.ln').style.height) })));
+  test.setTimeout(300000); await wp.boot({ query: '?race=1&mins=10&cam=tv&hud=1&hour=14&start=standing' }); await wp.run(() => { const R = ACTION.R; for (let i = 0; i < 2500; i++) RACE.step(R); }); await wp.sim(1);
+  const seen = () => wp.run(() => [...document.querySelectorAll('#tags .dl:not(.off)')].map(e => ({ pos: +e.querySelector('.ps').textContent, no: e.querySelector('.no').textContent, nm: e.querySelector('.nm').textContent, tm: e.querySelector('.tm').textContent, me: e.classList.contains('me'), line: parseFloat(e.querySelector('.ln').style.height) })));
   let a = []; for (let i = 0; i < 30 && !a.length; i++) { await wp.sim(1); a = await seen(); }   // the director's next shot may be from far off
   expect(a.length).toBeGreaterThan(0); expect(a.length).toBeLessThanOrEqual(4);
-  for (const l of a) { expect(l.pos).toBeGreaterThan(0); expect(l.nm).toMatch(/^[A-Z]\. \S+/); expect(l.tm.length).toBeGreaterThan(2); expect(l.line).toBeGreaterThanOrEqual(8); }
+  for (const l of a) { expect(l.pos).toBeGreaterThan(0); expect(l.no).toMatch(/^#\d{1,2}$/); expect(l.nm).toMatch(/^[A-Z]\. \S+/); expect(l.tm.length).toBeGreaterThan(2); expect(l.line).toBeGreaterThanOrEqual(8); }
   const at = () => wp.run(() => [...document.querySelectorAll('#tags .dl:not(.off)')].map(e => [e.querySelector('.bx').style.transform, e.querySelector('.ln').style.transform]));
   await wp.run(() => { CAMS.shot.T = 999; }); const b0 = await at(); await wp.sim(0.5); const b1 = await at();   // one shot: the box stands, the line follows its car
   expect(b1.length).toBeGreaterThan(0); expect(b1.some(([bx], i) => b0[i] && bx === b0[i][0])).toBe(true); expect(b1.some(([, ln], i) => b0[i] && ln !== b0[i][1])).toBe(true);

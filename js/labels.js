@@ -1,6 +1,7 @@
 'use strict';
 /* ===== The drivers' labels over the cars (the user, 2026-12-05) =====
-   A television's tag over a car: its place in the race, the driver, the team, and a thin line to the car. The broadcast and the
+   A television's tag over a car: its place in the race, its number (#7) on the car's colour, the driver, the team (in a free race, where no
+   team has a name, the car's model), and a thin line to the car. The broadcast and the
    helicopter label the cars near enough to be made out (the one the camera follows first, then the nearest, a few at most); the overview
    labels the player's cars, always. Off with the property "Drivers' labels" (CFG.labels; the overview's stay) and with the HUD.
    The box stands where it was put and the line follows the car (the user: not a box riding on the car): put over its car when it comes
@@ -12,11 +13,13 @@ const LABELS = {
   build() { const e = this.el = document.createElement('div'); e.id = 'tags'; document.body.appendChild(e); },
   item(car) {
     let o = this.items.find(q => q.car === car) || this.items.find(q => q.car < 0); if (o) { if (o.car !== car) o.fresh = true; o.car = car; return o; }
-    const e = document.createElement('div'); e.className = 'dl off'; e.innerHTML = '<i class="ln"></i><div class="bx"><b class="ps"></b><div class="tx"><span class="nm"></span><span class="tm"></span></div></div>'; this.el.appendChild(e);
-    o = { e, ln: e.querySelector('.ln'), bx: e.querySelector('.bx'), ps: e.querySelector('.ps'), nm: e.querySelector('.nm'), tm: e.querySelector('.tm'), car, key: '', w: 0, h: 0, off: 1, idle: 0, x: 0, y: 0, tx: 0, ty: 0, slide: false, fresh: true, bt: '', lt: '' }; this.items.push(o); return o;
+    const e = document.createElement('div'); e.className = 'dl off'; e.innerHTML = '<i class="ln"></i><div class="bx"><b class="ps"></b><b class="no"></b><div class="tx"><span class="nm"></span><span class="tm"></span></div></div>'; this.el.appendChild(e);
+    o = { e, ln: e.querySelector('.ln'), bx: e.querySelector('.bx'), ps: e.querySelector('.ps'), no: e.querySelector('.no'), nm: e.querySelector('.nm'), tm: e.querySelector('.tm'), car, key: '', w: 0, h: 0, off: 1, idle: 0, x: 0, y: 0, tx: 0, ty: 0, slide: false, fresh: true, bt: '', lt: '' }; this.items.push(o); return o;
   },
   /* "Ravi Velström" → R. VELSTRÖM */
   name(c) { const n = HUD.who(c, true), p = n.split(' '); return (p.length > 1 ? p[0][0] + '. ' + p.slice(1).join(' ') : n).toUpperCase(); },
+  /* the ink on a colour as the number plates have it (GARAGE.ink); '#888' is '#888888' */
+  ink(hex) { const h = hex.length === 4 ? hex.replace(/[0-9a-f]/gi, d => d + d) : hex; return '#' + GARAGE.ink(parseInt(h.slice(1), 16)).toString(16).padStart(6, '0'); },
   on() { const R = ACTION.R, over = CFG.cam === 'over'; return !!(R && HUD.on && CFG.hud && !(typeof PADDOCK !== 'undefined' && PADDOCK.on) && GAME.mode !== 'base' && (over || CFG.labels && (CFG.cam === 'tv' || CFG.cam === 'heli' || CFG.cam === 'car'))); },
   /* which cars, where on the screen */
   pick() {
@@ -35,9 +38,9 @@ const LABELS = {
     const S = typeof CAMS !== 'undefined' && CAMS.shot, cut = S !== this.shotWas || CFG.cam !== this.camWas; this.shotWas = S; this.camWas = CFG.cam;
     for (const q of this.items) q.used = false;
     const L = P.map(a => { const o = this.item(a.v.i), c = a.c; o.used = true; o.idle = 0; o.a = a;
-      const key = c.pos + '|' + this.name(c) + '|' + c.mine; if (o.key !== key) { o.key = key; const q = HUD.team(c); o.ps.textContent = c.pos; o.nm.textContent = this.name(c); o.tm.textContent = q ? q.name.toUpperCase() : '#' + c.no; o.e.classList.toggle('me', !!c.mine); o.e.style.setProperty('--c', HUD.hue(c)); o.w = o.bx.offsetWidth; o.h = o.bx.offsetHeight; }
+      const key = c.pos + '|' + c.no + '|' + this.name(c) + '|' + c.mine; if (o.key !== key) { o.key = key; const q = HUD.team(c), hue = HUD.hue(c), m = MODEL[c.type]; o.ps.textContent = c.pos; o.no.textContent = '#' + c.no; o.nm.textContent = this.name(c); o.tm.textContent = q ? q.name.toUpperCase() : m ? m.name.toUpperCase() : ''; o.e.classList.toggle('me', !!c.mine); o.e.style.setProperty('--c', hue); o.e.style.setProperty('--k', this.ink(hue)); o.w = o.bx.offsetWidth; o.h = o.bx.offsetHeight; }
       const fx = o.slide ? o.tx : o.x, fy = o.slide ? o.ty : o.y, lx = clamp(a.x, fx + 10, fx + o.w - 10), ly = fy + o.h;
-      o.snap = o.fresh || o.off || cut; o.move = o.snap || !o.slide && (Math.hypot(a.x - lx, a.y - ly) > far || a.y < ly + 6 || fy < top - 1); return o; });
+      o.snap = o.fresh || o.off || cut; o.move = o.snap || !o.slide && (Math.hypot(a.x - lx, a.y - ly) > far || a.y < ly + 6 && fy > top + 1 || fy < top - 1); return o; });   // (a box already at the top bar cannot rise over its car: it stays, else it shook)
     /* where the boxes stand (or are going): a box that moves keeps clear of them, over its car and raised over what is in the way */
     const R = L.filter(o => !o.move).map(o => ({ o, x: o.slide ? o.tx : o.x, y: o.slide ? o.ty : o.y })), clash = (o, x, y) => R.find(r => r.o !== o && x < r.x + r.o.w + 4 && r.x < x + o.w + 4 && y < r.y + r.o.h + 3 && r.y < y + o.h + 3);
     for (const o of L.filter(q => q.move).sort((p, q) => q.a.y - p.a.y)) {   // the lowest on the screen first: those above are raised over it

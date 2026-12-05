@@ -70,7 +70,7 @@ const HUD = {
     for (const e of R.ev) {
       if (this.seen.has(e)) continue; this.seen.add(e); if (skip) continue; const a = R.all[e.a], b = R.all[e.b], n = c => '#' + c.no;
       switch (e.k) {
-        case 'start': this.say(R, 'rc', 'Lights out — the race is on'); if (this.rival && R.cars.some(c => c.tid === this.rival.id)) this.say(R, 'pw', 'The ones to beat today: ' + this.rival.name + ', ' + R.cars.filter(c => c.tid === this.rival.id).map(n).join(' and ')); break;
+        case 'start': this.say(R, 'rc', R.rolling ? 'Green flag — the race is on' : 'Lights out — the race is on'); if (this.rival && R.cars.some(c => c.tid === this.rival.id)) this.say(R, 'pw', 'The ones to beat today: ' + this.rival.name + ', ' + R.cars.filter(c => c.tid === this.rival.id).map(n).join(' and ')); break;
         case 'fcy': this.say(R, 'rc', 'Full course yellow' + (a && !a.sc ? ' — ' + n(a) + ' stopped' : '')); break;
         case 'sc': this.say(R, 'rc', 'Safety car deployed' + (a && !a.sc ? ' — ' + n(a) + ' in the barrier' : '')); break;
         case 'in': this.say(R, 'rc', 'Safety car in this lap'); break;

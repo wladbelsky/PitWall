@@ -38,6 +38,8 @@ const CAREER = {
   },
   offers(t) { const o = [this.event(t, true)], n = BASE.offers(t); while (o.length < n) o.push(this.event(t)); return o; },
   /* the sky an event will have: the same roll SIM.setup makes */
+  /* how an event starts when the player leaves it to the event: rolling more often the longer it is, rolled from its seed */
+  start(ev) { return mulberry32((ev.seed | 0) * 613 + 59)() < (ev.mins >= 360 ? 0.8 : ev.mins >= 60 ? 0.6 : 0.45) ? 'rolling' : 'standing'; },
   forecast(ev) { const R = { len: ev.mins * 60 }; return SIM.sky(R, { wx: BIOMES[ev.track.biome].wx, seed: ev.seed }, mulberry32(ev.seed * 977 + 5)).plan.filter(p => p[0] < R.len); },
   field(str) { return str < 0.3 ? 'club field' : str < 0.6 ? 'national field' : str < 0.85 ? 'strong field' : 'the best there is'; },
   /* the one the team manager takes when nobody picks: the best purse the team can pay for */

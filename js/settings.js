@@ -7,16 +7,18 @@
    it on a telephone). Left out under automated tests unless the address asks for it with ?cfg: the tests set what they need. */
 (function () {
   if (CFG.we || window.wallpaperRegisterAudioListener || (navigator.webdriver && !QS.has('cfg'))) return;
-  const KEY = 'pw.settings.v1', SKIP = ['schemecolor', 'savecode', 'saveqr'], URLK = { camera: 'cam', follow: 'follow', labels: 'labels', hud: 'hud', manager: 'manager', wait: 'wait', quality: 'q', timemode: 'hour', fixedhour: 'hour', volume: 'volume' };
+  /* only what differs from the default is kept, so a new default reaches whoever never chose (v1 kept everything: the team manager stayed
+     'all' after the default became 'off'); v1 is read once without its defaults and without that old one */
+  const KEY = 'pw.settings.v2', OLD = 'pw.settings.v1', SKIP = ['schemecolor', 'savecode', 'saveqr'], URLK = { camera: 'cam', follow: 'follow', labels: 'labels', start: 'start', hud: 'hud', manager: 'manager', wait: 'wait', quality: 'q', timemode: 'hour', fixedhour: 'hour', volume: 'volume' };
   const store = {
-    load() { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } },
+    load() { try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s) || {}; const o = JSON.parse(localStorage.getItem(OLD) || '{}') || {}, p = o.props || {}; for (const k of Object.keys(p)) if (!WE_PROPERTIES[k] || p[k] === WE_PROPERTIES[k].value || k === 'manager' && p[k] === 'all') delete p[k]; const o2 = { props: p }; localStorage.setItem(KEY, JSON.stringify(o2)); localStorage.removeItem(OLD); return o2; } catch (e) { return {}; } },
     save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* storage unavailable */ } },
-    clear() { try { localStorage.removeItem(KEY); localStorage.removeItem('pw.quality'); } catch (e) { /* ignore */ } }
+    clear() { try { localStorage.removeItem(KEY); localStorage.removeItem(OLD); localStorage.removeItem('pw.quality'); } catch (e) { /* ignore */ } }
   };
   const saved = store.load(), vals = {};
   for (const [k, p] of Object.entries(WE_PROPERTIES)) if (!SKIP.includes(k)) vals[k] = saved.props && k in saved.props ? saved.props[k] : p.value;
   if (!(saved.props && 'quality' in saved.props)) try { vals.quality = localStorage.getItem('pw.quality') || vals.quality; } catch (e) { /* the default */ }
-  const persist = () => store.save({ props: vals }), apply = obj => window.wallpaperPropertyListener.applyUserProperties(obj, 'web');
+  const persist = () => { const o = {}; for (const k in vals) if (vals[k] !== WE_PROPERTIES[k].value) o[k] = vals[k]; store.save({ props: o }); }, apply = obj => window.wallpaperPropertyListener.applyUserProperties(obj, 'web');
   const initial = {}; for (const k in vals) if (!QS.has(URLK[k])) initial[k] = { value: vals[k] }; apply(initial);
 
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };

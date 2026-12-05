@@ -22,7 +22,7 @@ const TYRE = {   // grip, km before they go off; W: rain tyres
 const FUEL = { tank: 110, burn: 0.00058, kg: 0.00027, rate: 2.6 };   // kg; kg a metre; of the pace a kg costs; kg a second at the pump
 const STINT = 70 * 60;   // s a driver may stay in the car
 const SIM = {
-  v: 6,
+  v: 7,
   /* what a race is given at the start: a crew for every car, tyres and fuel, the sky's plan */
   setup(R, list, opt) {
     const r = mulberry32((opt.seed || 1) * 977 + 5), long = R.len > 2.5 * 3600; R.must = R.len >= 25 * 60 ? 1 : 0; R.w = this.sky(R, opt, r); R.darkT = opt.dark || null; R.dark = R.darkT ? R.darkT[0] : 0;
@@ -82,11 +82,11 @@ const SIM = {
 
   /* ---- time away: lap by lap, without the screen ---- */
   ahead(R, secs) {
-    const T = R.T, P = T.pit, dt = 2, rnd = () => RACE.rnd(R), L = T.L; if (R.flag === 'grid') { R.t = Math.max(R.t, R.go); R.flag = 'green'; for (const c of R.cars) c.mode = 'race'; }
+    const T = R.T, P = T.pit, dt = 2, rnd = () => RACE.rnd(R), L = T.L; if (R.flag === 'grid') { R.t = Math.max(R.t, R.go); R.flag = 'green'; for (const c of R.cars) { c.mode = 'race'; c.launch = null; } }   // a rolling start's safety car goes home just below
     for (const c of R.all) if (c.mode === 'free' || c.mode === 'back') c.mode = 'race'; R.deb.length = 0;
     // the line is crossed in the pit lane: that lap counts too, else a leader who stops there never takes the flag (2026-12-05)
     // a car in the pit lane when the screen went: what is left of its stop is time lost, then it is out on the road
-    for (const c of R.cars) if (c.mode === 'pit' && !(c.lost > 0)) { this.fixS(R, c); const ss = clamp(c.ss, P.a0, P.a1); c.at = c.p - (ss - P.a0); c.lost = Math.max(1, (P.a1 - ss) / 19 + (c.pit === 1 ? Math.max(0, c.hold - c.stop) : c.pit ? 0 : c.hold || 10)); }
+    for (const c of R.cars) if (c.mode === 'pit' && !(c.lost > 0)) { this.fixS(R, c); const ss = clamp(c.ss, P.a0, P.a1); c.at = c.p - (ss - P.a0); c.lost = Math.max(1, (P.a1 - ss) / 19 + (c.pit === 1 ? Math.max(0, c.hold - c.stop) : c.pit === 3 ? 1e9 : c.pit ? 0 : c.hold || 10)); }
     if (R.flag !== 'sc' && R.flag !== 'in') this.home(R);
     for (let left = secs; left > 0 && !R.over; left -= dt) {
       R.t += dt; this.weather(R, dt); const f = R.flag, slow = f === 'fcy' ? 0.45 : f === 'sc' || f === 'in' ? 0.62 : 1;
@@ -95,7 +95,7 @@ const SIM = {
         if (c.mode === 'out' || c.mode === 'gone') continue; if (c.lost > 0) { c.lost -= dt; if (c.lost <= 0 && c.mode === 'pit') { this.serve(R, c); c.mode = 'race'; c.p = c.at + (P.a1 - P.a0); if (Math.floor(c.p / L) > Math.floor(c.at / L)) this.lap(R, c, c.at); } continue; }
         const v = L / (T.lap * 1.045) * this.pace(R, c) * (c.done ? 0.62 : slow) * lerp(1, 0.86, R.wet * 0.9) * (1 + (rnd() - 0.5) * 0.01), was = c.p; c.p += v * dt; this.use(R, c, v * dt, dt); this.fixS(R, c);
         if (this.crossed(T, was, c.p, P.a0 - 300)) c.call = this.plan(R, c);
-        if (c.call && this.crossed(T, was, c.p, P.a0)) { c.mode = 'pit'; c.at = c.p - (c.p - was) * 0; c.lost = (P.a1 - P.a0) / 19 - (P.a1 - P.a0) / v + c.call.hold; continue; }
+        if (c.call && this.crossed(T, was, c.p, P.a0)) { c.mode = 'pit'; RACE.slot(R, c); c.at = c.p - (c.p - was) * 0; c.lost = (P.a1 - P.a0) / 19 - (P.a1 - P.a0) / v + c.call.hold; continue; }
         if (Math.floor(c.p / L) > Math.floor(was / L)) this.lap(R, c, was);
         if (this.crossed(T, was, c.p, (T.corners[Math.floor(rnd() * T.corners.length)] || { ia: 0 }).ia * T.ds) && f === 'green') {   // now and then a mistake, about as often as on the screen
           const k = (1.5 - c.rating) * this.risk(R, c) * RACE.K.spin, x = rnd(); if (x < 0.0016 * k) { c.mode = 'out'; RACE.say(R, 'out', c); if (rnd() < 0.5) { R.flag = 'sc'; R.clearT = R.t + T.lap * 1.6; } else { R.flag = 'fcy'; R.clearT = R.t + 45; } } else if (x < 0.02 * k) c.lost = 4 + rnd() * 14;
@@ -116,23 +116,26 @@ const SIM = {
   settle(R, kept) {
     const T = R.T, A = R.all.filter(c => c.mode === 'race' && !c.sc).sort((a, b) => b.p - a.p);
     for (let i = 1; i < A.length; i++) { const a = A[i - 1], c = A[i]; if (Math.abs(RACE.apart(T, c.s, a.s)) < (kept ? 5 : 8.5) && (!kept || Math.abs(c.o - a.o) < 2.1)) { c.p = Math.min(c.p, a.p - (kept ? 5 : 8.5)); RACE.fix(R, c); } }
-    const boxed = new Set();   // a garage with a car before it already: its team mate waits behind (in the box it would stand inside the other)
+    const boxed = new Set();   // a garage with a car before it already: its team mate waits behind (in the box it would stand inside the other); one parked has a place of its own (RACE.park)
     for (const c of R.all) {
       RACE.fix(R, c); c.err = null; c.att = -1; c.wait = 0; c.to = null; c.vx = c.vz = c.w = 0; if (!kept) { c.u = 0; c.D = 0; c.h = 0; }
       if (c.mode === 'race' && kept) { }
       else if (c.mode === 'race') { c.o = RACE.at(T, T.line, c.s); c.v = RACE.at(T, T.v, c.s) * this.pace(R, c) * 0.95; }
-      else if (c.mode === 'pit' && !c.sc && !kept) { const b = RACE.box(R, c), two = boxed.has(c.team); boxed.add(c.team); c.p = Math.floor(c.p / T.L) * T.L + b - (two ? 7 : 0) + (b < 0 ? T.L : 0); RACE.fix(R, c); c.pit = two ? 0 : 1; c.v = 0; c.hold = c.call ? c.call.hold : 10; c.stop = Math.max(0, c.hold - Math.max(0, c.lost || 0)); c.o = RACE.lane(R, c, c.ss); }
+      else if (c.mode === 'pit' && !c.sc && !kept) { const park = c.call && c.call.park; if (park) RACE.slot(R, c); const b = RACE.box(R, c), two = boxed.has(c.team); boxed.add(c.team); c.p = Math.floor(c.p / T.L) * T.L + b - (two && !park ? 7 : 0) + (b < 0 ? T.L : 0); RACE.fix(R, c); c.pit = park ? 3 : two ? 0 : 1; c.v = 0; c.hold = c.call ? c.call.hold : 10; c.stop = Math.max(0, c.hold - Math.max(0, c.lost || 0)); c.o = RACE.lane(R, c, c.ss); }
       c.lost = 0; RACE.pose(R, c); c.px = c.x; c.pz = c.z; c.pa = c.a;
     }
   },
 
   /* ---- the race as plain data ---- */
-  KEEP: ['p', 'o', 'v', 'u', 'D', 'h', 'lap', 'mode', 'rating', 'tid', 'tyre', 'wear', 'fuel', 'crew', 'dv', 'kit', 'dr', 'stint', 'stops', 'hurt', 'off', 'best', 'last', 'lapT', 'done', 'endT', 'call', 'pit', 'stop', 'hold', 'seen', 'form'],
-  save(R) { const one = c => { const o = {}; for (const k of this.KEEP) if (c[k] !== undefined) o[k] = c[k]; if (o.mode === 'free' || o.mode === 'back') o.mode = 'race'; return o; }; return { t: R.t, r: R.r, len: R.len, go: R.go, darkT: R.darkT, flag: R.flag, scT: R.scT || 0, clearT: R.clearT, over: R.over, win: R.win, endT: R.endT, w: R.w, must: R.must, cars: R.cars.map(one), sc: Object.assign(one(R.sc), { out: R.sc.out, on: R.sc.on }) }; },
-  load(R, D) { for (const k of ['t', 'r', 'len', 'go', 'darkT', 'flag', 'scT', 'clearT', 'over', 'win', 'endT', 'w', 'must']) R[k] = D[k]; D.cars.forEach((d, i) => Object.assign(R.cars[i], d)); Object.assign(R.sc, D.sc); if (R.flag === 'grid' && R.t > R.go) R.flag = 'green'; for (const c of R.cars) if (c.mode === 'grid' && R.t > R.go) c.mode = 'race'; RACE.order(R); this.settle(R, true); return R; },
+  KEEP: ['p', 'o', 'v', 'u', 'D', 'h', 'lap', 'mode', 'rating', 'tid', 'tyre', 'wear', 'fuel', 'crew', 'dv', 'kit', 'dr', 'stint', 'stops', 'hurt', 'off', 'best', 'last', 'lapT', 'done', 'endT', 'call', 'pit', 'stop', 'hold', 'seen', 'form', 'launch'],
+  save(R) { const one = c => { const o = {}; for (const k of this.KEEP) if (c[k] !== undefined) o[k] = c[k]; if (o.mode === 'free' || o.mode === 'back') o.mode = 'race'; return o; }; return { t: R.t, r: R.r, len: R.len, go: R.go, rolling: R.rolling || 0, darkT: R.darkT, flag: R.flag, scT: R.scT || 0, clearT: R.clearT, over: R.over, win: R.win, endT: R.endT, w: R.w, must: R.must, cars: R.cars.map(one), sc: Object.assign(one(R.sc), { out: R.sc.out, on: R.sc.on }) }; },
+  /* a rolling start's R.go is only a guess: its formation goes on after a load */
+  load(R, D) { for (const k of ['t', 'r', 'len', 'go', 'rolling', 'darkT', 'flag', 'scT', 'clearT', 'over', 'win', 'endT', 'w', 'must']) R[k] = D[k]; D.cars.forEach((d, i) => Object.assign(R.cars[i], d)); Object.assign(R.sc, D.sc); if (R.flag === 'grid' && R.t > R.go && !R.rolling) R.flag = 'green'; for (const c of R.cars) if (c.mode === 'grid' && R.t > R.go) c.mode = 'race'; RACE.order(R); this.settle(R, true); return R; },
   valid: S => !!(S && S.v && S.track && S.team && (S.event || S.mode === 'base') && (S.race ? Array.isArray(S.race.cars) : true)),   // at the base before the first race there is no event yet
   /* 1 → 2: the career — a race of before goes on as the team's first event */
   MIGRATE: {
+    /* 6 → 7: rolling starts (R.rolling, a car's launch, an event's start) and a car parked after the flag as pit 3 */
+    6: S => { if (S.race) { S.race.rolling = 0; for (const c of S.race.cars) { if (c.call && c.call.park && c.pit === 1) c.pit = 3; if (c.launch === undefined) c.launch = null; } if (S.event && !S.event.start) S.event.start = 'standing'; } S.v = 7; return S; },
     /* 5 → 6: the other teams, the series */
     5: S => { if (!S.team.world) WORLD.make(S.team); S.v = 6; return S; },
     /* 4 → 5: the team's own cars and paint */

@@ -36,8 +36,9 @@ There is no keyboard and no scrolling: everything is a click.
 |---|---|
 | Camera in a race | the broadcast (trackside cameras, the helicopter), the helicopter alone, behind your car, or the overview of the whole track from afar with your cars labelled |
 | The cameras follow | the action, as a director would, or only your cars |
-| Drivers' labels | place, driver and team over the cars in the picture, a line down to each |
+| Drivers' labels | place, car number, driver and team over the cars in the picture, a line down to each |
 | Race graphics | the order, the map and the radio on or off |
+| The start | standing (from the grid, on the lights), rolling (two by two behind the safety car), or either as each event has it — the event's card says which (the default) |
 | When you are not looking | the team waits for you (the default) · the manager only picks the next race · the manager runs the team |
 | The manager waits for you | seconds before he decides |
 | Picture | auto · high · low (for integrated graphics; no multisampling, smaller shadows) — reloads |

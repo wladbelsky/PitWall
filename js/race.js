@@ -21,18 +21,30 @@ const RACE = {
       const h = T.w[i] / 2, s = (i > N / 2 ? i - N : i) * ds; let o = h + 0.5; for (; o < h + 70; o += 0.5) if (MAP.sample(MAP.wallRoom, T.x[i] - T.tz[i] * o * sg, T.z[i] + T.tx[i] * o * sg) < -WALL_OUT) break;
       if (sg === P.side && s > P.s0 - 28 && s < P.s1 + 28) o = h + PIT.wall; Q.wall[sg > 0 ? 1 : 0][i] = o;
     }
+    let b0 = 0; while (b0 < N - 1 && T.brk[b0] < 0.3) b0++; Q.brk0 = b0 * ds;   // where the first braking after the line begins: the start's lanes have merged by then
     const C = T.corners; for (let i = 0; i < N; i++) { let b = 0, bd = 1e9; C.forEach((c, n) => { const d = (c.i0 + c.n - i + N) % N; if (d < bd) { bd = d; b = n; } }); Q.corner[i] = b; } return Q;   // the corner a car is in, or comes to next
   },
   start(T, list, opt = {}) {
-    this.prep(T); const R = { T, t: 0, r: (opt.seed || 1) * 7919 | 0, len: (opt.mins || 20) * 60, wet: opt.wet || 0, flag: 'grid', lights: 0, go: 0, deb: [], ev: [], cars: [], sc: null, over: false, win: -1, endT: 0, clearT: 0 };
+    this.prep(T); const R = { T, t: 0, r: (opt.seed || 1) * 7919 | 0, len: (opt.mins || 20) * 60, wet: opt.wet || 0, flag: 'grid', lights: 0, go: 0, rolling: opt.start === 'rolling' ? 1 : 0, deb: [], ev: [], cars: [], sc: null, over: false, win: -1, endT: 0, clearT: 0 };
     R.go = 9 + this.rnd(R) * 2.2; list.forEach((e, k) => {
       const nose = CARS_OF[e.type].nose, c = { i: k, type: e.type, rating: e.rating, mine: !!e.mine, no: e.no, team: e.team === undefined ? k >> 1 : e.team, tid: e.tid === undefined ? -1 : e.tid, mode: 'grid', p: -(6 + 8 * k + 1.15 + nose), o: (k % 2 * 2 - 1) * 2.9, v: 0, u: 0, D: 0, to: null, a: 0, w: 0, st: 0, brk: 0, ax: 0, ay: 0, off: 0, hurt: 0, skid: 0, surf: 0, slow: 0,
         att: -1, attT: 0, itch: 0, side: 0, nerve: this.rnd(R), form: 0, err: null, seen: -1, pit: 0, hold: 0, stop: 0, lap: 0, pos: k + 1, cool: 0, wait: 0, done: false, gap: 0, best: 0, last: 0, lapT: 0 };
       c.gone = 0.25 + this.rnd(R) * 0.35 * (1.3 - e.rating); R.cars.push(c); });
     SIM.setup(R, list, opt);   // crews, tyres, fuel, the sky
     const sc = R.sc = Object.assign({}, R.cars[0], { i: R.cars.length, sc: true, type: 'muscle', rating: 0.5, mine: false, no: 0, mode: 'pit', p: T.pit.s1 + 16, o: 0, v: 0, hold: 1e9, pit: 1, out: false, on: 0, off: 8, call: null }); R.all = [...R.cars, sc];
-    for (const c of R.all) { const s = this.fix(R, c); if (c.sc) c.o = this.lane(R, c, s); this.pose(R, c); c.px = c.x; c.pz = c.z; c.pa = c.a; } return R;
+    if (R.rolling) this.roll(R);
+    for (const c of R.all) { const s = this.fix(R, c); if (c.sc && c.mode === 'pit') c.o = this.lane(R, c, s); this.pose(R, c); c.px = c.x; c.pz = c.z; c.pa = c.a; } return R;
   },
+  /* a rolling start (the user, 2026-12-05: standing, rolling or either, as a property): the field two by two behind the safety car, already on
+     its way to the line at FORM m/s. The safety car goes into the pits at their entry; the leader brings them to the green (where `green`
+     says), and from there it is the standing start's lanes again. The flag stays 'grid' till then: the HUD says FORMATION. */
+  FORM: 26, ROW: 15,
+  roll(R) {
+    const T = R.T, p0 = Math.min(-650, T.pit.a0 - 380), S = R.sc;
+    for (const c of R.cars) { c.mode = 'race'; c.p = p0 - (c.i >> 1) * this.ROW; c.o = (c.i % 2 * 2 - 1) * 2.6; c.v = this.FORM; c.launch = [c.o, 1e9, 1e9]; }
+    Object.assign(S, { mode: 'race', p: p0 + 45, o: 0, v: this.FORM, hold: 0, pit: 0, out: true }); R.go = (this.green(R) - p0) / this.FORM;   // when the green should come; put right when it does
+  },
+  green(R) { return Math.min(-40, Math.max(-170, R.T.pit.a0 + 40)); },
   at(T, a, s) { const f = s / T.ds, i = Math.floor(f), n = T.N, u = f - i, j = ((i % n) + n) % n; return a[j] + (a[(j + 1) % n] - a[j]) * u; },
   fix(R, c) { const L = R.T.L; c.s = ((c.p % L) + L) % L; c.k = Math.min(R.T.N - 1, Math.floor(c.s / R.T.ds)); return c.ss = c.s > L / 2 ? c.s - L : c.s; },   // ss: before the line negative, as the pits are measured
   /* s o → the world; heading: the track's, and how the car's path leaves it */
@@ -49,7 +61,9 @@ const RACE = {
     const dt = this.dt; R.t += dt; SIM.weather(R, dt); for (const c of R.all) { c.px = c.x; c.pz = c.z; c.pa = c.a; c.skid = Math.max(0, c.skid - dt * 2.5); if (c.cool > 0) c.cool -= dt; }
     this.flags(R, dt); for (const c of R.all) if (this[c.mode]) this[c.mode](R, c, dt); this.touch(R); this.bits(R, dt); this.order(R);
   },
-  grid(R, c) { c.v = 0; if (R.t > R.go + c.gone) this.join(R, c); },
+  /* off the grid each car keeps its own lane for 60 m, then comes over to the line by where the first braking begins (the user: at once they
+     went every way). launch: [o on the grid, from p, to p] */
+  grid(R, c) { c.v = 0; if (R.t > R.go + c.gone) { this.join(R, c); c.launch = [c.o, c.p + 60, Math.max(c.p + 260, R.T.race.brk0 - 40)]; } },
   gone() {}, out(R, c) { c.v = 0; },
 
   /* ---- on the track ---- */
@@ -57,7 +71,7 @@ const RACE = {
   /* across the road. r: where the car should be, r1 r2 how that place itself moves (m/s, m/s²): it goes with it, and steers for it with no more than A m/s² — so its way has no corners in it. u: how fast it crosses */
   steer(c, dt, r, r1, r2, A, k = 2.1) { const m = Math.max(0.3 * c.v + 0.25, c.wait > 0 && c.v < 4 ? 0.9 : 0); c.u = clamp(c.u + (r2 + clamp(k * k * (r - c.o) + 2 * k * (r1 - c.u), -A, A)) * dt, -m, m); c.o += c.u * dt; c.h = lerp(c.h || 0, Math.atan(c.u / Math.max(c.v, 2.5)), 0.5); },
   race(R, c, dt) {
-    const T = R.T, Q = T.race, i = c.k, L = T.L, w = T.w[i] / 2, line = this.at(T, T.line, c.s), K = T.K[i], yellow = R.flag === 'sc' || R.flag === 'in' || R.flag === 'fcy', calm = yellow || R.flag === 'end' || c.sc, vp = lerp(this.at(T, T.v, c.s), this.at(T, Q.vw, c.s), R.wet);
+    const T = R.T, Q = T.race, i = c.k, L = T.L, w = T.w[i] / 2, line = this.at(T, T.line, c.s), K = T.K[i], yellow = R.flag === 'sc' || R.flag === 'in' || R.flag === 'fcy', calm = yellow || R.flag === 'end' || R.flag === 'grid' || c.sc, vp = lerp(this.at(T, T.v, c.s), this.at(T, Q.vw, c.s), R.wet);
     // how fast: the profile, the driver, the day; off the line the corner is tighter
     c.form += ((this.rnd(R) - 0.5) * 0.006 - c.form * 0.02) * dt; const skill = SIM.pace(R, c) + clamp(c.form * 6, -0.004, 0.004) - c.hurt * 0.07, dev = Math.abs(c.o - line); let vt = vp * skill * (1 - Math.min(0.13, dev / (2 * w) * Math.min(1, Math.abs(K) * 60) * 0.2)), vmax = 1e9;
     // who is near
@@ -70,9 +84,10 @@ const RACE = {
     }
     // the tow: less air to push behind another car on a straight
     const tow = front && fg < 50 && Math.abs(K) < 0.003 && c.v > 35 ? smoothstep(50, 12, fg) : 0; if (T.brk[i] < 0.1) vt *= 1 + tow * 0.028; else if (front && fg < 14 && Math.abs(K) > 0.004) vt *= 0.994;   // and in a corner less grip
-    this.plan(R, c, dt, { front, wreck, fg, beside, chase, cg, calm, line, w, K, vfree: vt }); const P0 = T.pit, pits = (c.call || c.sc && (R.flag === 'in' || R.flag === 'end') && c.out) && c.ss > P0.a0 - 260 && c.ss < P0.a0 + 8; if (pits) { c.to = P0.side * (this.at(T, T.w, c.s) / 2 - 4.1); vt = Math.min(vt, Math.sqrt(27 * 27 + 2 * 8 * Math.max(0, P0.a0 - c.ss))); }   // into the pits
+    this.plan(R, c, dt, { front, wreck, fg, beside, chase, cg, calm, line, w, K, vfree: vt }); const P0 = T.pit, pits = (c.call || c.sc && R.flag !== 'sc' && c.out) && c.ss > P0.a0 - 260 && c.ss < P0.a0 + 8; if (pits) { c.to = P0.side * (this.at(T, T.w, c.s) / 2 - 4.1); vt = Math.min(vt, Math.sqrt(27 * 27 + 2 * 8 * Math.max(0, P0.a0 - c.ss))); }   // into the pits
     if (c.err) vt *= this.slip(R, c, w);
-    if (R.flag === 'end' && c.done) vt *= 0.62; if (yellow && !c.sc) vt = R.flag === 'fcy' ? Math.min(vt * 0.8, 23) : Math.min(vt * (front && fg < 60 ? 0.74 : 0.93), 64); if (c.sc) vt = this.lead(R, c, vt); if (R.flag === 'in' && c === R.first && !R.sc.out) vt = Math.min(vt, 24);
+    // a rolling start's formation: each in its row behind the pole, who leaves room under the corners' speed — one on the outside of a corner catches up
+    if (R.flag === 'end' && c.done) vt *= 0.62; if (yellow && !c.sc) vt = R.flag === 'fcy' ? Math.min(vt * 0.8, 23) : Math.min(vt * (front && fg < 60 ? 0.74 : 0.93), 64); if (c.sc) vt = this.lead(R, c, vt); else if (R.flag === 'grid') { const h = R.cars[0], to = h.mode === 'race' ? h.p - (c.i >> 1) * this.ROW : c.p; vt = Math.min(vt, c === h ? Math.min(this.FORM, vp * 0.8) : this.FORM + clamp((to - c.p) * 0.6, -8, 7)); } if (R.flag === 'in' && c === R.first && !R.sc.out) vt = Math.min(vt, 24);
     // speed; a car that holds a lane of its own goes round on that lane's radius
     if (Math.abs(c.o - line) > 1.2) for (const t of [0.15, 0.7, 1.3]) { const k = Math.abs(this.at(T, T.ks, c.s + c.v * t)), q = k / Math.max(0.35, 1 - this.at(T, T.ks, c.s + c.v * t) * c.o); if (q > 0.002) vt = Math.min(vt, Math.sqrt(17.5 * (1 - 0.28 * R.wet) / q + 2 * 11 * c.v * Math.max(0, t - 0.15))); }
     const V = Math.max(c.v, 1), g = lerp(1, 0.72, R.wet), acc = Math.min(CAR.acc, CAR.pow / V) * (c.v < 12 ? g : 1) - CAR.drag * V * V * (1 - 0.45 * tow), brake = (CAR.brake + CAR.brakeAero * V * V) * 1.12 * g, tgt = Math.min(vt, vmax), v0 = c.v; c.v = tgt > c.v ? Math.min(tgt, c.v + Math.max(0.2, acc) * dt) : Math.max(tgt, c.v - brake * dt); c.v = Math.max(0, c.v); c.ax = (c.v - v0) / dt; c.brk = c.ax < -2.5 ? 1 : 0;
@@ -81,13 +96,15 @@ const RACE = {
     const free = c.to === null ? line + c.D : c.to, w2 = Math.min(w, this.at(T, T.w, c.s + c.v * 0.5) / 2) - 0.98; let want = free; if (!c.err) { lo = Math.max(lo, -w2); hi = Math.min(hi, w2); want = lo < hi ? clamp(want, lo, hi) : (lo + hi) / 2; } const ride = c.to === null && want === free; if (c.wait > 0) c.wait -= dt;
     const was = c.p; c.p += c.v * dt / Math.max(0.5, 1 - T.k[i] * c.o); this.fix(R, c); this.steer(c, dt, want, ride ? this.at(T, Q.slope, c.s) * c.v : 0, ride ? this.at(T, Q.bend, c.s) * c.v * c.v : 0, (beside ? 11 : 7.5) * g, beside ? 2.8 : 2.1); this.lapped(R, c, was); if (c.mode !== 'race') return;
     c.st = lerp(c.st, clamp(T.K[c.k] * 2.8 + (c.v > 3 ? clamp(want - c.o, -1, 1) * 0.02 : 0), -0.5, 0.5), 0.35); c.ay = c.v * c.v * T.K[c.k]; this.pose(R, c); c.surf = Math.abs(c.o) > w + 0.6 ? 1 : 0;
-    const P = T.pit; if (pits) { c.att = -1; if (c.ss > P.a0 - 2) { c.mode = 'pit'; c.pit = 0; c.hold = c.sc ? 1e9 : c.call ? c.call.hold : 12; if (!c.sc) this.say(R, 'pit', c); } }
+    const P = T.pit; if (pits) { c.att = -1; if (c.ss > P.a0 - 2) { c.mode = 'pit'; c.pit = 0; c.hold = c.sc ? 1e9 : c.call ? c.call.hold : 12; this.slot(R, c); if (!c.sc) this.say(R, 'pit', c); } }
   },
   /* what the driver is up to: attack, yield, avoid, or just the line */
   plan(R, c, dt, q) {
     const T = R.T, { front: f, fg, calm, line, w } = q, S = T.L, C = T.corners[T.race.corner[c.k]]; c.attT -= dt;
     c.to = null; if (c.err) return; const mine = c.att >= 0 ? R.all[c.att] : null, go = to => { c.to = to; c.D = to - line; };
     const stop = q.wreck || (f && f.mode === 'race' && f.v < 5 && fg < 30 && R.t > R.go + 20 ? f : null); if (stop) { const sg = stop.o > 0 ? -1 : 1; go(clamp(stop.o + sg * 3.4, -w + 1.1, w - 1.1)); c.wait = 1; return; }   // round a car that stands in the road
+    if (R.flag === 'grid' && c.launch) { go(c.launch[0]); return; }   // a rolling start's formation: two by two
+    if (c.launch) { const L0 = c.launch; if (calm || c.p >= L0[2] || R.t > R.go + 60) c.launch = null; else { go(lerp(L0[0], line, smoothstep(L0[1], L0[2], c.p))); return; } }   // the start: its lane, then over to the line
     if (calm) { c.att = -1; c.itch = 0; c.D *= Math.exp(-dt * 0.9); return; }
     if (q.chase && q.cg < 26 && q.chase.p - c.p > S * 0.55 && q.chase.mode === 'race') { const sg = line > 0 ? -1 : 1; go(clamp(line + sg * 3, -w + 1.2, w - 1.2)); c.itch = 0; c.att = -1; c.slow = 1; return; }   // blue flags
     if (mine) {
@@ -179,21 +196,34 @@ const RACE = {
 
   /* ---- the pits ---- */
   /* where a car in the pit lane drives: the lane's middle, and to its own place before the garages */
-  lane(R, c, ss) { const T = R.T, P = T.pit, b = this.box(R, c), A = smoothstep(b - 21, b - 4, ss) * smoothstep(b + 22, b + 4, ss); return P.side * (this.at(T, T.w, ss) / 2 + lerp(TRACKGEN.pitLane(T, ss), 16, A)); },
-  box(R, c) { const P = R.T.pit; return c.sc ? Math.min(P.s1 + 16, P.a1 - P.t - 4) : P.s0 + (Math.floor((c.team + 0.5) * P.n / Math.max(13, Math.ceil(R.cars.length / 2))) + 0.5) * PIT.box; },
+  lane(R, c, ss) { const T = R.T, P = T.pit, b = this.box(R, c), A = smoothstep(b - 21, b - 4, ss) * smoothstep(b + 22, b + 4, ss), to = this.parked(c) ? this.park(R, c)[1] : 16; return P.side * (this.at(T, T.w, ss) / 2 + (to === null ? TRACKGEN.pitLane(T, ss) : lerp(TRACKGEN.pitLane(T, ss), to, A))); },
+  /* after the flag the cars park as they come into the pit lane (slot: the order they came in): before the garages from the far end, then
+     in the lane itself, one behind another — a car never passes one that stands (the garages are 6 m apart: two of a team will not fit
+     before their own). [s, o from the track's edge, or null: the lane's middle] */
+  park(R, c) { const P = R.T.pit, k = c.call.slot; if (k < P.n) return [P.s0 + (P.n - 1 - k + 0.5) * PIT.box, 16]; return [Math.max(P.a0 + P.t + 6, P.a1 - P.t - 12 - (k - P.n) * 6.6), null]; },
+  parked: c => !!(c.call && c.call.park && c.call.slot >= 0),
+  slot(R, c) { if (c.call && c.call.park && !(c.call.slot >= 0)) c.call.slot = R.cars.filter(e => e !== c && this.parked(e)).length; },
+  box(R, c) { const P = R.T.pit; if (this.parked(c)) return this.park(R, c)[0]; return c.sc ? Math.min(P.s1 + 16, P.a1 - P.t - 4) : P.s0 + (Math.floor((c.team + 0.5) * P.n / Math.max(13, Math.ceil(R.cars.length / 2))) + 0.5) * PIT.box; },
   pit(R, c, dt) {
     const T = R.T, P = T.pit, b = this.box(R, c), lim = 20; let vt = 46, vmax = 1e9; const ss = c.ss, inn = P.s0 - 24, out = P.s1 + 24; if (ss < inn) vt = Math.min(vt, Math.sqrt(lim * lim + 2 * 7 * (inn - ss))); else if (ss < out) vt = lim; if (ss < P.a0 + P.t) vt = Math.min(vt, 27); if (ss > P.a1 - P.t - 20) vt = Math.min(vt, 30);
-    if (!c.pit) { const g = b - ss; if (g < 0.25) { c.v = 0; c.pit = 1; c.stop = 0; } else vt = Math.min(vt, Math.sqrt(2 * (g < 24 ? 2.6 : 5) * g) + 0.15); }
+    if (!c.pit) { const g = b - ss; if (g < 0.25) { c.v = 0; c.pit = c.call && c.call.park ? 3 : 1; c.stop = 0; } else vt = Math.min(vt, Math.sqrt(2 * (g < 24 ? 2.6 : 5) * g) + 0.15); }
+    if (c.pit === 3) { c.v = 0; return; }   // parked after the flag: a state of its own, not an endless stop (no jacks, no crew, no pit shot)
     if (c.pit === 1) { c.v = 0; c.stop += dt; if (c.sc) { if (!c.out) return; } else if (c.stop < c.hold) return; if (R.all.some(e => e !== c && e.mode === 'pit' && e.v > 2 && ss - e.ss > -3 && ss - e.ss < 24)) return; c.pit = 2; if (!c.sc) SIM.serve(R, c); }
     for (const e of R.all) if (e !== c && e.mode === 'pit' && e.ss > ss && Math.abs(e.o - c.o) < 2.6) { const g = e.ss - ss - 6.4; vmax = Math.min(vmax, g > 0 ? Math.sqrt(e.v * e.v + 2 * 5 * g) : 0); }
+    if (!c.pit && this.parked(c) && vmax < 0.3 && c.v < 0.2) { c.pit = 3; c.stop = 0; }   // held in a queue past the places there are: it parks where it is
     const v0 = c.v, tgt = Math.min(vt, vmax), was = c.p; c.v = tgt > c.v ? Math.min(tgt, c.v + 4.5 * dt) : Math.max(tgt, c.v - 11 * dt); c.ax = (c.v - v0) / dt; c.brk = c.ax < -1.5 ? 1 : 0; c.p += c.v * dt; this.fix(R, c); const h0 = c.h || 0; const l0 = this.lane(R, c, c.ss - 2), l1 = this.lane(R, c, c.ss), l2 = this.lane(R, c, c.ss + 2); this.steer(c, dt, l1, (l2 - l0) / 4 * c.v, (l2 - 2 * l1 + l0) / 4 * c.v * c.v, 9, 3.2); c.ay = 0; c.surf = 0;
     c.st = clamp((c.h - h0) * 12, -0.4, 0.4); this.pose(R, c); this.lapped(R, c, was); if (c.ss > P.a1 && c.pit === 2) { this.join(R, c, c.u); c.wait = 5; if (c.sc) c.on = 1; }
   },
 
   /* ---- flags and the safety car ---- */
-  alarm(R, c, k) { if (R.flag !== 'green' && R.flag !== 'fcy') { if (R.flag === 'sc') R.clearT = Math.max(R.clearT, R.t + 25); return; } const T = R.T; if (c && Math.abs(c.o) > T.w[c.k] / 2 + 13 && !c.hurt) { R.sweep = R.t + 60; return; } if (c && Math.abs(c.o) > T.w[c.k] / 2 + 1.5 && this.rnd(R) < 0.75 && R.flag === 'green') { R.flag = 'fcy'; R.clearT = R.t + 32 + this.rnd(R) * 18; this.say(R, 'fcy', c); return; } R.flag = 'sc'; R.scT = R.t; R.clearT = R.t + 45 + this.rnd(R) * 25; R.sc.out = false; this.say(R, 'sc', c, null, c ? c.s : k * T.ds); },
+  /* in a rolling start's formation ('grid') no flag: the marshals clear what is left */
+  alarm(R, c, k) { if (R.flag !== 'green' && R.flag !== 'fcy') { if (R.flag === 'sc') R.clearT = Math.max(R.clearT, R.t + 25); else if (R.flag === 'grid') R.sweep = Math.max(R.sweep || 0, R.t + 40); return; } const T = R.T; if (c && Math.abs(c.o) > T.w[c.k] / 2 + 13 && !c.hurt) { R.sweep = R.t + 60; return; } if (c && Math.abs(c.o) > T.w[c.k] / 2 + 1.5 && this.rnd(R) < 0.75 && R.flag === 'green') { R.flag = 'fcy'; R.clearT = R.t + 32 + this.rnd(R) * 18; this.say(R, 'fcy', c); return; } R.flag = 'sc'; R.scT = R.t; R.clearT = R.t + 45 + this.rnd(R) * 25; R.sc.out = false; this.say(R, 'sc', c, null, c ? c.s : k * T.ds); },
   flags(R, dt) {
-    const T = R.T, S = R.sc, P = T.pit; if (R.flag === 'grid') { R.lights = clamp(Math.floor(R.t - R.go + 7), 0, 5); if (R.t > R.go) { R.lights = 0; R.flag = 'green'; this.say(R, 'start', R.cars[0]); } return; }
+    const T = R.T, S = R.sc, P = T.pit; if (R.flag !== 'sc' && S.mode === 'pit') S.out = false;   // in its box and not wanted: it stays (else under green it went in and straight out again)
+    if (R.flag === 'grid' && R.rolling) {   // the leader at the green, the safety car in: off they go, each in its lane first
+      const f = R.first || R.cars[0]; if (f.p < this.green(R) || S.mode !== 'pit' && R.t < 120) return;
+      R.go = R.t; R.flag = 'green'; for (const c of R.cars) if (c.mode === 'race') c.launch = [c.launch ? c.launch[0] : c.o, c.p + 40, Math.max(c.p + 300, T.race.brk0 - 40)]; this.say(R, 'start', f); return; }
+    if (R.flag === 'grid') { R.lights = clamp(Math.floor(R.t - R.go + 7), 0, 5); if (R.t > R.go) { R.lights = 0; R.flag = 'green'; this.say(R, 'start', R.cars[0]); } return; }
     const f = R.first; if (R.sweep && R.t > R.sweep) { this.clean(R); R.sweep = 0; }
     if (R.flag === 'fcy' && R.t > R.clearT) { this.clean(R); R.flag = 'green'; this.say(R, 'green', f); }
     if (R.flag === 'sc') {
@@ -206,7 +236,7 @@ const RACE = {
   /* how fast the safety car goes: slowly until the leader is behind it */
   /* the car right behind it: the safety car leads whoever that is (a car a lap down is no reason to wait for ever) */
   next(R, S) { let b = null, bg = 1e9; for (const c of R.cars) if (c.mode === 'race') { const g = this.apart(R.T, c.s, S.s); if (g > 0 && g < bg) { bg = g; b = c; } } return b; },
-  lead(R, c, vt) { const f = this.next(R, c) || R.first, g = f ? this.apart(R.T, f.s, c.s) : 0, caught = g > 0 && g < 45; return Math.min(vt * 0.8, R.flag === 'in' ? 52 : caught ? 40 : g > 0 && g < R.T.L * 0.45 ? 24 : 34); },
+  lead(R, c, vt) { if (R.flag === 'grid') return Math.min(vt, this.FORM); const f = this.next(R, c) || R.first, g = f ? this.apart(R.T, f.s, c.s) : 0, caught = g > 0 && g < 45; return Math.min(vt * 0.8, R.flag === 'in' ? 52 : caught ? 40 : g > 0 && g < R.T.L * 0.45 ? 24 : 34); },
 
   /* ---- who is where ---- */
   /* after the winner: has everybody still running taken the flag? Those who have not when a lap and a third have gone are

@@ -10,5 +10,5 @@ $root = Split-Path -Parent $PSScriptRoot
 $seed = if ($env:SEED) { $env:SEED } else { '1' }
 $quoted = $args | ForEach-Object { "'" + ($_ -replace "'", "'''") + "'" }   # passed to bash as single-quoted words
 $cmd = 'npm ci --no-audit --no-fund --loglevel=error && npx playwright test ' + ($quoted -join ' ')
-docker run --rm --ipc=host -e SEED=$seed -e GL=$env:GL -e SHOT=$env:SHOT -e NPM_CONFIG_UPDATE_NOTIFIER=false -v "${root}:/work" -v pw-node-modules:/work/node_modules -w /work $image bash -c $cmd
+docker run --rm --ipc=host -e SEED=$seed -e GL=$env:GL -e SHOT=$env:SHOT -e FILM=$env:FILM -e FRAMES=$env:FRAMES -e STEP=$env:STEP -e DO=$env:DO -e SHOW=$env:SHOW -e SHOWQ=$env:SHOWQ -e VIEWS=$env:VIEWS -e NPM_CONFIG_UPDATE_NOTIFIER=false -v "${root}:/work" -v pw-node-modules:/work/node_modules -w /work $image bash -c $cmd
 exit $LASTEXITCODE

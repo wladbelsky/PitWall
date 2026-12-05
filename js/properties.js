@@ -61,6 +61,26 @@ const WE_PROPERTIES = {
   "type": "bool",
   "value": true
  },
+ "start": {
+  "order": 5,
+  "text": "The start",
+  "type": "combo",
+  "value": "random",
+  "options": [
+   {
+    "label": "Either, as the event has it (shown when you pick it)",
+    "value": "random"
+   },
+   {
+    "label": "Standing: from the grid, on the lights",
+    "value": "standing"
+   },
+   {
+    "label": "Rolling: two by two behind the safety car",
+    "value": "rolling"
+   }
+  ]
+ },
  "manager": {
   "order": 10,
   "text": "When you are not looking",

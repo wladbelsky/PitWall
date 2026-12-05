@@ -33,7 +33,7 @@ const CAMS = {
     const R = ACTION.R, L = R.T.L, A = CARS.list, heli = CFG.cam === 'heli'; this.only = this.mine(); let b = -1, bq = -99; A.forEach((v, n) => { const q = this.worth(v, n); if (q > bq) { bq = q; b = n; } }); const v = A[b], c = v.c, was = this.shot && this.shot.k; this.last = b;
     const hover = T => ({ k: 'heli', v, T, age: 0, a: this.rng() * TAU, w: (this.rng() - 0.5) * 0.12, r: lerp(26, 62, this.rng()), high: lerp(9, 30, this.rng()), f: lerp(12, 21, this.rng()) });
     if (heli) { this.shot = hover(14 + this.rng() * 12); return; }   // the helicopter alone: longer, from car to car
-    if (R.flag === 'grid' || R.t < R.go + 1) { this.shot = { k: 'grid', v: this.only ? v : A[0], T: R.go + 2.6 - R.t, age: 0 }; return; }
+    if (!R.rolling && (R.flag === 'grid' || R.t < R.go + 1)) { this.shot = { k: 'grid', v: this.only ? v : A[0], T: R.go + 2.6 - R.t, age: 0 }; return; }
     if (c.mode === 'pit' && c.pit === 1) { this.shot = { k: 'pit', v, T: 16, age: 0 }; return; }
     const busy = c.mode === 'free' || c.err && c.err.k === 'spin', from = busy ? 15 : 60, to = 95 + c.v * 1.7; let post = null, best = -9; for (const p of this.posts) { let g = p.s - c.s; if (g < -L / 2) g += L; if (g > L / 2) g -= L; if (g < from || g > to || this.shot && this.shot.post === p) continue; const q = g / to + this.rng() * 0.5; if (q > best && this.clear(p, v.x, v.y + 1, v.z)) { best = q; post = p; } }
     if (post && (busy || was === 'heli' || this.rng() < 0.78)) this.shot = { k: 'post', v, post, T: 22, age: 0 }; else this.shot = hover(9 + this.rng() * 6);

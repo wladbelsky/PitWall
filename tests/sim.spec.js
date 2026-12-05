@@ -36,7 +36,7 @@ test('the career: licences widen the offers, races pay, sponsors sign, the forec
   expect(R.w.plan.filter(p => p[0] < R.len)).toEqual(CAREER.forecast(e));
   SAVE.use({ m: new Map(), getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }, setItem(k, v) { this.m.set(k, String(v)); }, removeItem(k) { this.m.delete(k); }, key(i) { return [...this.m.keys()][i]; }, get length() { return this.m.size; } });
   const R1 = RACE.start(T, ENTRY.roll(5, 26, [0.4, 0.4]), { seed: 5, mins: 30 }); SAVE.write({ v: 1, at: 0, track: { seed: 5, biome: 'woods' }, cars: 26, rating: 0.4, next: 6, race: SIM.save(R1) }, 1000);
-  const L = SAVE.load(2000, SIM.valid); expect(L.migrated).toBe(true); expect(L.state.v).toBe(6); expect(L.state.team.world.teams.length).toBe(18); expect(L.state.team.cars.length).toBe(2); expect(L.state.mode).toBe('race'); expect(L.state.team.hq.workshop).toBe(1); expect(L.state.team.money).toBeGreaterThan(0); expect(L.state.team.staff.filter(p => p.role === 'driver').map(p => p.s.pace)).toEqual([0.4, 0.4]); expect(L.state.event.mins).toBe(30);
+  const L = SAVE.load(2000, SIM.valid); expect(L.migrated).toBe(true); expect(L.state.v).toBe(SIM.v); expect(L.state.team.world.teams.length).toBe(18); expect(L.state.team.cars.length).toBe(2); expect(L.state.mode).toBe('race'); expect(L.state.team.hq.workshop).toBe(1); expect(L.state.team.money).toBeGreaterThan(0); expect(L.state.team.staff.filter(p => p.role === 'driver').map(p => p.s.pace)).toEqual([0.4, 0.4]); expect(L.state.event.mins).toBe(30);
 });
 
 /* the people: hired, trained, tired by racing, rested; how they make a car faster */
@@ -142,13 +142,16 @@ test('a save code from elsewhere carries no markup into the page', () => {
 });
 
 /* after the flag (the user, 2026-12-05): a slow lap, then into the pit lane and its garage, and there it stays — the paddock may wait a long while */
-test('after the flag every car drives a slow lap and parks at its garage, a team mate behind the other', () => {
+test('after the flag every car drives a slow lap and parks at its garage, a team mate beside the other; the same after a load and after time away', () => {
   test.setTimeout(120000); const T = track(5), R = race(T, 5, { mins: 6 }); for (let i = 0; i < 300000 && !R.over; i++) RACE.step(R); expect(R.over).toBe(true);
   for (let i = 0; i < Math.round(T.lap * 2.6 / RACE.dt); i++) RACE.step(R);
-  const live = R.cars.filter(c => c.mode !== 'out' && c.mode !== 'gone'); expect(live.length).toBeGreaterThan(15);
-  expect(live.filter(c => !(c.mode === 'pit' && c.v < 0.5 && c.call && c.call.park)).map(c => [c.i, c.mode, +c.v.toFixed(1)])).toEqual([]);
-  const apart = () => { let close = 0; for (const a of live) for (const b of live) if (a.i < b.i && Math.abs(RACE.apart(T, a.s, b.s)) < 3 && Math.abs(a.o - b.o) < 1.5) close++; return close; };
-  expect(apart()).toBe(0); const S = SIM.save(R), R2 = race(T, 5, { mins: 6 }); SIM.load(R2, S); expect(apart.call(null)).toBe(0);
-  const L2 = R2.cars.filter(c => c.mode !== 'out' && c.mode !== 'gone'); let close = 0; for (const a of L2) for (const b of L2) if (a.i < b.i && Math.abs(RACE.apart(T, a.s, b.s)) < 3 && Math.abs(a.o - b.o) < 1.5) close++; expect(close).toBe(0);   // loaded again: still one car a place
-  for (let i = 0; i < 2000; i++) RACE.step(R2); expect(L2.every(c => c.mode === 'pit' && c.v < 0.5)).toBe(true);
+  const live = L => L.cars.filter(c => c.mode !== 'out' && c.mode !== 'gone'), A = live(R); expect(A.length).toBeGreaterThan(15);
+  expect(A.filter(c => !(c.mode === 'pit' && c.pit === 3 && c.v < 0.5)).map(c => [c.i, c.mode, c.pit, +c.v.toFixed(1)])).toEqual([]);
+  // two cars in one another: nearer than a car's length along and a car's width across
+  const overlap = L => { let n = 0; for (const a of L) for (const b of L) if (a.i < b.i && Math.abs(RACE.apart(T, a.s, b.s)) < 4.6 && Math.abs(a.o - b.o) < 2.1) n++; return n; };
+  expect(overlap(A)).toBe(0); const S = SIM.save(R), R2 = race(T, 5, { mins: 6 }); SIM.load(R2, S); expect(overlap(live(R2))).toBe(0);
+  for (let i = 0; i < 2000; i++) RACE.step(R2); expect(live(R2).every(c => c.mode === 'pit' && c.pit === 3 && c.v < 0.5)).toBe(true);
+  // time away: the cars put in their places again, not where the screen left them
+  const R3 = race(T, 5, { mins: 6 }); SIM.load(R3, S); SIM.settle(R3, false); expect(live(R3).every(c => c.pit === 3)).toBe(true); expect(overlap(live(R3))).toBe(0);
+  expect(new Set(live(R3).map(c => c.team)).size).toBeLessThan(live(R3).length);   // (teams with both cars in: the mates stand beside each other)
 });

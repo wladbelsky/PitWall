@@ -168,3 +168,18 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 #paddock.open .tags { display: none; }
 #hud .panel .two { display: flex; gap: 8px; } #hud .panel .two .go { flex: 1; } #hud .panel .go.ghost { background: rgba(255,255,255,.1); }
 #paddock .strip .home { margin: 0 0 0 8px; height: 32px; padding: 0 12px; background: rgba(255,255,255,.1); font-size: 12px; }
+
+/* ---- the garage tab ---- */
+#paddock .body.garage { display: grid; grid-template-columns: 1.5fr 1fr; }
+#paddock .pc.car .up { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 11px; color: var(--dim); letter-spacing: .06em; }
+#paddock .pc.car .up span:first-child { width: 58px; } #paddock .pc.car .up button { margin: 0 0 0 auto; height: 24px; min-width: 128px; padding: 0 8px; font-size: 10px; }
+#paddock .pips.six i { width: 10px; }
+#paddock .models { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+#paddock .schemes { display: flex; flex-wrap: wrap; gap: 4px; } #paddock .schemes button { margin: 0; height: 26px; padding: 0 9px; font-size: 11px; background: rgba(255,255,255,.08); color: var(--dim); } #paddock .schemes button.on { background: var(--acc); color: #fff; }
+#paddock .sw { display: flex; align-items: center; gap: 4px; margin-top: 6px; } #paddock .sw span { width: 58px; font-size: 10px; color: var(--dim); letter-spacing: .08em; }
+#paddock .sw button { margin: 0; width: 20px; height: 20px; padding: 0; border: 2px solid transparent; outline: 1px solid rgba(255,255,255,.15); } #paddock .sw button.on { border-color: #fff; }
+#paddock .paint .act { display: flex; gap: 6px; margin-top: 8px; } #paddock .paint .act button { flex: 1; height: 28px; margin: 0; background: rgba(255,255,255,.1); }
+/* with the paint open at the base the panel stands aside: the car is looked at */
+#paddock.aside .wrap { justify-content: flex-start; padding-left: 16px; background: none; } #paddock.aside .pad { width: min(700px, 48vw); } #paddock.aside .body.garage { grid-template-columns: 1fr; overflow-y: auto; } #paddock.aside .models { grid-template-columns: repeat(2, 1fr); }
+#paddock .body.garage.one { grid-template-columns: 1fr; } #paddock .back { align-self: flex-start; margin-top: 8px; height: 30px; padding: 0 22px; background: rgba(255,255,255,.1); }
+#paddock.aside .body.garage { overflow: hidden; }

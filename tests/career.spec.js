@@ -5,6 +5,8 @@ test('the base, the race picked there, its result, the base again', async ({ wp 
   test.setTimeout(600000); const errs = []; wp.page.on('pageerror', e => errs.push(e.message)); await wp.boot({ query: '?cam=over&hour=12&hud=1' });
   const a = await wp.run(() => { const e = GAME.offer[1]; e.mins = 4; return { mode: GAME.mode, hq: MAP.hq.length, cars: ACTION.R.cars.length, seed: e.track.seed, money: GAME.team.money - e.fee, n: e.n, tags: document.querySelectorAll('#paddock .tag').length }; });
   expect(a.mode).toBe('base'); expect(a.hq).toBe(7); expect(a.tags).toBe(7); expect(a.cars).toBe(2);
+  // the base is kept before any race is run: loaded again, the same team is there
+  await wp.run(() => { GAME.team.money = 61234; GAME.save(); GAME.save = () => {}; }); await wp.boot({ query: '?cam=over&hour=12&hud=1' }); expect(await wp.run(() => GAME.team.money)).toBe(61234); await wp.run(() => { GAME.team.money = 60000; });
   // a building begins: money goes, a crane goes up
   const b0 = await wp.run(() => { const t = GAME.team; t.money += 50000; const m = t.money; document.querySelector('#paddock [data-act=tab][data-tab=base]').click(); document.querySelector('#paddock [data-act=build][data-k=sim]').click(); return { spent: m - t.money, build: t.build && t.build.k }; });
   expect(b0.spent).toBe(50000); expect(b0.build).toBe('sim');

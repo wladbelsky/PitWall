@@ -103,7 +103,7 @@ const HUD = {
   cards(R) {
     const A = R.rank || R.cars, T = R.T, L = T.L; let h = '';
     for (const c of R.cars) {
-      if (!c.mine) continue; const i = A.indexOf(c), up = A[i - 1], dn = A[i + 1], g = this.G.get(c.i) || 0, live = this.live(c), lapF = c.fuel / (L * FUEL.burn), lapT = (1 - c.wear) * TYRE[c.tyre].km * 1000 / L;
+      if (!c.mine) continue; const i = A.indexOf(c), up = A[i - 1], dn = A[i + 1], g = this.G.get(c.i) || 0, live = this.live(c), lapF = c.fuel / (L * SIM.burn(c)), lapT = (1 - c.wear) * TYRE[c.tyre].km * 1000 / L / SIM.rub(R, c);
       const iv = (o, s) => o && this.live(o) && R.flag !== 'grid' && Math.abs(o.p - c.p) < L ? `<span>${s} ${Math.abs((this.G.get(o.i) || 0) - g).toFixed(1)}</span>` : '';
       const st = !live ? 'OUT OF THE RACE' : c.done ? 'FINISHED P' + c.pos : c.mode === 'pit' ? (c.pit === 1 ? 'IN THE BOX · ' + Math.max(0, c.hold - c.stop).toFixed(0) + ' s' : 'PIT LANE') : c.call ? 'BOX THIS LAP · ' + c.call.why.map(w => this.WHY[w]).join(', ').toUpperCase() : c.mode === 'free' || c.mode === 'back' ? 'OFF THE TRACK' : c.hurt > 0.3 ? 'DAMAGED' : '';
       h += `<div class="card${live ? '' : ' dead'}"><div class="hd"><i style="background:${this.hue(c)}"></i><b>#${c.no}</b><span class="pos">P${c.pos}</span><span class="iv">${iv(up, '▲')}${iv(dn, '▼')}</span></div>`

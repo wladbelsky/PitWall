@@ -32,3 +32,11 @@ test('the race is kept: after a reload it goes on, and the half hour the wallpap
   await wp.boot({ query: '?len=3&elev=0.3&cx=0.4&hour=14&cam=over&mins=90&race=1' }); const b = await wp.run(() => ({ seed: TRACK.seed, t: ACTION.R.t, lap: ACTION.R.first.lap, away: GAME.away, on: ACTION.R.cars.filter(c => c.mode === 'race' || c.mode === 'pit').length }));
   expect(b.seed).toBe(a.seed); expect(b.t).toBeGreaterThan(a.t + 1790); expect(b.lap).toBeGreaterThan(a.lap + 5); expect(b.on).toBeGreaterThan(16);
 });
+
+/* the user's telephone ran slow in the long shots: the picture gets smaller when frames run long, and comes back */
+test('slow frames bring the resolution down, fast ones bring it back', async ({ wp }) => {
+  await wp.boot({ query: '?seed=5&len=3&hour=14&cam=tv' }); const r = await wp.run(() => {
+    const w0 = renderer.domElement.width, run = (dt, s) => { for (let t = 0; t < s; t += dt) RES.tick(dt); return RES.k; };
+    const a = run(1 / 60, 10), b = run(1 / 28, 12), w1 = renderer.domElement.width, c = run(1 / 60, 90), w2 = renderer.domElement.width; return { a, b, c, w0, w1, w2 }; });
+  expect(r.a).toBe(1); expect(r.b).toBeLessThan(0.75); expect(r.b).toBeGreaterThanOrEqual(0.5); expect(r.w1).toBeLessThan(r.w0 * 0.8); expect(r.c).toBe(1); expect(r.w2).toBe(r.w0);
+});

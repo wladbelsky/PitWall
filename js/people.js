@@ -55,10 +55,10 @@ const PEOPLE = {
   lineup(t, k) {
     this.seats(t); const D = this.of(t, 'driver').filter(p => p.seat === k).sort((a, b) => a.fat - b.fat), C = this.of(t, 'crew')[0], E = this.of(t, 'eng'), e = E[k] || E[0], sk = (p, x) => p ? p.s[x] : NONE[x];
     const dv = D.map(p => ({ id: p.id, n: p.n, pace: p.s.pace, cons: p.s.cons, rain: p.s.rain, night: p.s.night, stam: p.s.stam, fat: +p.fat.toFixed(3) }));
-    return { rating: dv.length ? dv[0].pace : 0.1, dv, kit: BASE.kit(t, { speed: sk(C, 'speed'), care: sk(C, 'care'), setup: sk(e, 'setup'), tyres: sk(e, 'tyres'), strat: sk(e, 'strat') }) };
+    return { rating: dv.length ? dv[0].pace : 0.1, dv, kit: GARAGE.kit(t, k, BASE.kit(t, { speed: sk(C, 'speed'), care: sk(C, 'care'), setup: sk(e, 'setup'), tyres: sk(e, 'tyres'), strat: sk(e, 'strat') })) };
   },
   /* how good a car of the team is, all told: for the team manager's guesses and the races worked out without the screen */
-  score(L) { const d = L.dv[0] || { pace: 0.1, cons: 0.1, fat: 0 }; return d.pace * 0.75 + d.cons * 0.12 + L.kit.setup * 0.13 - d.fat * 0.15; },
+  score(L) { const d = L.dv[0] || { pace: 0.1, cons: 0.1, fat: 0 }; return d.pace * 0.6 + d.cons * 0.1 + L.kit.setup * 0.1 + (L.kit.pace === undefined ? 0.5 : L.kit.pace) * 0.2 - d.fat * 0.15; },
   strength(t) { return (this.score(this.lineup(t, 0)) + this.score(this.lineup(t, 1))) / 2; },
 
   /* ---- what the player does ---- */

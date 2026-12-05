@@ -1,7 +1,7 @@
 // The race as a model, in Node: js/sim.js is pure
 const fs = require('fs'), path = require('path'); const { test, expect } = require('@playwright/test');
-const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue', 'brands', 'bodywork', 'entry', 'race', 'sim', 'save', 'people', 'career', 'base'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join(String.fromCharCode(10)), M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in the model'); };
-const { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ };')(M);
+const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue', 'brands', 'bodywork', 'entry', 'race', 'sim', 'save', 'people', 'career', 'base', 'garage'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join(String.fromCharCode(10)), M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in the model'); };
+const { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE };')(M);
 const track = seed => { const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); return T; }, race = (T, seed, o) => RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), Object.assign({ seed, mins: 60, weather: 'clear' }, o));
 test('a long race: everybody stops for fuel and tyres, never runs dry, hands the car over to the next driver', () => {
   test.setTimeout(60000); const T = track(5), R = race(T, 5, { mins: 180 }); SIM.ahead(R, 3 * 3600 + 600);
@@ -10,7 +10,7 @@ test('a long race: everybody stops for fuel and tyres, never runs dry, hands the
 });
 test('rain: slicks come off for rain tyres', () => { test.setTimeout(60000); const T = track(14), R = race(T, 14, { mins: 40 }); R.w.plan = [[0, 'clear'], [600, 'storm']]; SIM.ahead(R, 1500); const on = R.cars.filter(c => c.mode === 'race'); expect(on.filter(c => c.tyre === 'W').length / on.length).toBeGreaterThan(0.8); });
 test('the race worked out lap by lap goes as fast as the one on the screen', () => {
-  test.setTimeout(90000); const T = track(3), a = race(T, 3, { mins: 20 }), b = race(T, 3, { mins: 20 }); for (let i = 0; i < 600 / RACE.dt; i++) RACE.step(a); SIM.ahead(b, 600 - b.t);
+  test.setTimeout(90000); const T = track(3), a = race(T, 3, { mins: 20 }), b = race(T, 3, { mins: 20 }), K = RACE.K; RACE.K = { slip: 0, spin: 0, hit: 0 }; try { for (let i = 0; i < 600 / RACE.dt; i++) RACE.step(a); SIM.ahead(b, 600 - b.t); } finally { RACE.K = K; }   // nobody errs: it is the speed that is compared, not who met a safety car
   const lead = R => R.cars.reduce((m, c) => Math.max(m, c.p), 0), mean = R => R.cars.filter(c => c.mode === 'race').reduce((s, c) => s + c.p, 0) / R.cars.filter(c => c.mode === 'race').length;
   expect(Math.abs(lead(b) / lead(a) - 1)).toBeLessThan(0.03); expect(Math.abs(mean(b) / mean(a) - 1)).toBeLessThan(0.04);
   for (const c of b.all) expect(Number.isFinite(c.x + c.z + c.o)).toBe(true); const on = b.cars.filter(c => c.mode === 'race'); for (const c of on) for (const d of on) if (c !== d) expect(Math.abs(RACE.apart(T, c.s, d.s)) > 6 || Math.abs(c.o - d.o) > 2).toBe(true);
@@ -36,7 +36,7 @@ test('the career: licences widen the offers, races pay, sponsors sign, the forec
   expect(R.w.plan.filter(p => p[0] < R.len)).toEqual(CAREER.forecast(e));
   SAVE.use({ m: new Map(), getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }, setItem(k, v) { this.m.set(k, String(v)); }, removeItem(k) { this.m.delete(k); }, key(i) { return [...this.m.keys()][i]; }, get length() { return this.m.size; } });
   const R1 = RACE.start(T, ENTRY.roll(5, 26, [0.4, 0.4]), { seed: 5, mins: 30 }); SAVE.write({ v: 1, at: 0, track: { seed: 5, biome: 'woods' }, cars: 26, rating: 0.4, next: 6, race: SIM.save(R1) }, 1000);
-  const L = SAVE.load(2000, SIM.valid); expect(L.migrated).toBe(true); expect(L.state.v).toBe(4); expect(L.state.mode).toBe('race'); expect(L.state.team.hq.workshop).toBe(1); expect(L.state.team.money).toBeGreaterThan(0); expect(L.state.team.staff.filter(p => p.role === 'driver').map(p => p.s.pace)).toEqual([0.4, 0.4]); expect(L.state.event.mins).toBe(30);
+  const L = SAVE.load(2000, SIM.valid); expect(L.migrated).toBe(true); expect(L.state.v).toBe(5); expect(L.state.team.cars.length).toBe(2); expect(L.state.mode).toBe('race'); expect(L.state.team.hq.workshop).toBe(1); expect(L.state.team.money).toBeGreaterThan(0); expect(L.state.team.staff.filter(p => p.role === 'driver').map(p => p.s.pace)).toEqual([0.4, 0.4]); expect(L.state.event.mins).toBe(30);
 });
 
 /* the people: hired, trained, tired by racing, rested; how they make a car faster */
@@ -49,8 +49,8 @@ test('people: hiring, training, fatigue, and what they do in a race', () => {
   for (let k = 0; k < 4; k++) PEOPLE.after(t, { mins: 20 }); expect(PEOPLE.canTrain(t, p)).toBe(true);
   expect(PEOPLE.fire(t, spare.id)).toBe(true); expect(PEOPLE.fire(t, D[0].id)).toBe(false);   // two drivers stay
   // a strong line-up beats a weak one in the same field
-  const T = track(5), race2 = (q) => { const E = ENTRY.roll(5, 24, [0.5, 0.5]); for (const e of E) if (e.mine) Object.assign(e, { dv: [{ pace: 0.5, cons: q, rain: q, night: q, stam: q, fat: 0 }], kit: { speed: q, care: q, setup: q, tyres: q, strat: q } }); const R = RACE.start(T, E, { seed: 5, mins: 40, weather: 'clear' }); SIM.ahead(R, 2700); return R.cars.filter(c => c.mine).reduce((a, c) => a + c.pos, 0); };
-  expect(race2(0.95)).toBeLessThan(race2(0.05));
+  const T = track(5), race2 = (q) => { const E = ENTRY.roll(5, 24, [0.5, 0.5]); for (const e of E) if (e.mine) Object.assign(e, { dv: [{ pace: 0.5, cons: q, rain: q, night: q, stam: q, fat: 0 }], kit: { speed: q, care: q, setup: q, tyres: q, strat: q } }); const R = RACE.start(T, E, { seed: 5, mins: 40, weather: 'clear' }); SIM.ahead(R, 2700); return R.cars.filter(c => c.mine).reduce((a, c) => a + c.p, 0); };   // metres driven: places are too coarse a measure
+  expect(race2(0.95)).toBeGreaterThan(race2(0.05));
 });
 
 /* the base: a building costs, takes its hours, and gives what it says */
@@ -61,4 +61,18 @@ test('the base: building takes money and time; the levels count', () => {
   Object.assign(t.hq, { workshop: 3, tunnel: 2, tyres: 3, transport: 3 }); const k1 = PEOPLE.lineup(t, 0).kit; expect(k1.setup).toBeGreaterThan(k0.setup + 0.1); expect(k1.tyres).toBeGreaterThan(k0.tyres + 0.1); expect(k1.fix).toBeLessThan(0.7);
   expect(CAREER.offers(t).length).toBe(5); const p = BASE.track(t); expect(p.base).toBe(true); expect(BIOMES[p.biome].city).toBeFalsy();
   const u = CAREER.team(3); u.money = 5e6; BASE.manage(u, 0); expect(u.build).not.toBe(null);   // the team manager builds when there is plenty
+});
+
+/* the garage: cars with a character, upgrades bounded by the base, a new model traded in; the paint and its names */
+test('the garage: upgrades, a new car, the paint', () => {
+  const t = CAREER.team(5); t.money = 2e6; const c = t.cars[0], s0 = GARAGE.stats(c); expect(c.type).toBe('box'); expect(GARAGE.why(t, 0, 'aero')).toContain('wind tunnel');   // no tunnel, no aero
+  expect(GARAGE.upgrade(t, 0, 'engine')).toBe(true); expect(GARAGE.upgrade(t, 0, 'engine')).toBe(true); expect(GARAGE.why(t, 0, 'engine')).toContain('workshop level 2'); expect(GARAGE.stats(c).pace).toBeGreaterThan(s0.pace); expect(GARAGE.stats(c).fuel).toBeLessThan(s0.fuel);
+  const k0 = PEOPLE.lineup(t, 0).kit, m = t.money, price = GARAGE.price(t, 0, 'arrow'); expect(price).toBeLessThan(MODEL.arrow.price); expect(GARAGE.buy(t, 0, 'arrow')).toBe(true); expect(t.money).toBe(m - price); expect(t.cars[0].up.engine).toBe(0);
+  const k1 = PEOPLE.lineup(t, 0).kit; expect(k1.pace).toBeGreaterThan(k0.pace + 0.3); expect(k1.soak).toBeGreaterThan(k0.soak); expect(PEOPLE.lineup(t, 1).kit.pace).toBe(MODEL.box.pace);
+  // a fast car is faster, the driver the same (a race's result is too much at the mercy of a safety car to measure it by)
+  const T = track(5), R = race(T, 5, { mins: 20 }), q = R.cars[3], kb = PEOPLE.lineup(t, 1).kit, ka = PEOPLE.lineup(t, 0).kit; q.kit = kb; const slow = SIM.pace(R, q); q.kit = ka; expect(SIM.pace(R, q)).toBeGreaterThan(slow * 1.004); expect(SIM.burn(q)).toBeGreaterThan(0);
+  // paint: a colour changes the ink with it; sponsors are the names, the main one first and paid more
+  GARAGE.colour(t, 0, 0xf4f4f0); expect(t.paint.pal[3]).toBe(0x17191d); GARAGE.colour(t, 0, 0x17191d); expect(t.paint.pal[3]).toBe(0xf4f4f0); expect(GARAGE.livery(t).brands).toEqual([-1, -1, -1, -1, -1]);
+  CAREER.pitches(t); CAREER.sign(t, 0); CAREER.sign(t, 0); const n = t.sponsors.map(q => q.name); t.main = n[1]; expect(GARAGE.names(t)[0]).toBe(n[1]); expect(GARAGE.livery(t).brands.every(b => b >= 0)).toBe(true);
+  const ev = CAREER.offers(t)[0], out = CAREER.settle(t, ev, [{ pos: 5, done: true }, { pos: 9, done: true }]), a = t.sponsors.concat([]).length; expect(out.pay).toBeGreaterThan(0);
 });

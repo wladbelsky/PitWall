@@ -32,9 +32,8 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 8. **Choosing a race** — done: when a race ends the paddock (until the base of stage 10) shows what it brought and offers three events (track, length, forecast, field, purse, entry fee — one free club race always); the one picked is raced on its own track; nobody picks → the team manager does. Licences D C B A PRO ELITE widen the lengths (the sprints stay), reputation and a fee buy them; sponsors sign for a few races with a goal and a bonus. Time away runs event after event.
    Planned so: at the base a button (or a click on a building) offers N random events; the one picked starts, and the base is back when it is over.
 9. **People** — done: drivers (pace, consistency, rain, night, stamina, fatigue), the pit crew (speed, care), engineers (setup, tyres, strategy), the manager (deals, scouting, logistics); who drives which car, resting; hiring from a market that gets better with reputation, training, letting go (twice to be sure), wages a day paid race by race. All of it counts in the race (`SIM.pace`, `risk`, `use`, `plan`); darkness comes from the real sun.
-10. **The base** — done, waiting for the user's word: the game starts at the team's base — its own short test track (the same generator, `p.base`: no stands, no rivals' paddock), the two cars testing on it, seven buildings on level plots beside the pits (workshop, offices, simulator, tyre store, wind tunnel, transport, motorhome), levels 0–3 built in real hours with scaffolding and a crane, a label over each; the grounds, redone twice at the user's word (bare boxes; then ways that sank into the land and a car park nobody could drive into): **one level site** laid out like a works (`SITE`) — the way in from the paddock, a gate, an avenue, a street across with the buildings in two rows facing it, a car park off the avenue, lawn, trees, lamps, a fence; each building a shape of its own, its roof worked (it is seen from above). The strip on top, three panels: the next race (the paddock of stage 8), the team, the base. A race ends → its result 30 s → the paddock over that track: the next event straight away; the base only when the player asks (the user).
-11. **Cars and paint**: buying and developing cars, the livery editor, where sponsors go.
-    To put right here (found when the user had the models checked, 2026-12-05): the side sponsor's sticker is cut by the rear arch's seam on `fastback` and `box` ("TORVANT E"); on `arrow` the rear board is half behind the diffuser's top edge; `chisel` has no board at the back.
+10. **The base** — done: the game starts at the team's base — its own short test track (the same generator, `p.base`: no stands, no rivals' paddock), the two cars testing on it, seven buildings on level plots beside the pits (workshop, offices, simulator, tyre store, wind tunnel, transport, motorhome), levels 0–3 built in real hours with scaffolding and a crane, a label over each; the grounds, redone twice at the user's word (bare boxes; then ways that sank into the land and a car park nobody could drive into): **one level site** laid out like a works (`SITE`) — the way in from the paddock, a gate, an avenue, a street across with the buildings in two rows facing it, a car park off the avenue, lawn, trees, lamps, a fence; each building a shape of its own, its roof worked (it is seen from above). The strip on top, three panels: the next race (the paddock of stage 8), the team, the base. A race ends → its result 30 s → the paddock over that track: the next event straight away; the base only when the player asks (the user).
+11. **Cars and paint** — done, waiting for the user's word: seven models (the seven bodies) with a character each — pace, tyres, economy, strength — and a price; a car for each seat, traded in for another; upgrades (engine, aero, chassis) bounded by the workshop and the wind tunnel; the team's own paint (ten schemes, three colours, another cut, gloss or matt) seen at once on the cars testing at the base; the sponsors signed are the names on the car, the one on the doors and the hood pays 15 % more. The three stickers the user's check found are put right (no side name on `fastback`, no board at the back of `arrow`, `chisel`'s between its lamps).
 12. **Rivals and moments**: teams with names, colours and characters, a championship; moments worth seeing are found and shown.
 13. **Release**: properties, autopilot manager, sound, README, preview.gif, soak test, **performance in Wallpaper Engine** — graphics presets and a further pass of optimisation (agreed with the user):
     - **Targets**: the user's basic PC (Intel UHD 770) — the *low* preset at 30 fps; the user's PC with an RTX 5080 — the highest preset at a **steady 60**, always. Both get measured.
@@ -57,7 +56,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   `THREE.TSL` and the add-ons in `tools/three-entry.js`, rebuilt by `tools/build_three.ps1`; never edit it.
 - `WebGPURenderer`, node materials only; WebGL 2 is the fallback (`?gl=webgl2`, what the tests run on).
 - **Colour management is on** (unlike Motherbase): colours in sRGB hex, lit in linear light, ACES at the end of `PIPE`.
-- 1 unit = 1 m, y up. Load order: `noise → biomes → trackgen → mapgen → places → city → venue → brands → bodywork → entry → race → sim → save → people → career → base → core → sky → plants → terrain → trackmesh → town → boats → kit → pits → stands → fences → hq → livery → cars → beams → lights → fx → crew → action → cams → board → hud → paddock → lens → main`.
+- 1 unit = 1 m, y up. Load order: `noise → biomes → trackgen → mapgen → places → city → venue → brands → bodywork → entry → race → sim → save → people → career → base → garage → core → sky → plants → terrain → trackmesh → town → boats → kit → pits → stands → fences → hq → livery → cars → beams → lights → fx → crew → action → cams → board → hud → paddock → lens → main`.
 
 | File | Contents |
 |---|---|
@@ -97,6 +96,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 | `js/people.js` | `PEOPLE`: the team's people — `ROLE` (their stats), `STAFF` (wages, training, fatigue, the market), line-ups for a race, the team manager's hiring and training — **pure** |
 | `js/career.js` | `CAREER`: the team between races — money, reputation, `LICENCE`, sponsors, the events offered and their forecast, the result of a race not seen (`quick`); the tables `PURSE` `REP` `SPONSOR` `TEAM0` — **pure** |
 | `js/base.js` | `BASE`: the buildings (`HQ`: what each level costs, how long it takes, what it gives), the test track's parameters; `SITE` the layout of the grounds, `MAP.plots` the one level site for them and the way in — **pure** |
+| `js/garage.js` | `GARAGE`: the team's cars (`MODEL`, `UPGRADE`) and paint (`PAINT`), what a car adds to the kit in a race, the names on it — **pure** |
 | `js/hq.js` | `HQV`: the buildings drawn with KIT, at their levels; scaffolding and a crane where one goes up |
 | `js/paddock.js` | `PADDOCK`: what is seen and done at the base — the strip, the panels (next race, team, base), the labels over the buildings |
 | `js/hud.js` | `HUD`: the television graphic over the picture — DOM, rewritten 4× a second by `morph` (only what differs); `?hud=0` hides it, the tests hide it unless they ask |
@@ -156,6 +156,12 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 - **One language: English** (the user: no other languages).
 - Free mode (`?seed ?t ?fresh`, not `?career=1`): one track, the race again and again, nothing saved — the tests and the review sheets. `?noreload`: a pick saves but does not reload.
 
+### Cars and paint
+- A car's character goes into the kit (`GARAGE.kit`): `pace` (in `SIM.pace`, half as much as a driver's rating), `tyres`, `burn` (`SIM.burn`), `soak` (damage taken). Rivals' cars: `pace` from their rating, narrow (0.44 … 0.6).
+- The team's entries get `type`, `livery` (`GARAGE.livery`), `rim`, `dark` in `ACTION.begin`; `CARS.repaint` paints them again at the base (`LIVERY.remake`: the same texture, new pixels — only for a small field). A new model needs the meshes built again: at the base the page is loaded again.
+- `badge` (js/bodywork.js) says where a body takes names; a place off the body (`[0, -2, …]`, `tail: -2`) means none there.
+- **A line comment in the middle of a long line hides the rest of the line** (it cost five bugs): put the note on a line of its own. `tests/repo.spec.js` looks for it.
+
 ### The base's grounds
 - Everything stands on one rectangle made level (`MAP.site`, `take`): draw on it at a fixed height in the site's frame (`HQV.site`, `HQV.slab`) and nothing can sink. Only the way in (`HQV.wayIn`) leaves it: the land is levelled under it bit by bit and it has skirts.
 - Never drape a road over land that was not levelled for it (the user saw the first ways dive under the grass), and a place cars use needs a way in that can be seen.
@@ -207,11 +213,13 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=55`.
+  (WE's CEF caches aggressively). Current: `v=60`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.
 - **Measured** (2026-12-04, Intel UHD 770, WebGPU, 1920×1080): the whole track 42–64 ms a frame, along it 30–48 (the start straight with its field 48, close to the grid 60), the harbour ~43.
+  **The long shots and the lens** (the user's telephone ran slow in them, 2026-12-05; measured with SwiftShader, same frame, variants in turn): the blur of the lens costs nothing to speak of (±1 %); a trackside long-lens shot costs 2.5–3.5× a helicopter shot — the land and its trees a third of it, 750–1000 k triangles against 430 k; half the resolution halves it.
+  So: `RES` (js/main.js) draws the picture smaller when frames run long and brings it back when there is time (`?res=0.7` fixes it); `CFG.lodFov`: a lens longer than 10° asks for no finer models. Measure a shot by hiding the scene's children one at a time, and take the first reading after a cut as warm-up.
   **The frame is spent on pixels, not on triangles**: half the resolution halves it, everything in its coarsest model saves 4–12 ms by the track and nothing from above — more LOD is not
   worth it (asked by the user, measured). What helps: drawing the nearest first (`TERRAIN.gather`), cheaper shaders far away, a lower resolution.
   A race seen by the director (2026-12-05): 24–28 ms in the desert, 60–66 in the city; cars 8 of them, moving shadows 7.

@@ -141,7 +141,7 @@ const RACE = {
   reach(T, c) { const h = c.a - Math.atan2(T.tz[c.k], T.tx[c.k]); return 2.3 * Math.abs(Math.sin(h)) + 0.95 * Math.abs(Math.cos(h)) + 0.12; },
   /* a blow of vn m/s from the direction ang of the car's nose: what comes off */
   hit(R, c, vn, ang) {
-    const f = Math.abs(ang) < 1.05, b = Math.abs(ang) > 2.1, lose = (bit, p) => { if (!(c.off >> bit & 1) && this.rnd(R) < p) this.part(R, c, bit, vn); }; this.say(R, 'hit', c); c.hurt = Math.min(1.2, c.hurt + Math.max(0, vn - 3) * 0.045); if (f) lose(1, vn / 13); if (b) { lose(2, vn / 13); lose(3, vn / 20); } if (!f && !b) lose(ang > 0 ? 1 : 2, vn / 40); if (vn > 13) { lose(3, vn / 50); const side = ang > 0 ? 0 : 1; lose(4 + (f ? 0 : b ? 2 : this.rnd(R) < 0.5 ? 0 : 2) + side, (vn - 11) / 14); } if (vn > 19) c.hurt = 1.2;
+    const f = Math.abs(ang) < 1.05, b = Math.abs(ang) > 2.1, lose = (bit, p) => { if (!(c.off >> bit & 1) && this.rnd(R) < p) this.part(R, c, bit, vn); }; this.say(R, 'hit', c); c.hurt = Math.min(1.2, c.hurt + Math.max(0, vn - 3) * 0.045 * (c.kit && c.kit.soak || 1)); if (f) lose(1, vn / 13); if (b) { lose(2, vn / 13); lose(3, vn / 20); } if (!f && !b) lose(ang > 0 ? 1 : 2, vn / 40); if (vn > 13) { lose(3, vn / 50); const side = ang > 0 ? 0 : 1; lose(4 + (f ? 0 : b ? 2 : this.rnd(R) < 0.5 ? 0 : 2) + side, (vn - 11) / 14); } if (vn > 19) c.hurt = 1.2;
   },
   part(R, c, bit, vn) {
     c.off |= 1 << bit; const D = CARS_OF[c.type], at = bit === 1 ? [D.nose - 0.3, 0.35, 0] : bit === 2 ? [D.tail + 0.2, 0.45, 0] : bit === 3 ? [D.tail + 0.2, 1.15, 0] : [bit < 6 ? D.xf : D.xr, 0.35, bit % 2 ? -0.85 : 0.85], C = Math.cos(c.a), S = Math.sin(c.a), r = () => this.rnd(R) - 0.5, v = c.mode === 'free' ? [c.vx, c.vz] : [C * c.v, S * c.v];

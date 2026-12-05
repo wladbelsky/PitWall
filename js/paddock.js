@@ -4,7 +4,7 @@
    the events on offer, the licence, the sponsors), the team (js/people.js), the base (js/base.js); a label over every building.
    Nobody clicks: the team manager picks when the clock runs out (PADDOCK_T). DOM like the HUD (HUD.morph), clicks by data-act.   */
 const PADDOCK = {
-  on: false, el: null, t: 0, tab: null, sel: '', sure: 0, sureT: 0, tags: null,
+  on: false, el: null, t: 0, tab: null, sel: '', sure: 0, sureT: 0, tags: null, shop: -1,
   WC: { clear: '#f2cf55', fair: '#a9cbe6', overcast: '#7f8b98', rain: '#3b7fd2', storm: '#26457f', fog: '#c9ced3', drying: '#9fb4c4' },
   open() { if (!this.el) this.build(); this.on = true; this.el.hidden = false; if (HUD.el) HUD.el.style.display = 'none'; if (GAME.log && GAME.log.races.length) this.tab = 'race'; this.draw(); },
   close() { this.on = false; if (this.el) this.el.hidden = true; if (HUD.el) HUD.el.style.display = ''; },
@@ -13,6 +13,7 @@ const PADDOCK = {
     e.addEventListener('click', ev => { const b = ev.target.closest('[data-act]'); if (!b || b.disabled) return; const i = +b.dataset.i, t = GAME.team; GAME.waitT = Math.max(GAME.waitT, 60);
       if (b.dataset.act === 'enter') { if (GAME.pick(i)) { b.textContent = 'LOADING…'; this.el.classList.add('going'); } }
       else if (b.dataset.act === 'upgrade') CAREER.upgrade(t); else if (b.dataset.act === 'sign') CAREER.sign(t, i); else if (b.dataset.act === 'tab') this.tab = this.tab === b.dataset.tab ? null : b.dataset.tab; else if (b.dataset.act === 'shut') this.tab = null; else if (b.dataset.act === 'bld') { this.tab = 'base'; this.sel = b.dataset.k; } else if (b.dataset.act === 'build') BASE.build(t, b.dataset.k, Date.now()); else if (b.dataset.act === 'home') { GAME.home(); return; }
+      else if (this.garage(b, t, i)) return;
       else if (b.dataset.act === 'hire') PEOPLE.hire(t, i); else if (b.dataset.act === 'train') PEOPLE.train(t, +b.dataset.id); else if (b.dataset.act === 'seat') PEOPLE.seat(t, +b.dataset.id);
       else if (b.dataset.act === 'fire') { const id = +b.dataset.id; if (this.sure === id) { PEOPLE.fire(t, id); this.sure = 0; } else { this.sure = id; this.sureT = 4; } }   // twice: letting someone go is not undone
       t.slots = PEOPLE.slots(t); GAME.save(); this.draw(); });
@@ -34,9 +35,9 @@ const PADDOCK = {
   draw() {
     const G = GAME, t = G.team, s = G.sum, M = CAREER.money, L = CAREER.next(t); if (!t || !G.offer) return;
     const tab = (k, n) => `<button data-act="tab" data-tab="${k}" class="${this.tab === k ? 'on' : ''}">${n}</button>`, res = s ? s.res.map(p => p ? 'P' + p : 'DNF').join(' · ') : '';
-    const base = GAME.mode === 'base'; HUD.morph(this.el.querySelector('.strip'), `<span class="t">${base ? 'HEADQUARTERS' : 'PADDOCK'}</span><span><small>FUNDS</small>${M(t.money)}</span><span><small>REPUTATION</small>${t.rep}</span><span><small>LICENCE</small>${LICENCE[t.lic].name}</span>${s ? `<span><small>LAST RACE</small>${res}</span>` : ''}<span class="tabs">${tab('race', 'NEXT RACE')}${tab('team', 'TEAM')}${tab('base', 'BASE')}${base ? '' : '<button class="home" data-act="home">GO TO BASE</button>'}</span><span class="clock">Next race picked in <b>${HUD.tm(Math.max(0, G.waitT))}</b></span>`);
-    this.labels(t); this.el.classList.toggle('open', !!this.tab); const W = this.el.querySelector('.wrap'); if (!this.tab) { HUD.morph(W, ''); return; }
-    const head = `<div class="bar"><span class="t">${{ race: 'NEXT RACE', team: 'TEAM', base: 'BASE' }[this.tab]}</span>${this.away()}<button class="x" data-act="shut">✕</button></div>`;
+    const base = GAME.mode === 'base'; HUD.morph(this.el.querySelector('.strip'), `<span class="t">${base ? 'HEADQUARTERS' : 'PADDOCK'}</span><span><small>FUNDS</small>${M(t.money)}</span><span><small>REPUTATION</small>${t.rep}</span><span><small>LICENCE</small>${LICENCE[t.lic].name}</span>${s ? `<span><small>LAST RACE</small>${res}</span>` : ''}<span class="tabs">${tab('race', 'NEXT RACE')}${tab('team', 'TEAM')}${tab('cars', 'CARS')}${tab('base', 'BASE')}${base ? '' : '<button class="home" data-act="home">GO TO BASE</button>'}</span><span class="clock">Next race picked in <b>${HUD.tm(Math.max(0, G.waitT))}</b></span>`);
+    this.labels(t); this.el.classList.toggle('open', !!this.tab); this.aside = this.tab === 'cars' && base; this.el.classList.toggle('aside', this.aside); if (base && !QS.has('cam')) { const cam = this.tab === 'cars' ? 'car' : 'base'; if (CFG.cam !== cam) { CFG.cam = cam; CAMS.shot = null; } } const W = this.el.querySelector('.wrap'); if (!this.tab) { HUD.morph(W, ''); return; }
+    const head = `<div class="bar"><span class="t">${{ race: 'NEXT RACE', team: 'TEAM', base: 'BASE', cars: 'CARS AND PAINT' }[this.tab]}</span>${this.away()}<button class="x" data-act="shut">✕</button></div>`;
     const last = !s ? '' : `<div class="col last"><div class="h">LAST RACE</div><div class="nm">${G.event.name}</div><div class="sub">${CAREER.len(G.event.mins)} · ${G.event.n} cars</div>${HUD.table(s.rows || [])}`
       + `<div class="money"><div><span>Prize money</span><b>${M(s.prize)}</b></div><div><span>Sponsors</span><b>${M(s.pay)}</b></div>${s.bonus.map(b => `<div class="good"><span>${b.name} bonus</span><b>${M(b.sum)}</b></div>`).join('')}<div><span>Wages</span><b>${M(-(s.wages || 0))}</b></div><div><span>Entry fee</span><b>${M(-(G.event.paid || 0))}</b></div><div class="rep"><span>Reputation</span><b>+${s.rep}</b></div></div>`
       + (s.ended.length ? `<div class="sub">Contract over: ${s.ended.join(', ')}</div>` : '') + '</div>';
@@ -48,7 +49,7 @@ const PADDOCK = {
     const lic = `<div class="box"><div class="h">LICENCE ${LICENCE[t.lic].name}</div><div class="sub">Races up to ${CAREER.len(Math.max(...CAREER.mins(t))).toLowerCase()}</div>` + (L ? `<div class="kv"><span>Next: ${L.name}</span><b>${CAREER.len(L.mins[0])} races</b></div><div class="kv"><span>Reputation</span><b class="${t.rep >= L.rep ? 'ok' : 'no'}">${t.rep} / ${L.rep}</b></div><div class="kv"><span>Fee</span><b class="${t.money >= L.fee ? 'ok' : 'no'}">${M(L.fee)}</b></div><button data-act="upgrade"${CAREER.can(t) ? '' : ' disabled'}>UPGRADE</button>` : '<div class="sub">The highest there is</div>') + '</div>';
     const spo = `<div class="box"><div class="h">SPONSORS <small>${t.sponsors.length} / ${t.slots}</small></div>` + t.sponsors.map(c => `<div class="sp on"><b>${c.name}</b><span>${M(c.per)} a race · ${c.left} left</span><span class="${c.got ? 'ok' : ''}">${c.got ? 'Bonus won: ' + M(c.bonus) : `Bonus ${M(c.bonus)} for ${CAREER.goal(c.goal)} · ${c.have} of ${c.goal.need}`}</span></div>`).join('')
       + t.pitch.map((c, i) => `<div class="sp"><b>${c.name} <small>${c.what}</small></b><span>${M(c.per)} a race · ${c.races} races</span><span>Bonus ${M(c.bonus)} for ${CAREER.goal(c.goal)}</span><button data-act="sign" data-i="${i}"${t.sponsors.length >= t.slots ? ' disabled' : ''}>SIGN</button></div>`).join('') + '</div>';
-    HUD.morph(W, this.tab === 'team' ? `<div class="pad">${head}${this.team(t)}</div>` : this.tab === 'base' ? `<div class="pad">${head}${this.base(t)}</div>` : `<div class="pad">${head}<div class="body">${last}<div class="col next"><div class="h">NEXT EVENT</div><div class="evs">${cards}</div></div><div class="col side">${lic}${spo}</div></div></div>`);
+    HUD.morph(W, this.tab === 'team' ? `<div class="pad">${head}${this.team(t)}</div>` : this.tab === 'base' ? `<div class="pad">${head}${this.base(t)}</div>` : this.tab === 'cars' ? `<div class="pad">${head}${this.cars(t, base)}</div>` : `<div class="pad">${head}<div class="body">${last}<div class="col next"><div class="h">NEXT EVENT</div><div class="evs">${cards}</div></div><div class="col side">${lic}${spo}</div></div></div>`);
   },
 
   /* ---- the team: the people, who drives which car, who could be hired ---- */
@@ -89,5 +90,29 @@ const PADDOCK = {
         + (n ? `<div class="kv"><span>Level ${n.lv}</span><b>${fx[k](n.lv)}</b></div><div class="kv"><span>Cost · time</span><b>${M(n.cost)} · ${CAREER.when(n.hours * 3600)}</b></div>` : '<div class="kv"><span>Built to the top</span><b></b></div>')
         + (b ? `<div class="prog"><i style="width:${(BASE.done(t, now) * 100).toFixed(1)}%"></i></div><div class="sub">Level ${t.build.lv} ready in ${CAREER.when(Math.max(60, (t.build.end - now) / 1000))}</div>`
           : n ? `<button data-act="build" data-k="${k}"${BASE.can(t, k) ? '' : ' disabled'}>${busy ? 'ONE PROJECT AT A TIME' : t.money < n.cost ? 'CANNOT AFFORD' : l ? 'UPGRADE' : 'BUILD'}</button>` : '') + '</div>'; }).join('') + '</div>';
+  },
+
+  /* ---- the cars and their paint ---- */
+  /* a click in the garage → true when the page is left (a new model is delivered: the base is loaded again with it) */
+  garage(b, t, i) {
+    const a = b.dataset.act, k = b.dataset.k, base = GAME.mode === 'base'; let paint = false;
+    if (a === 'up') GARAGE.upgrade(t, i, k); else if (a === 'shop') this.shop = this.shop === i ? -1 : i; else if (a === 'buy') { if (GARAGE.buy(t, i, k)) { this.shop = -1; if (base) { GAME.save(); GAME.home(); return true; } } }
+    else if (a === 'scheme') { GARAGE.scheme(t, k); paint = true; } else if (a === 'col') { GARAGE.colour(t, i, +k); paint = true; } else if (a === 'vary') { GARAGE.vary(t); paint = true; } else if (a === 'gloss') { t.paint.gloss = t.paint.gloss < 0.5 ? 1 : 0.15; paint = true; } else if (a === 'main') { t.main = k; paint = true; }
+    if (paint && base) CARS.repaint(); return false;
+  },
+  cars(t, base) {
+    const M = CAREER.money, css = h => '#' + h.toString(16).padStart(6, '0'), bar = (n, v, was) => `<div class="st"><span>${n}</span><span class="sb"><i style="width:${(v * 100).toFixed(0)}%"></i>${was !== undefined && was < v - 0.005 ? `<u style="left:${(was * 100).toFixed(0)}%"></u>` : ''}</span><b>${Math.round(v * 100)}</b></div>`;
+    const stat = (s, z) => bar('PACE', s.pace, z && z.pace) + bar('TYRES', s.tyres, z && z.tyres) + bar('ECONOMY', s.fuel, z && z.fuel) + bar('STRENGTH', s.tough, z && z.tough);
+    const car = (c, i) => { const m = MODEL[c.type], s = GARAGE.stats(c);
+      const ups = Object.keys(UPGRADE).map(k => { const U = UPGRADE[k], why = GARAGE.why(t, i, k), n = c.up[k]; return `<div class="up"><span>${U.label}</span><span class="pips six">${Array.from({ length: U.max }, (_, j) => `<i class="${j < n ? 'on' : ''}"></i>`).join('')}</span><button data-act="up" data-i="${i}" data-k="${k}"${why ? ' disabled' : ''}>${why && why !== 'cannot afford' ? why.toUpperCase() : n >= U.max ? 'BEST' : M(GARAGE.cost(c, k))}</button></div>`; }).join('');
+      return `<div class="pc car"><div class="top"><b class="ov">${i + 1}</b><div class="who"><div class="nm">${m.name}</div><div class="sub">Car ${i + 1} · worth ${M(GARAGE.trade(c))} traded in</div></div><button class="seat" data-act="shop" data-i="${i}">${this.shop === i ? 'CLOSE' : 'CHANGE'}</button></div>${stat(s, m)}${ups}</div>`; };
+    const shop = this.shop < 0 ? '' : `<div class="h">A NEW CAR FOR SEAT ${this.shop + 1}</div><div class="models">` + Object.keys(MODEL).map(k => { const m = MODEL[k], own = t.cars[this.shop].type === k, p = GARAGE.price(t, this.shop, k);
+      return `<div class="pc"><div class="top"><div class="who"><div class="nm">${m.name}</div><div class="sub">${M(m.price)}</div></div></div>${stat(m)}<div class="act"><button data-act="buy" data-i="${this.shop}" data-k="${k}"${own || t.money < p ? ' disabled' : ''}>${own ? 'YOURS' : (p < 0 ? 'SWAP +' + M(-p) : 'BUY ' + M(p))}</button></div></div>`; }).join('') + '</div>';
+    const p = t.paint, names = GARAGE.names(t), row = (i, n) => `<div class="sw"><span>${n}</span>${PAINT.colours.map(h => `<button data-act="col" data-i="${i}" data-k="${h}" class="${p.pal[i] === h ? 'on' : ''}" style="background:${css(h)}"></button>`).join('')}</div>`;
+    const paint = `<div class="box paint"><div class="h">PAINT</div><div class="schemes">${GARAGE_SCHEMES.map(k => `<button data-act="scheme" data-k="${k}" class="${p.scheme === k ? 'on' : ''}">${k.toUpperCase()}</button>`).join('')}</div>${row(0, 'BODY')}${row(1, 'SECOND')}${row(2, 'LINE')}`
+      + `<div class="act"><button data-act="vary">ANOTHER CUT</button><button data-act="gloss">${p.gloss < 0.5 ? 'MATT' : 'GLOSS'}</button></div><div class="sub">${base ? 'Seen at once on the cars testing outside.' : 'On the cars from the next race.'}</div>`
+      + `<div class="h" style="margin-top:8px">ON THE DOORS AND THE HOOD</div>` + (names.length ? `<div class="schemes">${names.map(n => `<button data-act="main" data-k="${n}" class="${t.main === n ? 'on' : ''}">${n}</button>`).join('')}</div><div class="sub">The sponsor in the main place pays ${Math.round((PAINT.main - 1) * 100)}% more a race.</div>` : '<div class="sub">No sponsor signed: the cars carry no names.</div>') + '</div>';
+    if (this.shop >= 0) return `<div class="body garage one"><div class="col"><div class="sub">The car you have is taken in part payment: ${M(GARAGE.trade(t.cars[this.shop]))}. Its upgrades do not move to the new one.${base ? ' A new car is delivered at once.' : ''}</div><button class="back" data-act="shop" data-i="${this.shop}">BACK TO THE CARS</button>${shop}</div></div>`;   // nothing scrolls: the models have the panel to themselves
+    return `<div class="body garage"><div class="col"><div class="grid">${t.cars.map(car).join('')}</div>${shop}</div><div class="col">${paint}</div></div>`;
   }
 };

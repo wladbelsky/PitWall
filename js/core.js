@@ -8,7 +8,7 @@ const CFG = {
   cam: 'tv',                              // 'tv' the director | 'car' behind the player's | 'over' the whole track | 'fly' along it | 'at' round one point of it
   az: 35, el: 0, zoom: 100, s: 0, dist: 160,
   timeMode: 'real', fixedHour: 12, lat: 46, lon: -new Date().getTimezoneOffset() / 4,
-  quality: 'high', shadows: true, bloom: true, dof: true,
+  quality: 'high', shadows: true, bloom: true, dof: true, lodFov: 10,   // a lens longer than this many degrees asks for no finer models: what it brings near is soft anyway
   we: typeof window.wallpaperRegisterAudioListener === 'function'
 };
 const QS = new URLSearchParams(location.search);

@@ -18,7 +18,7 @@ const SPONSOR = { per: 1500, rep: 14, bonus: 0.8, goal: { both: 0.6, top: 1.3, w
 const PADDOCK_T = 90;   // seconds the paddock waits for the player before the team manager picks
 const CAREER = {
   /* a team that has just begun */
-  team(seed) { const t = { seed: seed | 0, roll: 0, money: TEAM0.money, rep: 0, lic: 0, slots: 2, sponsors: [], pitch: [], hist: [], races: 0, earned: 0, staff: [], market: [], pid: 0 }; BASE.start(t); PEOPLE.start(t); return t; },
+  team(seed) { const t = { seed: seed | 0, roll: 0, money: TEAM0.money, rep: 0, lic: 0, slots: 2, sponsors: [], pitch: [], hist: [], races: 0, earned: 0, staff: [], market: [], pid: 0 }; BASE.start(t); PEOPLE.start(t); GARAGE.start(t); return t; },
   rng(t, k) { t.roll++; return mulberry32((t.seed * 7919 + t.roll * 104729 + k * 131) | 0); },
   mins(t) { const o = []; for (let i = 0; i <= t.lic; i++) o.push(...LICENCE[i].mins); return o; },
   purse(mins, str) { return Math.round(PURSE.base * (mins / PURSE.mins) ** PURSE.pow * (0.7 + 0.8 * str) / 100) * 100; },
@@ -47,7 +47,7 @@ const CAREER = {
   },
   /* what the team manager does when nobody else does: fills the sponsors' slots, buys the next licence when it leaves money to race */
   manage(t, now) {
-    PEOPLE.manage(t); t.slots = PEOPLE.slots(t); if (now) BASE.manage(t, now);
+    PEOPLE.manage(t); t.slots = PEOPLE.slots(t); if (now) BASE.manage(t, now); GARAGE.manage(t);
     while (t.sponsors.length < t.slots && t.pitch.length) { let b = 0, bv = -1; t.pitch.forEach((p, i) => { const v = p.per * p.races + p.bonus * (p.goal.k === 'win' ? 0.15 : 0.5); if (v > bv) { bv = v; b = i; } }); this.sign(t, b); }
     const L = this.next(t); if (L && this.can(t) && t.money - L.fee >= 20000) this.upgrade(t);
   },
@@ -58,8 +58,9 @@ const CAREER = {
   settle(t, ev, res) {
     const out = { prize: 0, rep: 0, pay: 0, wages: 0, bonus: [], ended: [], best: Math.min(...res.map(c => c.done ? c.pos : 99)), res: res.map(c => c.done ? c.pos : 0) }, k = Math.sqrt(ev.mins / PURSE.mins) * (0.6 + ev.str);
     for (const c of res) if (c.done) { out.prize += this.paid(ev, c.pos); out.rep += Math.round((ev.n - c.pos) / (ev.n - 1) * REP.car * k + (c.pos === 1 ? REP.win : c.pos <= 3 ? REP.podium : 0) * k); }
+    GARAGE.names(t); const main = t.main;   // the name on the doors and the hood is paid for
     for (const s of t.sponsors) {
-      out.pay += s.per; s.left--; if (!s.got && this.met(s.goal, res)) { s.have++; if (s.have >= s.goal.need) { s.got = true; out.bonus.push({ name: s.name, sum: s.bonus }); out.rep += 3; } }
+      out.pay += Math.round(s.per * (s.name === main ? PAINT.main : 1)); s.left--; if (!s.got && this.met(s.goal, res)) { s.have++; if (s.have >= s.goal.need) { s.got = true; out.bonus.push({ name: s.name, sum: s.bonus }); out.rep += 3; } }
       if (s.left <= 0) out.ended.push(s.name);
     }
     t.sponsors = t.sponsors.filter(s => s.left > 0); out.wages = PEOPLE.after(t, ev); t.slots = PEOPLE.slots(t); const all = out.prize + out.pay + out.bonus.reduce((a, b) => a + b.sum, 0) - out.wages;

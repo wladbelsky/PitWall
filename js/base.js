@@ -28,7 +28,7 @@ const BASE = {
   tick(t, now) { const b = t.build; if (!b || now < b.end) return null; t.hq[b.k] = b.lv; t.build = null; return b.k; },
   done(t, now) { const b = t.build; return b ? clamp((now - b.from) / (b.end - b.from), 0, 1) : 0; },
   /* the team manager: the cheapest next level, when it leaves plenty */
-  manage(t, now) { if (t.build) return; let b = null; for (const k of HQ_KEYS) { const n = this.next(t, k); if (n && t.money > n.cost * 2.5 + PEOPLE.wages(t) * 3 && (!b || n.cost < b.cost)) b = { k, cost: n.cost }; } if (b) this.build(t, b.k, now); },
+  manage(t, now) { if (t.build) return; let b = null; for (const k of HQ_KEYS) { const n = this.next(t, k); if (n && t.money > n.cost * 1.6 + PEOPLE.wages(t) && (!b || n.cost < b.cost)) b = { k, cost: n.cost }; } if (b) this.build(t, b.k, now); },
 
   /* ---- what the levels give ---- */
   kit(t, kit) { const w = this.lv(t, 'workshop'), a = this.lv(t, 'tunnel'), y = this.lv(t, 'tyres'); return Object.assign(kit, { setup: Math.min(1, kit.setup + 0.02 * w + 0.035 * a), tyres: Math.min(1, kit.tyres + 0.05 * y), fix: 1 - 0.12 * w }); },

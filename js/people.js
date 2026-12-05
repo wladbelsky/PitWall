@@ -63,7 +63,7 @@ const PEOPLE = {
 
   /* ---- what the player does ---- */
   hire(t, i) { const p = t.market[i]; if (!p || this.of(t, p.role).length >= ROLE[p.role].max || t.money < p.wage * STAFF.sign) return false; t.money -= p.wage * STAFF.sign; t.market.splice(i, 1); t.staff.push(p); if (p.role === 'driver') p.seat = -1; this.seats(t); return true; },
-  fire(t, id) { const p = t.staff.find(q => q.id === id); if (!p || (p.role === 'driver' && this.of(t, 'driver').length <= 2)) return false; t.money -= p.wage * STAFF.part; t.staff.splice(t.staff.indexOf(p), 1); this.seats(t); return true; },
+  fire(t, id) { const p = t.staff.find(q => q.id === id); if (!p || (p.role === 'driver' && this.of(t, 'driver').length <= 2) || t.money < p.wage * STAFF.part) return false; t.money -= p.wage * STAFF.part; t.staff.splice(t.staff.indexOf(p), 1); this.seats(t); return true; },
   cost(p) { return Math.round(p.wage * STAFF.train.days / 100) * 100; },
   canTrain(t, p) { return p.tr <= 0 && t.money >= this.cost(p) && ROLE[p.role].stats.some(k => p.s[k] < p.pot - 0.005); },
   train(t, id) {
@@ -75,9 +75,10 @@ const PEOPLE = {
   /* ---- after a race of mins minutes: wages paid, fatigue, a little experience ---- */
   after(t, ev) {
     const m = ev.mins + 10, h = ev.mins / 60, H = BASE.rest(t), X = BASE.train(t), rest = Math.exp(-m * Math.LN2 / (STAFF.rest * (0.8 + 0.5 * this.best(t, 'mgr', 'logis')) / H.rest)), wages = Math.round(this.wages(t) * m / 1440);
+    const n = ev.mins > 360 ? 3 : ev.mins > 120 ? 2 : 1, drove = new Set(); for (const k of [0, 1]) this.of(t, 'driver').filter(p => p.seat === k).sort((a, b) => a.fat - b.fat).slice(0, n).forEach(p => drove.add(p.id));   // the freshest of a car drive (PEOPLE.lineup), the others rest
     for (const p of t.staff) {
       p.tr = Math.max(0, p.tr - 1); p.races++; const R = ROLE[p.role], on = p.role !== 'driver' || p.seat >= 0;
-      if (p.role === 'driver') { const share = p.seat < 0 ? 0 : h / Math.max(1, Math.min(this.of(t, 'driver').filter(q => q.seat === p.seat).length, ev.mins > 360 ? 3 : ev.mins > 120 ? 2 : 1)); p.fat = clamp(p.fat * rest + share * STAFF.drive * H.drive * (1.4 - p.s.stam), 0, 1); }
+      if (p.role === 'driver') { const share = drove.has(p.id) ? h / Math.max(1, Math.min(this.of(t, 'driver').filter(q => q.seat === p.seat).length, n)) : 0; p.fat = clamp(p.fat * rest + share * STAFF.drive * H.drive * (1.4 - p.s.stam), 0, 1); }
       if (on) for (const k of R.stats) p.s[k] = +Math.min(Math.max(p.s[k], p.pot), p.s[k] + STAFF.xp * X.xp * Math.sqrt(h) * 0.5 * (p.s[k] < p.pot ? 1 : 0)).toFixed(3);
     }
     t.money -= wages; this.market(t); return wages;
@@ -85,6 +86,7 @@ const PEOPLE = {
   /* the team manager, when nobody else looks: rests a tired driver, fills an empty role, trains when the money is plenty */
   manage(t) {
     for (const k of [0, 1]) { const on = this.of(t, 'driver').filter(p => p.seat === k).sort((a, b) => b.fat - a.fat)[0], f = this.of(t, 'driver').filter(p => p.seat < 0).sort((a, b) => a.fat - b.fat)[0]; if (on && f && on.fat > 0.55 && f.fat < on.fat - 0.25) { f.seat = k; on.seat = -1; } }
+    const per = t.lic >= 3 ? 3 : t.lic >= 2 ? 2 : 1; for (const k of [0, 1]) for (let n = 0; n < 3 && this.of(t, 'driver').filter(p => p.seat === k).length < per; n++) { const f = this.of(t, 'driver').filter(p => p.seat < 0).sort((a, b) => a.fat - b.fat)[0]; if (!f) break; f.seat = k; }   // a long race takes two or three in a car
     for (const role of ['crew', 'eng', 'mgr']) if (!this.of(t, role).length) { const i = t.market.findIndex(p => p.role === role && p.wage * (STAFF.sign + 3) < t.money); if (i >= 0) this.hire(t, i); }
     const need = t.lic >= 3 ? 6 : t.lic >= 2 ? 4 : 2;   // drivers enough for the longest races the licence allows
     for (let i = 0; i < t.market.length; i++) {

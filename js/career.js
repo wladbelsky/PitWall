@@ -43,7 +43,7 @@ const CAREER = {
   /* the one the team manager takes when nobody picks: the best purse the team can pay for */
   pick(t, O) {   // where the drivers would finish against that field, roughly, and what that pays an hour
     const d = PEOPLE.strength(t); let b = O[0], bv = -1e12;
-    for (const e of O) { if (e.fee > t.money) continue; const pos = Math.max(1, Math.round(e.n * clamp(0.5 + (lerp(0.2, 0.8, e.str) - d) * 1.6, 0.04, 1))), v = (this.paid(e, pos) * 2 - e.fee) / (e.mins + 10); if (v > bv) { bv = v; b = e; } } return b;
+    for (const e of O) { if (e.fee > 0 && e.fee > t.money) continue; const pos = Math.max(1, Math.round(e.n * clamp(0.5 + (lerp(0.2, 0.8, e.str) - d) * 1.6, 0.04, 1))), v = (this.paid(e, pos) * 2 - e.fee) / (e.mins + 10); if (v > bv) { bv = v; b = e; } } return b;
   },
   /* what the team manager does when nobody else does: fills the sponsors' slots, buys the next licence when it leaves money to race */
   manage(t, now) {

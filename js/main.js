@@ -11,21 +11,21 @@ window.wallpaperPropertyListener = {
 
 function init() {
   const canvas = document.getElementById('c');
-  renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: QS.get('gl') === 'webgl2' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); RES.init();
+  renderer = new THREE.WebGPURenderer({ canvas, antialias: false, depth: false, forceWebGL: QS.get('gl') === 'webgl2' });   // the scene is drawn in a pass of its own (PIPE.scene), multisampled there: the canvas only takes the finished picture
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, CFG.dpr)); RES.init();
   renderer.toneMapping = { agx: THREE.AgXToneMapping, aces: THREE.ACESFilmicToneMapping, neutral: THREE.NeutralToneMapping }[QS.get('tm') || 'aces']; renderer.toneMappingExposure = parseFloat(QS.get('exp') || '1');
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(30, 1, 1, 12000);
   hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1); scene.add(hemi);
-  sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = CFG.shadows; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.near = 1; sun.shadow.camera.far = 9000; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
+  sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = CFG.shadows; sun.shadow.mapSize.set(CFG.shadowMap, CFG.shadowMap); sun.shadow.camera.near = 1; sun.shadow.camera.far = 9000; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
   csm = new THREE.CSMShadowNode(sun, { cascades: 3, maxFar: 4000, mode: 'practical', lightMargin: 900 }); csm.fade = true; sun.shadow.shadowNode = csm;
 
   const B = GAME.boot(), S = B.S, p = B.p; CFG.cars = B.ev.n;   // a race that was on goes on, on its own track; else the event picked, or a first one
   const t0 = performance.now(); TRACK = TRACKGEN.build(p); const t1 = performance.now(); MAP.build(TRACK, p); const t2 = performance.now();
   if (!QS.has('az')) { if (MAP.sea) VIEW.az = MAP.sea.quay ? MAP.sea.a + 0.36 : MAP.sea.a + Math.PI + 0.45; if (MAP.city && !MAP.sea) VIEW.az = MAP.city.dir + Math.PI + 0.12; }   // the sea, the towers: behind the track
-  U.low.value = MAP.lowY; SKY.init(scene, sun); TERRAIN.build(scene); TRACKMESH.build(scene, TRACK); WATER.build(scene); TOWN.build(scene); BOATS.build(scene); PITS.build(scene, TRACK); STANDS.build(scene); FENCES.build(scene, TRACK); LIGHTS.build(scene, TRACK); WEATHER.init(scene); if (B.base) { HQV.build(scene); HUD.on = false; if (!QS.has('cam')) CFG.cam = 'base'; } ACTION.begin(scene, TRACK, B.ev); if (S) GAME.resume(S); if (B.base) PADDOCK.open(); CAMS.build(TRACK);
+  U.low.value = MAP.lowY; SKY.init(scene, sun); TERRAIN.build(scene); TRACKMESH.build(scene, TRACK); WATER.build(scene); TOWN.build(scene); BOATS.build(scene); PITS.build(scene, TRACK); STANDS.build(scene); FENCES.build(scene, TRACK); LIGHTS.build(scene, TRACK); WEATHER.init(scene); if (B.base) { HQV.build(scene); HUD.on = false; if (!QS.has('cam')) CFG.cam = 'base'; } ACTION.begin(scene, TRACK, B.ev); if (S) try { GAME.resume(S); } catch (e) { console.warn('resume', e); try { SAVE.setAside(Date.now()); } catch (q) { } } if (B.base) PADDOCK.open(); CAMS.build(TRACK);
   console.log(`track ${JSON.stringify(p)}: plan ${(t1 - t0).toFixed(0)} ms, land ${(t2 - t1).toFixed(0)} ms, meshes ${(performance.now() - t2).toFixed(0)} ms, ${MAP.trees.length / 5} trees, ${(MAP.houses.length + MAP.blocks.length + MAP.farBlocks.length) / 8} houses, ${LIGHTS.masts.length} masts, weather ${WEATHER.kind}`);
-  PIPE.scene = THREE.TSL.pass(scene, camera); PIPE.rp = new THREE.RenderPipeline(renderer); PIPE.bloom = THREE.bloom(PIPE.scene, 0.16, 0.5, 1.4); const pic = CFG.dof ? LENS.build(PIPE.scene) : PIPE.scene; PIPE.rp.outputNode = CFG.bloom ? pic.add(PIPE.bloom) : pic;
+  PIPE.scene = THREE.TSL.pass(scene, camera, { samples: CFG.samples }); PIPE.rp = new THREE.RenderPipeline(renderer); PIPE.bloom = THREE.bloom(PIPE.scene, 0.16, 0.5, 1.4); const pic = CFG.dof ? LENS.build(PIPE.scene) : PIPE.scene; PIPE.rp.outputNode = CFG.bloom ? pic.add(PIPE.bloom) : pic;
   ready = true; addEventListener('resize', resize); WEATHER.update(0); updateEnvironment(); resize(); step(0);
   renderer.init().then(warm).catch(e => console.warn('shader warm-up', e)).then(() => { shadersReady = true; renderer.setAnimationLoop(frame); });
 }
@@ -73,9 +73,12 @@ function placeCamera(dt) {
   const aside = typeof PADDOCK !== 'undefined' && PADDOCK.aside ? 0.22 : 0; if (aside !== VIEW.shift) { VIEW.shift = aside; if (aside) camera.setViewOffset(innerWidth, innerHeight, -innerWidth * aside, 0, innerWidth, innerHeight); else camera.clearViewOffset(); }   // the paint's panel stands on the left: the picture moves right of it
   if (CFG.dof) LENS.set(focus, over ? 0 : long);
   if (!VIEW.near || Math.abs(far / camera.far - 1) > 0.03 || Math.abs(near / VIEW.near - 1) > 0.02 || sh !== VIEW.sh || VIEW.asp !== camera.aspect || Math.abs(camera.fov / VIEW.fov - 1) > 0.02) { VIEW.fov = camera.fov; camera.near = VIEW.near = near; camera.far = far; VIEW.sh = sh; VIEW.asp = camera.aspect; camera.updateProjectionMatrix(); csm.maxFar = sh; if (csm.mainFrustum) csm.updateFrustums(); } else if (camera.fov !== VIEW.fv) camera.updateProjectionMatrix(); VIEW.fv = camera.fov;
-  // the shadow maps are drawn again only when the view or the sun has moved: a still frame costs them once in SHADOW_T s
-  const still = camera.position.distanceToSquared(VIEW.was) < 1e-6 && (VIEW.shT -= dt) > 0; VIEW.was.copy(camera.position); if (!still) VIEW.shT = SHADOW_T;
-  VIEW.n++; csm.lights.forEach((l, i) => { l.shadow.autoUpdate = false; if (!still && (!dt || VIEW.n % (1 << i) === 0)) l.shadow.needsUpdate = true; });   // moving: the near cascade every frame, the next every second, the far one every fourth
+  // shadows: cars move in every picture, so the near cascade is drawn every frame, the next every second, the far one every fourth;
+  // after a cut (the camera somewhere else, or a frame drawn out of the loop) all three at once, or the far ones would show the last shot's
+  const cut = !dt || camera.position.distanceToSquared(VIEW.was) > 25 || Math.abs(camera.fov - (VIEW.wasFov || camera.fov)) > 4; VIEW.was.copy(camera.position); VIEW.wasFov = camera.fov;
+  // from above (the whole track, the base) the cars' shadows are too small to see: there a still view draws its shadows once in SHADOW_T s
+  const live = CFG.cam === 'tv' || CFG.cam === 'car', moved = cut || camera.position.distanceToSquared(VIEW.pre || VIEW.was) > 1e-6 || (VIEW.shT -= dt) <= 0; (VIEW.pre || (VIEW.pre = new V3())).copy(camera.position); if (moved) VIEW.shT = SHADOW_T;
+  VIEW.n++; csm.lights.forEach((l, i) => { l.shadow.autoUpdate = false; if (cut || (live || moved) && VIEW.n % (1 << i) === 0) l.shadow.needsUpdate = true; });   // moving: the near cascade every frame, the next every second, the far one every fourth
   VIEW.rain = CFG.cam === 'over' ? near / 11 : 1; const H = renderer.domElement.height, f = 2 * Math.tan(camera.fov / 2 * DEG); U.ppm.value = H / f; U.px.value = H / 1080;
   const fl = 2 * Math.tan(Math.max(camera.fov, CFG.lodFov) / 2 * DEG);
   camera.updateMatrixWorld(); TERRAIN.lod(camera.position, H, fl); TOWN.lod(camera.position, H / fl); KIT.see(camera.position, H / fl); CARS.update(camera.position, H / f);
@@ -102,20 +105,23 @@ function paint() { ACTION.beams(); PIPE.rp.render(); }
    telephone those shots ran slow (the user). So when frames run long the picture is drawn smaller and stretched, and grows back when
    there is time to spare; a step back up that does not hold makes the next one wait longer. ?res=0.7 fixes it. */
 const RES = {
-  k: 1, base: 1, min: 0.5, ema: 0, t: 0, age: 0, wait: 6, calm: 0, up: -1e9, auto: !QS.has('res'),
+  k: 1, base: 1, min: 0.5, d: [], all: [], t: 0, age: 0, wait: 6, calm: 0, up: -1e9, hz: 60, auto: !QS.has('res'),
   init() { this.base = renderer.getPixelRatio(); if (!this.auto) this.set(clamp(parseFloat(QS.get('res')) || 1, 0.3, 1)); },
   set(k) { k = Math.round(k * 20) / 20; if (k === this.k) return; this.k = k; renderer.setPixelRatio(this.base * k); if (ready) resize(); },
-  /* dt: seconds since the last frame drawn */
+  /* dt: seconds since the last frame drawn. Judged once a second by the median frame of that second: one long frame (a shader compiled,
+     the paddock opened) says nothing. The rate to hold is the display's own where it shows (frames that come at 40 … 58 a second at their
+     best), else 60, and never more than Wallpaper Engine allows. */
   tick(dt) {
-    if (!this.auto || !(dt > 0)) return; dt = Math.min(dt, 0.2); this.age += dt; if (this.age < 4) return; this.ema = this.ema ? lerp(this.ema, dt, 0.1) : dt; if ((this.t += dt) < 1) return; this.t = 0;
-    const want = fpsLimit > 0 ? Math.min(60, fpsLimit) : 60, fps = 1 / this.ema;
-    if (fps < want * 0.8 && this.k > this.min) { if (this.age - this.up < 5) this.wait = Math.min(120, this.wait * 2); this.set(Math.max(this.min, this.k - (fps < want * 0.55 ? 0.2 : 0.1))); this.calm = 0; this.ema = 0; }
-    else if (fps > want * 0.93 && this.k < 1) { if (++this.calm >= this.wait) { this.set(Math.min(1, this.k + 0.1)); this.up = this.age; this.calm = 0; this.ema = 0; } } else this.calm = 0;
+    if (!this.auto || !(dt > 0)) return; dt = Math.min(dt, 0.25); this.age += dt; if (this.age < 4) return; this.d.push(dt); if ((this.t += dt) < 1) return; this.t = 0;
+    const D = this.d.sort((a, b) => a - b), med = D[D.length >> 1], best = 1 / D[Math.floor(D.length * 0.1)]; this.d = []; if (this.k === 1 && best > 40 && best < 58) this.hz = lerp(this.hz, best, 0.3); else if (best >= 58) this.hz = 60;
+    const want = Math.min(this.hz, fpsLimit > 0 ? fpsLimit : 60), fps = 1 / med;
+    if (fps < want * 0.8 && this.k > this.min) { if (this.age - this.up < 5) this.wait = Math.min(120, this.wait * 2); this.set(Math.max(this.min, this.k - (fps < want * 0.55 ? 0.2 : 0.1))); this.calm = 0; }
+    else if (fps > want * 0.93 && this.k < 1) { if (++this.calm >= this.wait) { this.set(Math.min(1, this.k + 0.1)); this.up = this.age; this.calm = 0; } } else this.calm = 0;
   }
 };
 function frame(ms) {
   if (paused) return;   // the race does not stop: the time is made up when the frames come back
-  if (lastMs && ms - lastMs > 3000) { GAME.catchUp((ms - lastMs) / 1000 - 0.25); lastMs = ms - 250; }
+  if (lastMs && ms - lastMs > 3000) { const gap = (ms - lastMs) / 1000 - 0.25; lastMs = ms - 250; try { GAME.catchUp(gap); } catch (e) { console.warn('time away', e); } }
   if (fpsLimit > 0) { if (ms < frameDue - 2) return; frameDue += 1000 / fpsLimit; if (frameDue <= ms) frameDue = ms + 1000 / fpsLimit; }
   const el = clamp((ms - lastMs) / 1000, 0, 0.25), n = Math.max(1, Math.ceil(el / 0.05)); lastMs = ms; for (let i = 0; i < n; i++) step(el / n);
   RES.tick(el); placeCamera(el); paint();

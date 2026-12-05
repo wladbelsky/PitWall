@@ -156,6 +156,13 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 - **One language: English** (the user: no other languages).
 - Free mode (`?seed ?t ?fresh`, not `?career=1`): one track, the race again and again, nothing saved — the tests and the review sheets. `?noreload`: a pick saves but does not reload.
 
+### What the review of 2026-12-06 put right (keep it so)
+- The order at the flag goes **by laps, then by the time at the line** (`RACE.order`); the race is over when everybody running has taken the flag, and whoever has not in a lap and a third is classified where he is (`RACE.flagged`) — a car on the road is never a retirement.
+- What came off a car is looked for where it lies (`bits`: `p` must agree with `s`). `c.wait` runs down (it was hidden behind a comment).
+- `SIM.ahead` takes over the pit lane and the safety car as the screen left them (`lost`, `SIM.home`). `rating` is in `KEEP`. Tiredness is bounded; the manager seats two or three drivers a car for long races, and only those who drove are tired by it.
+- A free race is open to a team in debt; nobody is let go on credit. Time away at the base goes through `GAME.atBase`; an error in catching up or resuming is caught, not met again every frame.
+- Shadows: in the director's and the car's views the near cascade every frame (cars move), all three after a cut; from above a still view once in `SHADOW_T` s.
+
 ### Cars and paint
 - A car's character goes into the kit (`GARAGE.kit`): `pace` (in `SIM.pace`, half as much as a driver's rating), `tyres`, `burn` (`SIM.burn`), `soak` (damage taken). Rivals' cars: `pace` from their rating, narrow (0.44 … 0.6).
 - The team's entries get `type`, `livery` (`GARAGE.livery`), `rim`, `dark` in `ACTION.begin`; `CARS.repaint` paints them again at the base (`LIVERY.remake`: the same texture, new pixels — only for a small field). A new model needs the meshes built again: at the base the page is loaded again.
@@ -213,13 +220,17 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=60`.
+  (WE's CEF caches aggressively). Current: `v=61`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.
 - **Measured** (2026-12-04, Intel UHD 770, WebGPU, 1920×1080): the whole track 42–64 ms a frame, along it 30–48 (the start straight with its field 48, close to the grid 60), the harbour ~43.
-  **The long shots and the lens** (the user's telephone ran slow in them, 2026-12-05; measured with SwiftShader, same frame, variants in turn): the blur of the lens costs nothing to speak of (±1 %); a trackside long-lens shot costs 2.5–3.5× a helicopter shot — the land and its trees a third of it, 750–1000 k triangles against 430 k; half the resolution halves it.
-  So: `RES` (js/main.js) draws the picture smaller when frames run long and brings it back when there is time (`?res=0.7` fixes it); `CFG.lodFov`: a lens longer than 10° asks for no finer models. Measure a shot by hiding the scene's children one at a time, and take the first reading after a cut as warm-up.
+  **What a frame costs** (the user's telephone: 1–3 frames a second with cars filling the picture through the long lens; hitches now and then on the RTX 5080. Measured 2026-12-06 with SwiftShader, each variant a page load of its own — swapping `PIPE.rp.outputNode` on a live page changes nothing and misled the first measurement):
+  - **multisampling ×4 was more than half of every frame** (990 → 443 ms); shadows 9 %; the lens's blur and the bloom together 7 %; the sky nothing; the land's material a quarter of what is left, the track's a tenth. The processor's share is nothing (0.2 ms a frame).
+  - So: the canvas is not multisampled and has no depth (only `PIPE.scene` is, `CFG.samples`); **`CFG.low`** (a telephone by its coarse pointer and small screen, or `?q=low`; `?q=high` forces the other): no multisampling, 1024 shadow maps, pixel ratio ≤ 1.25 — 2.2× faster on the same frame. Stage 13 makes it the player's choice.
+  - `RES` (js/main.js) draws the picture smaller when the median frame of a second runs long, and brings it back (`?res=0.7` fixes it); a single long frame says nothing. `CFG.lodFov`: a lens longer than 10° asks for no finer models.
+  - Hitches: the trees are gathered at most five times a second and only what changed is sent (`TERRAIN.gather`, update ranges); the paddock lays out one event's lap a frame (`PADDOCK.idle`); the mini-map's lap is drawn once.
+  - To measure a shot: `?q= ?aa= ?shadows=0 ?dof=0 ?bloom=0`, a page each; hide the scene's children one at a time; take the first reading after a cut as warm-up.
   **The frame is spent on pixels, not on triangles**: half the resolution halves it, everything in its coarsest model saves 4–12 ms by the track and nothing from above — more LOD is not
   worth it (asked by the user, measured). What helps: drawing the nearest first (`TERRAIN.gather`), cheaper shaders far away, a lower resolution.
   A race seen by the director (2026-12-05): 24–28 ms in the desert, 60–66 in the city; cars 8 of them, moving shadows 7.

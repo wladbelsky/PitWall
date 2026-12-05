@@ -30,7 +30,7 @@ const GAME = {
   write(S) { this.leaving = true; try { if (!SAVE.store) SAVE.use(localStorage); SAVE.write(S, Date.now()); } catch (e) { } if (!QS.has('noreload')) setTimeout(() => location.reload(), 30); },
   resume(S) {
     if (this.mode === 'base') { this.atBase((Date.now() - S.at) / 1000, S.log); return; }
-    const R = ACTION.R; if (S.race) SIM.load(R, S.race); ACTION.seed = S.next || ACTION.seed; this.catchUp((Date.now() - S.at) / 1000, S.log); if (R.over && this.event.done && !this.leaving) { if (this.homeT > 0) HUD.finish(R); else PADDOCK.open(); }
+    const R = ACTION.R; if (S.race) SIM.load(R, S.race); ACTION.seed = S.next || ACTION.seed; this.catchUp((Date.now() - S.at) / 1000, S.log); if (R.over && this.event && this.event.done && !this.leaving) { if (this.homeT > 0) HUD.finish(R); else PADDOCK.open(); }
   },
   /* a race of the career is over: what it brought, what comes next; the result, then home */
   over(R) {
@@ -42,13 +42,15 @@ const GAME = {
   paddock() { this.homeT = 0; HUD.res = null; PADDOCK.tab = 'race'; PADDOCK.open(); },
   /* back to the base: saved, and the page starts again there */
   home(carry = 0, log = null) { if (this.leaving) return; this.mode = 'base'; this.write(Object.assign(this.state(), { at: Date.now() - carry * 1000, mode: 'base', track: BASE.track(this.team), race: null, log })); },
+  /* a free race is open to a team in debt too: wages can take the funds below nothing */
   /* the next event: entered, saved with its track, and the page starts again. carry: seconds of it already gone (time away) */
   pick(i, carry = 0, log = null) {
-    const ev = this.offer && this.offer[i]; if (!ev || ev.fee > this.team.money || this.leaving) return false; CAREER.enter(this.team, ev); delete ev.T;
+    const ev = this.offer && this.offer[i]; if (!ev || ev.fee > 0 && ev.fee > this.team.money || this.leaving) return false; CAREER.enter(this.team, ev); delete ev.T;
     this.write(Object.assign(this.state(), { at: Date.now() - carry * 1000, mode: 'race', track: ev.track, event: ev, offer: null, sum: null, race: null, waitT: PADDOCK_T, homeT: HOME_T, log })); return true;
   },
   /* s seconds the screen did not see: a minute or so step by step, more lap by lap; past the end of the race, home and event after event */
   catchUp(s, log) {
+    if (this.mode === 'base') { this.atBase(s, log); return; }
     const R = ACTION.R; s = Math.min(s, 3 * 86400); const races = log ? log.races.slice() : [], all = (log ? log.s : 0) + Math.max(0, s), was = R.cars.filter(c => c.mine).map(c => ({ i: c.i, pos: c.pos, lap: c.lap, stops: c.stops }));
     if (s > 1) {
       this.away += s; this.catching = true; const t0 = R.t; if (!R.over) { if (s < 90) for (let n = Math.round(s / RACE.dt); n > 0 && !R.over; n--) RACE.step(R); else SIM.ahead(R, s); }

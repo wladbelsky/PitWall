@@ -77,7 +77,8 @@ const RACE = {
     if (Math.abs(c.o - line) > 1.2) for (const t of [0.15, 0.7, 1.3]) { const k = Math.abs(this.at(T, T.ks, c.s + c.v * t)), q = k / Math.max(0.35, 1 - this.at(T, T.ks, c.s + c.v * t) * c.o); if (q > 0.002) vt = Math.min(vt, Math.sqrt(17.5 * (1 - 0.28 * R.wet) / q + 2 * 11 * c.v * Math.max(0, t - 0.15))); }
     const V = Math.max(c.v, 1), g = lerp(1, 0.72, R.wet), acc = Math.min(CAR.acc, CAR.pow / V) * (c.v < 12 ? g : 1) - CAR.drag * V * V * (1 - 0.45 * tow), brake = (CAR.brake + CAR.brakeAero * V * V) * 1.12 * g, tgt = Math.min(vt, vmax), v0 = c.v; c.v = tgt > c.v ? Math.min(tgt, c.v + Math.max(0.2, acc) * dt) : Math.max(tgt, c.v - brake * dt); c.v = Math.max(0, c.v); c.ax = (c.v - v0) / dt; c.brk = c.ax < -2.5 ? 1 : 0;
     // across the road: the racing line or what the plan says, as far as the cars beside leave room
-    const free = c.to === null ? line + c.D : c.to, w2 = Math.min(w, this.at(T, T.w, c.s + c.v * 0.5) / 2) - 0.98; let want = free; if (!c.err) { lo = Math.max(lo, -w2); hi = Math.min(hi, w2); want = lo < hi ? clamp(want, lo, hi) : (lo + hi) / 2; } const ride = c.to === null && want === free;   // on the line it moves as the line does if (c.wait > 0) c.wait -= dt;
+    // ride: on the line a car moves as the line does
+    const free = c.to === null ? line + c.D : c.to, w2 = Math.min(w, this.at(T, T.w, c.s + c.v * 0.5) / 2) - 0.98; let want = free; if (!c.err) { lo = Math.max(lo, -w2); hi = Math.min(hi, w2); want = lo < hi ? clamp(want, lo, hi) : (lo + hi) / 2; } const ride = c.to === null && want === free; if (c.wait > 0) c.wait -= dt;
     const was = c.p; c.p += c.v * dt / Math.max(0.5, 1 - T.k[i] * c.o); this.fix(R, c); this.steer(c, dt, want, ride ? this.at(T, Q.slope, c.s) * c.v : 0, ride ? this.at(T, Q.bend, c.s) * c.v * c.v : 0, (beside ? 11 : 7.5) * g, beside ? 2.8 : 2.1); this.lapped(R, c, was); if (c.mode !== 'race') return;
     c.st = lerp(c.st, clamp(T.K[c.k] * 2.8 + (c.v > 3 ? clamp(want - c.o, -1, 1) * 0.02 : 0), -0.5, 0.5), 0.35); c.ay = c.v * c.v * T.K[c.k]; this.pose(R, c); c.surf = Math.abs(c.o) > w + 0.6 ? 1 : 0;
     const P = T.pit; if (pits) { c.att = -1; if (c.ss > P.a0 - 2) { c.mode = 'pit'; c.pit = 0; c.hold = c.sc ? 1e9 : c.call ? c.call.hold : 12; if (!c.sc) this.say(R, 'pit', c); } }
@@ -150,7 +151,7 @@ const RACE = {
   /* what came off flies, bounces, rolls, lies until it is cleared */
   bits(R, dt) {
     for (const b of R.deb) { if (b.rest) continue; b.x += b.vx * dt; b.z += b.vz * dt; b.vh -= 9.8 * dt; b.h += b.vh * dt; b.a += b.w * dt; b.b += b.wb * dt; if (b.h < 0) { b.h = 0; b.vh *= -0.35; b.wb *= 0.5; b.w *= 0.8; } const v = Math.hypot(b.vx, b.vz), f = b.h > 0.02 ? 0 : b.bit > 3 ? 2 : 7, n = Math.max(0, v - f * dt); b.vx *= v ? n / v : 0; b.vz *= v ? n / v : 0;
-      const q = { k: b.k, s: b.k * R.T.ds, p: 0, x: b.x, z: b.z }; this.find(R, q); b.k = q.k; b.o = q.o; const W = R.T.race.wall[q.o > 0 ? 1 : 0][q.k] - 0.3; if (Math.abs(q.o) > W) { const s = Math.sign(q.o), nx = R.T.tz[q.k] * s, nz = -R.T.tx[q.k] * s, vn = -(b.vx * nx + b.vz * nz); b.x += nx * (Math.abs(q.o) - W); b.z += nz * (Math.abs(q.o) - W); if (vn > 0) { b.vx += nx * vn * 1.4; b.vz += nz * vn * 1.4; } }
+      const q = { k: b.k, s: b.k * R.T.ds, p: b.k * R.T.ds, x: b.x, z: b.z }; this.find(R, q); b.k = q.k; b.o = q.o; const W = R.T.race.wall[q.o > 0 ? 1 : 0][q.k] - 0.3; if (Math.abs(q.o) > W) { const s = Math.sign(q.o), nx = R.T.tz[q.k] * s, nz = -R.T.tx[q.k] * s, vn = -(b.vx * nx + b.vz * nz); b.x += nx * (Math.abs(q.o) - W); b.z += nz * (Math.abs(q.o) - W); if (vn > 0) { b.vx += nx * vn * 1.4; b.vz += nz * vn * 1.4; } }
       if (n < 0.3 && b.h < 0.03 && Math.abs(b.vh) < 0.6) { b.rest = true; b.h = 0; if (Math.abs(b.o) < R.T.w[b.k] / 2) { if (b.bit > 3 || R.deb.filter(q => q.rest && Math.abs(q.o) < R.T.w[q.k] / 2).length > 3) this.alarm(R, null, b.k); else if (!R.sweep) R.sweep = R.t + 45; } } }
   },
   /* back to the track: turn round where one stands, drive to the edge, wait for a gap, join */
@@ -199,7 +200,7 @@ const RACE = {
       if (S.mode === 'pit' && S.pit === 1 && !S.out && f) { const g = this.apart(T, f.s, ((P.a1 % T.L) + T.L) % T.L); if (g > 620 && g < 1250 || R.t - R.scT > T.lap * 2.2) S.out = true; }   // it comes out in front of the leader
       if (R.t > R.clearT && S.mode === 'race' && f) { const b = this.next(R, S) || f, g = this.apart(T, b.s, S.s), e = P.a0 - S.ss; if (g > 0 && g < 70 && e > 280 && e < 800) { let n = 0, m = 0; for (const c of R.cars) if (c.mode === 'race') { n++; const q = this.apart(T, c.s, S.s); if (q > -5 && q < 860) m++; } if (m > n * 0.6 || R.t - R.scT > T.lap * 3) { this.clean(R); R.flag = 'in'; this.say(R, 'in', S); } } }
     } else if (R.flag === 'in') { if (S.mode === 'pit') S.out = false; if (S.mode === 'pit' && f && f.ss > -70 && f.ss < 160) { R.flag = 'green'; this.say(R, 'green', f); } }
-    else if (R.flag === 'end' && R.t - R.endT > T.lap * 0.6 + 25) R.over = true;
+    else if (R.flag === 'end' && this.flagged(R)) R.over = true;
   },
   clean(R) { for (const c of R.cars) if (c.mode === 'out') c.mode = 'gone'; R.deb.length = 0; },
   /* how fast the safety car goes: slowly until the leader is behind it */
@@ -208,8 +209,16 @@ const RACE = {
   lead(R, c, vt) { const f = this.next(R, c) || R.first, g = f ? this.apart(R.T, f.s, c.s) : 0, caught = g > 0 && g < 45; return Math.min(vt * 0.8, R.flag === 'in' ? 52 : caught ? 40 : g > 0 && g < R.T.L * 0.45 ? 24 : 34); },
 
   /* ---- who is where ---- */
+  /* after the winner: has everybody still running taken the flag? Those who have not when a lap and a third have gone are
+     classified where they are — a car on the road is never a retirement */
+  flagged(R) {
+    const d = R.t - R.endT, run = c => !c.done && c.mode !== 'out' && c.mode !== 'gone'; if (d < 20 || d < R.T.lap * 1.35 + 30 && R.cars.some(run)) return false;
+    for (const c of R.cars) if (run(c)) { c.done = true; c.endT = R.t; } this.order(R); return true;
+  },
+  /* by laps: one that has taken the flag stands by the laps it has done, then by when it crossed the line — a car a lap down that
+     follows the winner home is not second; one still on its way stands by how far it has come */
   order(R) {
-    const A = R.rank || (R.rank = R.cars.slice()), live = c => c.mode !== 'gone' && c.mode !== 'out', key = c => c.done ? 1e9 - c.endT : c.p + (live(c) ? 0 : -1e7); for (let i = 1; i < A.length; i++) for (let j = i; j > 0 && key(A[j]) > key(A[j - 1]); j--) { const a = A[j]; A[j] = A[j - 1]; A[j - 1] = a; if (R.flag === 'green' && live(A[j]) && A[j].mode === 'race' && a.mode === 'race' && R.t > R.go + 12) this.say(R, 'pass', a, A[j]); }
+    const A = R.rank || (R.rank = R.cars.slice()), live = c => c.mode !== 'gone' && c.mode !== 'out', key = c => c.done ? c.lap + 1e-3 * (1 - Math.min(1, (c.endT - R.endT) / 1e4)) : c.p / R.T.L + (live(c) ? 0 : -1e4); for (let i = 1; i < A.length; i++) for (let j = i; j > 0 && key(A[j]) > key(A[j - 1]); j--) { const a = A[j]; A[j] = A[j - 1]; A[j - 1] = a; if (R.flag === 'green' && live(A[j]) && A[j].mode === 'race' && a.mode === 'race' && R.t > R.go + 12) this.say(R, 'pass', a, A[j]); }
     A.forEach((c, i) => { c.pos = i + 1; c.slow = 0; }); R.first = live(A[0]) ? A[0] : null;
   }
 };

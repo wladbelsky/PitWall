@@ -76,3 +76,20 @@ test('the garage: upgrades, a new car, the paint', () => {
   CAREER.pitches(t); CAREER.sign(t, 0); CAREER.sign(t, 0); const n = t.sponsors.map(q => q.name); t.main = n[1]; expect(GARAGE.names(t)[0]).toBe(n[1]); expect(GARAGE.livery(t).brands.every(b => b >= 0)).toBe(true);
   const ev = CAREER.offers(t)[0], out = CAREER.settle(t, ev, [{ pos: 5, done: true }, { pos: 9, done: true }]), a = t.sponsors.concat([]).length; expect(out.pay).toBeGreaterThan(0);
 });
+
+/* what a review of all the code found (2026-12-06) */
+test('at the flag: the order goes by laps, and a car still running is classified, not retired', () => {
+  test.setTimeout(120000); const T = track(5);
+  for (const fine of [false, true]) { const R = race(T, 5, { mins: fine ? 6 : 60 }); if (fine) { for (let i = 0; i < 40000 && !R.over; i++) RACE.step(R); } else SIM.ahead(R, 3600 + 1200); expect(R.over).toBe(true);
+    const A = R.rank.filter(c => c.done); for (let i = 1; i < A.length; i++) expect(A[i].lap, `${fine} place ${i + 1}`).toBeLessThanOrEqual(A[i - 1].lap);
+    for (const c of R.cars) if (c.mode !== 'out' && c.mode !== 'gone') expect(c.done, `${fine} car ${c.i} mode ${c.mode}`).toBe(true); }
+});
+/* a part slides on from racing speed, but stays by the track (it used to be found kilometres away) */
+test('what comes off a car lies where it fell; a driver change is kept with the save; a team in debt may still race', () => {
+  const T = track(7), R = race(T, 7, { mins: 30 }); for (let i = 0; i < 1500; i++) RACE.step(R); const c = R.cars[5], x = c.x, z = c.z; RACE.part(R, c, 1, 12); const b = R.deb[R.deb.length - 1]; for (let i = 0; i < 400; i++) RACE.step(R);
+  expect(Math.hypot(b.x - x, b.z - z)).toBeLessThan(400); expect(Math.abs(b.o)).toBeLessThan(80);
+  const q = R.cars[3]; q.crew = [0.3, 0.7]; q.dv = [{ pace: 0.3, cons: 0.5, rain: 0.5, night: 0.5, stam: 0.5, fat: 0 }, { pace: 0.7, cons: 0.5, rain: 0.5, night: 0.5, stam: 0.5, fat: 0 }]; q.dr = 1; q.rating = 0.7; const L = SIM.load(race(T, 7, { mins: 30 }), JSON.parse(JSON.stringify(SIM.save(R)))); expect(L.cars[3].dr).toBe(1); expect(L.cars[3].rating).toBe(0.7);
+  const t = CAREER.team(8); t.money = -500; const O = CAREER.offers(t), e = CAREER.pick(t, O); expect(e.fee).toBe(0); const id = PEOPLE.of(t, 'eng')[0].id; expect(PEOPLE.fire(t, id)).toBe(false);   // nobody is let go on credit
+  // a long race for a team of six: the manager seats enough of them, and a lone driver does not grind to a halt
+  const u = CAREER.team(9); u.lic = 3; u.money = 5e6; for (let i = 0; i < 12; i++) { PEOPLE.market(u); PEOPLE.manage(u); } expect(PEOPLE.lineup(u, 0).dv.length).toBeGreaterThanOrEqual(2); const car = R.cars[0]; car.stint = 12 * 3600; expect(SIM.pace(R, car)).toBeGreaterThan(0.9);
+});

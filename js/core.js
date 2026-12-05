@@ -8,14 +8,18 @@ const CFG = {
   cam: 'tv',                              // 'tv' the director | 'car' behind the player's | 'over' the whole track | 'fly' along it | 'at' round one point of it
   az: 35, el: 0, zoom: 100, s: 0, dist: 160,
   timeMode: 'real', fixedHour: 12, lat: 46, lon: -new Date().getTimezoneOffset() / 4,
-  quality: 'high', shadows: true, bloom: true, dof: true, lodFov: 10,   // a lens longer than this many degrees asks for no finer models: what it brings near is soft anyway
+  quality: 'auto', low: false, samples: 4, shadowMap: 2048, dpr: 1.5, shadows: true, bloom: true, dof: true, lodFov: 10,   // a lens longer than this many degrees asks for no finer models: what it brings near is soft anyway
   we: typeof window.wallpaperRegisterAudioListener === 'function'
 };
 const QS = new URLSearchParams(location.search);
 for (const [k, c] of [['seed', 'seed'], ['len', 'len'], ['elev', 'elev'], ['cx', 'cx'], ['vary', 'vary'], ['cars', 'cars'], ['rating', 'rating'], ['az', 'az'], ['el', 'el'], ['zoom', 'zoom'], ['s', 's'], ['d', 'dist']]) if (QS.has(k)) CFG[c] = parseFloat(QS.get(k));
 if (QS.has('cam')) CFG.cam = QS.get('cam'); if (QS.has('biome')) CFG.biome = QS.get('biome');
 if (QS.has('hour')) { CFG.timeMode = 'fixed'; CFG.fixedHour = parseFloat(QS.get('hour')); }
-if (QS.get('dof') === '0') CFG.dof = false; if (QS.has('q')) CFG.quality = QS.get('q');
+if (QS.get('dof') === '0') CFG.dof = false; if (QS.get('bloom') === '0') CFG.bloom = false; if (QS.get('shadows') === '0') CFG.shadows = false; if (QS.has('q')) CFG.quality = QS.get('q');
+/* Two presets until stage 13 gives the player the choice. low: a telephone (found by its coarse pointer and small screen; ?q=low anywhere):
+   no multisampling — measured, it was more than half of every frame — smaller shadow maps, fewer pixels. ?q=high forces the full picture. */
+CFG.low = CFG.quality === 'low' || CFG.quality === 'auto' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900;
+if (CFG.low) Object.assign(CFG, { samples: 0, shadowMap: 1024, dpr: 1.25 }); if (QS.has('aa')) CFG.samples = +QS.get('aa') || 0;
 
 function sunPosition(date, lat, lon) {   // simplified, ~0.5° (from the sibling wallpapers)
   const d = date.getTime() / 86400000 - 10957.5, g = (357.529 + 0.98560028 * d) * DEG, q = 280.459 + 0.98564736 * d, L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * DEG, e = 23.439 * DEG;

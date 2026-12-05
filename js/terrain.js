@@ -152,7 +152,7 @@ const TERRAIN = {
       const a = key[t] % 65536, px = k * 8 / ((key[t] - a) / 65536), v = of[a], o = id[a] * 16, u = id[a] * 3, p = this.pools[v.slot][px > TREE_PX[0] ? 0 : px > TREE_PX[1] ? 1 : 2]; if (!p.im || p.n >= p.im.instanceMatrix.count) this.grow(p);
       const M = v.src.instanceMatrix.array, C = v.src.instanceColor.array, A = p.im.instanceMatrix.array, B = p.im.instanceColor.array, q = p.n * 16, r = p.n++ * 3; for (let j = 0; j < 16; j++) A[q + j] = M[o + j]; B[r] = C[u]; B[r + 1] = C[u + 1]; B[r + 2] = C[u + 2];
     }
-    for (const s of this.pools) for (const p of s) if (p.im) { p.im.count = p.n; p.im.visible = p.n > 0; p.im.instanceMatrix.needsUpdate = p.im.instanceColor.needsUpdate = true; }
+    for (const s of this.pools) for (const p of s) if (p.im) { p.im.count = p.n; p.im.visible = p.n > 0; if (!p.n) continue; const A = p.im.instanceMatrix, B = p.im.instanceColor; A.clearUpdateRanges(); A.addUpdateRange(0, p.n * 16); B.clearUpdateRanges(); B.addUpdateRange(0, p.n * 3); A.needsUpdate = B.needsUpdate = true; }
   },
   grow(p) {
     const n = p.im ? p.im.instanceMatrix.count * 2 : 1500, im = new THREE.InstancedMesh(p.g, p.m, n); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -161,8 +161,10 @@ const TERRAIN = {
   /* the detail by how many pixels a metre takes there; H the frame's height in pixels, f = 2·tan(fov / 2) */
   lod(cam, H, f) {
     const k = H / f; for (const c of this.chunks) if (c.rough) { const r = k / Math.max(1, c.c.distanceTo(cam) - 180) < 1.6; c.rough.visible = r; c.fine.visible = !r; }
-    const W = this.was, e = camera.matrixWorld.elements; let turn = cam.distanceToSquared(W.p) > 64 || e[8] * W.d.x + e[9] * W.d.y + e[10] * W.d.z < 0.996 || Math.abs(k / W.k - 1) > 0.01;
-    for (const v of this.veg) { const px = k * (v.k || 1) / Math.max(1, v.c.distanceTo(cam) - v.r), L = Math.min(v.lod.length - 1, px > 9 ? 0 : px > 3.2 ? 1 : px > 1.15 ? 2 : 3), open = v.src !== undefined && px > TREE_PX[1]; if (v.src && open !== v.open) { v.open = open; turn = true; } v.lod.forEach((m, i) => { if (m) m.visible = !open && i === L && !(v.small && px < 0.45); }); }
-    if (turn) this.gather(cam, k);
+    const W = this.was, e = camera.matrixWorld.elements; let turn = cam.distanceToSquared(W.p) > 64 || e[8] * W.d.x + e[9] * W.d.y + e[10] * W.d.z < 0.996 || Math.abs(k / W.k - 1) > 0.06, now = cam.distanceToSquared(W.p) > 1600; this.gf = (this.gf || 0) + 1;
+    for (const v of this.veg) { const px = k * (v.k || 1) / Math.max(1, v.c.distanceTo(cam) - v.r), L = Math.min(v.lod.length - 1, px > 9 ? 0 : px > 3.2 ? 1 : px > 1.15 ? 2 : 3), open = v.src !== undefined && px > TREE_PX[1]; if (v.src && open !== v.open) { v.open = open; turn = now = true; } v.lod.forEach((m, i) => { if (m) m.visible = !open && i === L && !(v.small && px < 0.45); }); }
+    // a long lens that follows the cars turns and zooms all the time: the trees are gathered again at most five times a second,
+    // at once only after a cut or when a square of them opens or shuts
+    if (turn && (now || this.gf >= 12)) { this.gf = 0; this.gather(cam, k); }
   }
 };

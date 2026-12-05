@@ -18,10 +18,13 @@ const PADDOCK = {
       else if (b.dataset.act === 'fire') { const id = +b.dataset.id; if (this.sure === id) { PEOPLE.fire(t, id); this.sure = 0; } else { this.sure = id; this.sureT = 4; } }   // twice: letting someone go is not undone
       t.slots = PEOPLE.slots(t); GAME.save(); this.draw(); });
   },
-  update(dt) { if (!this.on || GAME.leaving) return; this.place(); GAME.waitT -= dt; if (GAME.waitT <= 0) { const O = GAME.offer; CAREER.manage(GAME.team, Date.now()); GAME.pick(O.indexOf(CAREER.pick(GAME.team, O))); return; } if ((this.sureT -= dt) <= 0) this.sure = 0; if ((this.t -= dt) <= 0) { this.t = 0.5; this.draw(); } },
+  update(dt) { if ((this.it = (this.it || 0) + dt) > 0.25) { this.it = 0; this.idle(); } if (!this.on || GAME.leaving) return; this.place(); GAME.waitT -= dt; if (GAME.waitT <= 0) { const O = GAME.offer; CAREER.manage(GAME.team, Date.now()); GAME.pick(O.indexOf(CAREER.pick(GAME.team, O))); return; } if ((this.sureT -= dt) <= 0) this.sure = 0; if ((this.t -= dt) <= 0) { this.t = 0.5; this.draw(); } },
 
   /* the lap of an event, small: its track is laid out once (a tenth of a second), not saved */
-  lap(ev) {
+  lap(ev) { return ev.T || null; },
+  /* one event's lap a call (ACTION.step calls it while the result is up, PADDOCK.update while the panel is): no frame waits for all */
+  idle() { const O = GAME.offer; if (!O || GAME.leaving) return; const ev = O.find(e => !e.T); if (ev) { this.build1(ev); if (this.on) this.t = 0; } },
+  build1(ev) {
     if (!ev.T) { const T = TRACKGEN.build(ev.track); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.x[i]); x1 = Math.max(x1, T.x[i]); z0 = Math.min(z0, T.z[i]); z1 = Math.max(z1, T.z[i]); }
       const k = Math.min(150 / (x1 - x0), 84 / (z1 - z0)), ox = (170 - (x1 - x0) * k) / 2 - x0 * k, oz = (96 - (z1 - z0) * k) / 2 - z0 * k; let d = ''; for (let i = 0; i < T.N; i += 3) d += (i ? 'L' : 'M') + (T.x[i] * k + ox).toFixed(1) + ' ' + (T.z[i] * k + oz).toFixed(1);
       Object.defineProperty(ev, 'T', { value: { d: d + 'Z', km: T.L / 1000, turns: T.corners.length, sx: T.x[0] * k + ox, sz: T.z[0] * k + oz }, enumerable: false, configurable: true }); }
@@ -41,7 +44,7 @@ const PADDOCK = {
     const last = !s ? '' : `<div class="col last"><div class="h">LAST RACE</div><div class="nm">${G.event.name}</div><div class="sub">${CAREER.len(G.event.mins)} · ${G.event.n} cars</div>${HUD.table(s.rows || [])}`
       + `<div class="money"><div><span>Prize money</span><b>${M(s.prize)}</b></div><div><span>Sponsors</span><b>${M(s.pay)}</b></div>${s.bonus.map(b => `<div class="good"><span>${b.name} bonus</span><b>${M(b.sum)}</b></div>`).join('')}<div><span>Wages</span><b>${M(-(s.wages || 0))}</b></div><div><span>Entry fee</span><b>${M(-(G.event.paid || 0))}</b></div><div class="rep"><span>Reputation</span><b>+${s.rep}</b></div></div>`
       + (s.ended.length ? `<div class="sub">Contract over: ${s.ended.join(', ')}</div>` : '') + '</div>';
-    const cards = G.offer.map((e, i) => { const T = this.lap(e), poor = e.fee > t.money;
+    const cards = G.offer.map((e, i) => { const T = this.lap(e) || { d: '', km: e.track.len, turns: '…', sx: -9, sz: -9 }, poor = e.fee > 0 && e.fee > t.money;
       return `<div class="ev${e.club ? ' club' : ''}"><div class="len">${CAREER.len(e.mins)}</div><svg viewBox="0 0 170 96"><path d="${T.d}"/><circle cx="${T.sx.toFixed(1)}" cy="${T.sz.toFixed(1)}" r="3.2"/></svg>`
         + `<div class="nm">${e.name}</div><div class="sub">${BIOMES[e.track.biome].name} · ${T.km.toFixed(2)} km · ${T.turns} turns · ${CAREER.field(e.str)}</div>${this.sky(e)}`
         + `<div class="kv"><span>Field</span><b>${e.n} cars</b></div><div class="kv"><span>Purse</span><b>${M(e.purse)}</b></div><div class="kv"><span>Win</span><b>${M(CAREER.paid(e, 1))}</b></div><div class="kv"><span>Entry</span><b>${e.fee ? M(e.fee) : 'free'}</b></div>`
@@ -59,7 +62,7 @@ const PADDOCK = {
     const seat = p.role === 'driver' && !hire ? `<button class="seat s${p.seat}" data-act="seat" data-id="${p.id}">${p.seat < 0 ? 'RESTING' : 'CAR ' + (p.seat + 1)}</button>` : '';
     const fat = p.role === 'driver' ? `<div class="st fat"><span>FATIGUE</span><span class="sb"><i style="width:${(p.fat * 100).toFixed(0)}%;background:${p.fat > 0.55 ? '#ef4a3c' : p.fat > 0.3 ? '#f4c534' : '#5ed17a'}"></i></span><b>${Math.round(p.fat * 100)}</b></div>` : '';
     const act = hire ? `<button data-act="hire" data-i="${i}"${full || poor ? ' disabled' : ''}>${full ? 'NO ROOM' : 'HIRE ' + M(p.wage * STAFF.sign)}</button>`
-      : `<button data-act="train" data-id="${p.id}"${PEOPLE.canTrain(t, p) ? '' : ' disabled'}>${p.tr > 0 ? 'AGAIN IN ' + p.tr : 'TRAIN ' + M(PEOPLE.cost(p))}</button><button class="ghost" data-act="fire" data-id="${p.id}"${p.role === 'driver' && PEOPLE.of(t, 'driver').length <= 2 ? ' disabled' : ''}>${this.sure === p.id ? 'SURE?' : 'RELEASE'}</button>`;
+      : `<button data-act="train" data-id="${p.id}"${PEOPLE.canTrain(t, p) ? '' : ' disabled'}>${p.tr > 0 ? 'AGAIN IN ' + p.tr : 'TRAIN ' + M(PEOPLE.cost(p))}</button><button class="ghost" data-act="fire" data-id="${p.id}"${p.role === 'driver' && PEOPLE.of(t, 'driver').length <= 2 || t.money < p.wage * STAFF.part ? ' disabled' : ''}>${this.sure === p.id ? 'SURE?' : 'RELEASE'}</button>`;
     return `<div class="pc"><div class="top"><b class="ov">${Math.round(PEOPLE.ov(p) * 100)}</b><div class="who"><div class="nm">${p.n}</div><div class="sub">${R.label} · ${M(p.wage)}/day</div></div>${seat}</div>${bars}${fat}<div class="act">${act}</div></div>`;
   },
   team(t) {

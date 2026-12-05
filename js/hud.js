@@ -28,7 +28,7 @@ const HUD = {
     const fresh = R !== this.R, jump = Math.abs(R.t - this.lastT) > 1.5; this.lastT = R.t;
     if (fresh || jump) { this.st.clear(); this.fb = -1; this.prev.clear(); this.arrow.clear(); this.events(R, true); this.watch(R, true); }
     if (fresh) { this.R = R; this.prev.clear(); this.arrow.clear(); this.best = 0; this.kind = R.w.kind; this.five = false; this.radio = []; }
-    this.stamp(R); if ((this.mt -= dt) <= 0) { this.mt = 1 / 20; this.map(R); }
+    this.stamp(R); if ((this.mt -= dt) <= 0) { this.mt = 1 / 12; this.map(R); }
     if ((this.t -= dt) > 0) return; this.t = 0.25; this.events(R); this.watch(R); this.draw(R);
   },
 
@@ -149,11 +149,14 @@ const HUD = {
     if (!this.lap || this.lap.T !== T || C.width !== Math.round(W * px)) {
       C.width = Math.round(W * px); C.height = Math.round(H * px); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.x[i]); x1 = Math.max(x1, T.x[i]); z0 = Math.min(z0, T.z[i]); z1 = Math.max(z1, T.z[i]); }
       const k = Math.min((W - 24) / (x1 - x0), (H - 24) / (z1 - z0)) * px, ox = (W * px - (x1 - x0) * k) / 2 - x0 * k, oz = (H * px - (z1 - z0) * k) / 2 - z0 * k, P = new Path2D(); for (let i = 0; i <= T.N; i += 2) { const j = i % T.N; P[i ? 'lineTo' : 'moveTo'](T.x[j] * k + ox, T.z[j] * k + oz); } P.closePath();
-      this.lap = { T, k, ox, oz, P };
+      this.lap = { T, k, ox, oz, P, bg: document.createElement('canvas'), y: null };
     }
-    const g = C.getContext('2d'), M = this.lap, y = R.flag === 'fcy' || R.flag === 'sc' || R.flag === 'in'; g.clearRect(0, 0, C.width, C.height); g.lineJoin = 'round';
-    g.strokeStyle = 'rgba(8,10,14,0.85)'; g.lineWidth = 9 * px; g.stroke(M.P); g.strokeStyle = y ? '#f4c534' : 'rgba(236,240,244,0.9)'; g.lineWidth = 3 * px; g.stroke(M.P);
-    const sx = T.x[0] * M.k + M.ox, sz = T.z[0] * M.k + M.oz; g.save(); g.translate(sx, sz); g.rotate(Math.atan2(T.tz[0], T.tx[0])); g.fillStyle = '#ef4a3c'; g.fillRect(-1.5 * px, -7 * px, 3 * px, 14 * px); g.restore();
+    const g = C.getContext('2d'), M = this.lap, y = R.flag === 'fcy' || R.flag === 'sc' || R.flag === 'in'; g.clearRect(0, 0, C.width, C.height);
+    if (M.y !== y || M.bg.width !== C.width) {   // the lap itself: drawn again only when the flag or the size changes
+      const B = M.bg, b = B.getContext('2d'); B.width = C.width; B.height = C.height; M.y = y; b.lineJoin = 'round'; b.strokeStyle = 'rgba(8,10,14,0.85)'; b.lineWidth = 9 * px; b.stroke(M.P); b.strokeStyle = y ? '#f4c534' : 'rgba(236,240,244,0.9)'; b.lineWidth = 3 * px; b.stroke(M.P);
+      const sx = T.x[0] * M.k + M.ox, sz = T.z[0] * M.k + M.oz; b.translate(sx, sz); b.rotate(Math.atan2(T.tz[0], T.tx[0])); b.fillStyle = '#ef4a3c'; b.fillRect(-1.5 * px, -7 * px, 3 * px, 14 * px);
+    }
+    g.drawImage(M.bg, 0, 0);
     const L = CARS.list; for (let pass = 0; pass < 2; pass++) for (const v of L) { const c = v.c; if (!c || v.gone || v.x === undefined || (c.sc && c.mode === 'pit') || (pass === 1) !== !!c.mine) continue; const r = (c.mine ? 5.5 : 3.6) * px; g.beginPath(); g.arc(v.x * M.k + M.ox, v.z * M.k + M.oz, r, 0, TAU); g.fillStyle = this.hue(c); g.fill(); g.lineWidth = (c.mine ? 2 : 1.2) * px; g.strokeStyle = c.mine ? '#fff' : 'rgba(0,0,0,0.7)'; g.stroke(); }
   },
 

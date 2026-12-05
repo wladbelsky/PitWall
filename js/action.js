@@ -158,10 +158,10 @@ const ACTION = {
   /* The lamps' glow: two at the front, two at the back, each where its lamp is (the user: seen from ahead the light came out of the
      middle of the nose — it was one glow there); the headlights grow towards a camera they face. */
   lamps() {
-    const G = FX.G, M = FX.M, over = CFG.cam === 'over', on = U.lamp.value, c = camera.position; let g = 0, m = 0; for (const v of CARS.list) { v.on = v.gone ? 0 : 1; }
+    const G = FX.G, M = FX.M, over = CFG.cam === 'over', on = U.lamp.value, c = camera.position; let g = 0, m = 0; for (const v of CARS.list) { v.on = v.gone || v.c && v.c.call && v.c.call.park && v.c.mode === 'pit' && v.c.v < 0.5 ? 0 : 1; }   // parked after the race: lights out
     G.s.visible = on > 0.01; if (on > 0.01) { for (const v of CARS.list) { const ca = Math.cos(v.a), sa = Math.sin(v.a), P0 = this.lampAt(v.type); for (const f of [1, -1]) { const P = f > 0 ? P0.f : P0.r; for (const e of [1, -1]) {
       const q = (this._lp || (this._lp = new V3())).set(P[0], P[1], P[2] * e).applyMatrix4(v.b), x = q.x, y = q.y, z = q.z, dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz, c.y - y) || 1, k = Math.max(0, (dx * ca + dz * sa) * f / d), i = g++ * 4, o = Math.min(0.3, d * 0.5) / d;   // o: a little towards the camera, or the body round the lamp hides half its glow
-      G.A.array.set([x + dx * o, y + (c.y - y) * o, z + dz * o, f > 0 ? 1.25 + k * 1.05 : 0.8], i); G.B.array.set(f > 0 ? [1, 0.96, 0.86] : [1, 0.06, 0.03], i); G.B.array[i + 3] = v.gone ? 0 : on * (f > 0 ? 0.05 + k ** 3 * 0.7 : k * (v.brake ? 0.9 : 0.35)); } } } G.A.needsUpdate = G.B.needsUpdate = true; }
+      G.A.array.set([x + dx * o, y + (c.y - y) * o, z + dz * o, f > 0 ? 1.25 + k * 1.05 : 0.8], i); G.B.array.set(f > 0 ? [1, 0.96, 0.86] : [1, 0.06, 0.03], i); G.B.array[i + 3] = !v.on ? 0 : on * (f > 0 ? 0.05 + k ** 3 * 0.7 : k * (v.brake ? 0.9 : 0.35)); } } } G.A.needsUpdate = G.B.needsUpdate = true; }
     M.s.visible = over; if (over) { for (let n = CARS.list.length - 1; n >= 0; n--) { const v = CARS.list[n], h = this.hue[n], i = m++ * 4, hide = v.gone || v.c.sc && v.c.mode === 'pit'; M.A.array.set([v.x, v.y + 1, v.z, v.c.mine ? 21 : 13], i); M.B.array.set([h[0], h[1], h[2], hide ? 0 : v.c.mine ? 2.4 : 1.02], i); } M.A.needsUpdate = M.B.needsUpdate = true; }
   },
   beams() { const T = TRACK, o = CFG.cam === 'over', t = VIEW.tgt; BEAMS.draw(CARS.list.filter(v => v.y !== undefined), o ? 0 : t.x, t.y, o ? 0 : t.z, o ? MAP.half : 260); },

@@ -65,7 +65,7 @@ const WE_PROPERTIES = {
   "order": 10,
   "text": "When you are not looking",
   "type": "combo",
-  "value": "all",
+  "value": "off",
   "options": [
    {
     "label": "The team manager runs the team",

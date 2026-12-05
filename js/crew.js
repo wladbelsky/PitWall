@@ -17,7 +17,8 @@ const CREW = {
   update(dt) {
     const R = ACTION.R, T = R.T, P = T.pit, c3 = this._m || (this._m = new THREE.Matrix4()), q = this._q || (this._q = new THREE.Quaternion()), up = this._u || (this._u = new V3(0, 1, 0)), V = this._v || (this._v = new V3()), one = this._1 || (this._1 = new V3(1, 1, 1)), n = [0, 0];
     for (const c of R.cars) {
-      if (c.mode !== 'pit') { this.S.delete(c.i); continue; } const b = RACE.box(R, c), away = c.pit === 2 ? c.ss - b : 0; if (c.pit === 0 && b - c.ss > 110 || away > 45) { this.S.delete(c.i); continue; } let A = this.S.get(c.i); if (!A) this.S.set(c.i, A = this.HOME.map(h => ({ f: h[0], r: h[1], a: 0, t: 0 })));
+      // a car in for the night (parked after the race) has nobody round it
+      if (c.mode !== 'pit' || c.call && c.call.park) { this.S.delete(c.i); continue; } const b = RACE.box(R, c), away = c.pit === 2 ? c.ss - b : 0; if (c.pit === 0 && b - c.ss > 110 || away > 45) { this.S.delete(c.i); continue; } let A = this.S.get(c.i); if (!A) this.S.set(c.i, A = this.HOME.map(h => ({ f: h[0], r: h[1], a: 0, t: 0 })));
       const t = c.pit === 0 ? -1 : c.pit === 1 ? c.stop / c.hold : 2, i = MAP.si(T, b), o0 = P.side * (T.w[i] / 2 + 16), ta = Math.atan2(T.tz[i], T.tx[i]); A.forEach((m, k) => {
         let [f, r, low] = this.task(k, t); if (m.r * r < 0 && Math.abs(m.f) < 2.95) { f = (m.f > 0 ? 1 : -1) * 3.05; r = m.r; } else if (m.r * r < 0 && Math.abs(m.r - r) > 0.3) f = (m.f > 0 ? 1 : -1) * 3.05;   // round the car, not through it
         const df = f - m.f, dr = r - m.r, d = Math.hypot(df, dr), s = Math.min(d, dt * 3.6); if (d > 0.02) { m.f += df / d * s; m.r += dr / d * s; m.t += s; } const go = d > 0.25, want = go ? Math.atan2(dr * P.side, df) : Math.atan2(-m.r * P.side, Math.abs(m.f) < 2.2 ? 0 : -m.f); m.a += angleWrap(want - m.a) * Math.min(1, dt * 9);

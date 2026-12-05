@@ -4,6 +4,7 @@
    cars on the right; the result when a race ends, and what happened while the wallpaper was off. Rewritten four times a second by changing
    only what differs (`morph`, from Motherbase: a rewritten button blinks under the pointer). Clicks by data-act; no keyboard, no scrolling.
    ?hud=0 hides it (the review sheets do).                                                                                                  */
+const RADIO_SHOW = 12, RADIO_FADE = 18;   // s a radio message stands, s it takes to fade away
 const AWAY_MIN = 600;   // s: "while you were away" only after ten minutes or more (the user: a glance away and back is not "away")
 const HUD = {
   on: QS.get('hud') !== '0', el: null, t: 0, mt: 0, R: null, lastT: 0, st: new Map(), fb: -1, seen: new WeakSet(), radio: [], prev: new Map(), arrow: new Map(), mine: new Map(), quiet: new Map(),
@@ -86,7 +87,7 @@ const HUD = {
   watch(R, skip) {
     for (const c of R.cars) {
       if (!c.mine) continue; const o = this.mine.get(c.i), s = { call: c.call, q: c.call || (o && o.q), stops: c.stops, best: c.best, off: c.off & 7 }; this.mine.set(c.i, s); if (skip || !o) continue; const n = '#' + c.no;
-      if (c.call && !o.call) this.say(R, 'pw', n + ', box this lap — ' + c.call.why.map(w => this.WHY[w]).join(', '), c);
+      if (c.call && !o.call) this.say(R, 'pw', c.call.park ? n + ', that is the flag. Bring it in — well done' : n + ', box this lap — ' + c.call.why.map(w => this.WHY[w]).join(', '), c);
       if (c.stops > o.stops && o.q) { const q = o.q, w = [q.tyre && this.TN[q.tyre] + 's', q.fuel > 1 && Math.round(q.fuel) + ' kg', q.swap && this.who(c, true) + ' in'].filter(Boolean); this.say(R, 'pw', n + ' stop done' + (w.length ? ': ' + w.join(', ') : ''), c); s.q = null; }
       if (c.best && o.best && c.best < o.best - 0.05 && !this.hush('best' + c.i, R, 40)) this.say(R, 'pw', n + ', personal best ' + this.tm(c.best, 1), c);
       for (let k = 0; k < 3; k++) if ((s.off >> k & 1) && !(o.off >> k & 1)) this.say(R, 'pw', n + ' has lost the ' + this.PART[k], c);
@@ -112,7 +113,7 @@ const HUD = {
     const ids = [...show].sort((a, b) => a - b); let h = '', last = -1;
     for (const i of ids) {
       const c = A[i], was = this.prev.get(c.i); if (was !== undefined && was !== c.pos && R.flag !== 'grid') this.arrow.set(c.i, { d: was > c.pos ? 1 : -1, t: R.t }); this.prev.set(c.i, c.pos); if (last >= 0 && i > last + 1) h += '<div class="gapr">···</div>'; last = i;
-      const ar = this.arrow.get(c.i), up = ar && R.t - ar.t < 5 ? ar.d : 0, st = !this.live(c) ? '<span class="x out">OUT</span>' : c.mode === 'pit' ? '<span class="x pit">PIT</span>' : up ? `<span class="x ${up > 0 ? 'up' : 'dn'}">${up > 0 ? '▲' : '▼'}</span>` : '<span class="x"></span>';
+      const ar = this.arrow.get(c.i), up = ar && R.t - ar.t < 5 ? ar.d : 0, st = !this.live(c) ? '<span class="x out">OUT</span>' : c.mode === 'pit' && !c.done ? '<span class="x pit">PIT</span>' : up ? `<span class="x ${up > 0 ? 'up' : 'dn'}">${up > 0 ? '▲' : '▼'}</span>` : '<span class="x"></span>';
       h += `<div class="r${c.mine ? ' me' : ''}${this.live(c) ? '' : ' dead'}"><b class="p">${c.pos}</b><i style="background:${this.hue(c)}"></i><span class="n">${c.no}</span><span class="tg">${this.tag(c)}</span><span class="g">${i ? this.behind(R, c) : 'LEADER'}</span><span class="ty" style="color:${this.TC[c.tyre]}">${c.tyre}</span>${st}</div>`;
     }
     for (const c of A) this.prev.set(c.i, c.pos); this.morph(this.q('.tower'), h);
@@ -132,7 +133,8 @@ const HUD = {
     }
     this.morph(this.q('.mine'), h);
   },
-  talk(R) { const h = this.radio.slice().reverse().map(m => { const age = R.t - m.t, a = clamp(1.25 - age / 40, 0.25, 1); return `<div class="m ${m.who}" style="opacity:${a.toFixed(2)}"><b>${m.who === 'rc' ? 'RACE CONTROL' : m.who === 'mo' ? 'MOMENT' : 'PIT WALL'}</b>${m.col ? `<i style="background:${m.col}"></i>` : ''}<span>${m.text}</span></div>`; }).join(''); this.morph(this.q('.radio'), h); },
+  /* a message stands RADIO_SHOW s, then fades out over RADIO_FADE s and is gone (the user: the faded ones stayed for good) */
+  talk(R) { this.radio = this.radio.filter(m => R.t - m.t < RADIO_SHOW + RADIO_FADE && R.t >= m.t); const h = this.radio.slice().reverse().map(m => { const age = R.t - m.t, a = clamp((RADIO_SHOW + RADIO_FADE - age) / RADIO_FADE, 0, 1); return `<div class="m ${m.who}" style="opacity:${a.toFixed(2)}"><b>${m.who === 'rc' ? 'RACE CONTROL' : m.who === 'mo' ? 'MOMENT' : 'PIT WALL'}</b>${m.col ? `<i style="background:${m.col}"></i>` : ''}<span>${m.text}</span></div>`; }).join(''); this.morph(this.q('.radio'), h); },
 
   /* ---- the result, and the time away ---- */
   table(rows) { let last = 0; return '<div class="res">' + rows.map(r => (r.pos > last + 1 ? '<div class="gapr">···</div>' : '') + (last = r.pos, '') + `<div class="r${r.mine ? ' me' : ''}"><b class="p">${r.pos}</b><i style="background:${r.col}"></i><span class="n">${r.no}</span><span class="tg">${r.tag || ''}</span><span class="g">${r.gap}</span><span class="b">${r.best ? this.tm(r.best, 1) : '—'}</span><span class="s">${r.stops}</span></div>`).join('') + '</div>'; },

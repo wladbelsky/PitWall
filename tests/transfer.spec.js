@@ -64,11 +64,11 @@ test('in a browser the settings list every property, feed the same listener, kee
   await wp.boot({ we: false, query: '?cam=over&hour=12&cfg' });
   const r = await wp.run(() => {
     const ctl = k => document.querySelector(`#cfg [data-k="${k}"]`), keys = Object.keys(WE_PROPERTIES).filter(k => !['schemecolor', 'savecode', 'saveqr'].includes(k)), missing = keys.filter(k => !ctl(k));
-    const m = ctl('manager'); m.value = 'off'; m.dispatchEvent(new Event('change')); const c = ctl('camera'); c.value = 'heli'; c.dispatchEvent(new Event('change'));
+    const m = ctl('manager'); m.value = 'race'; m.dispatchEvent(new Event('change')); const c = ctl('camera'); c.value = 'heli'; c.dispatchEvent(new Event('change'));
     return { gear: !!document.getElementById('cfgGear'), web: document.body.classList.contains('web'), we: CFG.we, missing, manager: CFG.manager, waitHidden: ctl('wait').closest('.cfg-row').style.display === 'none', hourHidden: ctl('fixedhour').closest('.cfg-row').style.display === 'none', kept: JSON.parse(localStorage.getItem('pw.settings.v1')).props.manager, io: document.querySelectorAll('#cfg [data-io]').length };
   });
-  expect(r).toEqual({ gear: true, web: true, we: false, missing: [], manager: 'off', waitHidden: true, hourHidden: true, kept: 'off', io: 6 });
-  await wp.boot({ we: false, query: '?cam=over&hour=12&cfg' }); expect(await wp.run(() => [CFG.manager, CFG.cam])).toEqual(['off', 'over']);   // kept; the camera the address names wins
+  expect(r).toEqual({ gear: true, web: true, we: false, missing: [], manager: 'race', waitHidden: false, hourHidden: true, kept: 'race', io: 6 });
+  await wp.boot({ we: false, query: '?cam=over&hour=12&cfg' }); expect(await wp.run(() => [CFG.manager, CFG.cam])).toEqual(['race', 'over']);   // kept; the camera the address names wins
 });
 test('no settings drawer inside Wallpaper Engine', async ({ wp }) => { await wp.boot({ query: '?cam=over&hour=12&cfg' }); expect(await wp.run(() => [!!document.getElementById('cfgGear'), document.body.classList.contains('web')])).toEqual([false, false]); });
 

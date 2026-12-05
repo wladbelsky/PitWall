@@ -61,6 +61,8 @@ const SIM = {
   use(R, c, d, dt) { const T = TYRE[c.tyre]; if (!c.done) c.wear += d / (T.km * 1000) * this.rub(R, c); c.fuel = Math.max(0, c.fuel - d * this.burn(c)); c.stint += dt; },
   /* on its way to the pits' entry: does it come in this lap, and for what? → { tyre, fuel, swap } or null */
   plan(R, c) {
+    // the flag taken, the lap after it driven slowly: into its garage, and there it stays — the paddock may wait a long while (the user, 2026-12-05)
+    if (c.done && !c.sc && R.flag === 'end') return { why: ['park'], tyre: null, fuel: 0, swap: false, slip: false, hold: 1e9, park: true };
     if (c.done || c.sc || R.flag === 'grid' || R.flag === 'end') return null; const T = R.T, left = R.len - (R.t - R.go), lap = T.lap / Math.max(0.8, this.pace(R, c)), wet = R.w.wet, cheap = R.flag === 'sc' || R.flag === 'fcy' || R.flag === 'in', sp = c.kit || { speed: 0.5, care: 0.5, strat: 0.5 }, st = sp.strat;
     if (left < lap * 0.6 && c.fuel > T.L * this.burn(c) * 0.7 && (1 - c.wear) * TYRE[c.tyre].km * 1000 / T.L / this.rub(R, c) > 2) return null;   // the last lap: whatever it takes
     // fuel for what is left and the lap after it, and never less than two laps: past the end a stop for fuel put in none and came again every lap (2026-12-05)
@@ -114,11 +116,12 @@ const SIM = {
   settle(R, kept) {
     const T = R.T, A = R.all.filter(c => c.mode === 'race' && !c.sc).sort((a, b) => b.p - a.p);
     for (let i = 1; i < A.length; i++) { const a = A[i - 1], c = A[i]; if (Math.abs(RACE.apart(T, c.s, a.s)) < (kept ? 5 : 8.5) && (!kept || Math.abs(c.o - a.o) < 2.1)) { c.p = Math.min(c.p, a.p - (kept ? 5 : 8.5)); RACE.fix(R, c); } }
+    const boxed = new Set();   // a garage with a car before it already: its team mate waits behind (in the box it would stand inside the other)
     for (const c of R.all) {
       RACE.fix(R, c); c.err = null; c.att = -1; c.wait = 0; c.to = null; c.vx = c.vz = c.w = 0; if (!kept) { c.u = 0; c.D = 0; c.h = 0; }
       if (c.mode === 'race' && kept) { }
       else if (c.mode === 'race') { c.o = RACE.at(T, T.line, c.s); c.v = RACE.at(T, T.v, c.s) * this.pace(R, c) * 0.95; }
-      else if (c.mode === 'pit' && !c.sc && !kept) { c.p = Math.floor(c.p / T.L) * T.L + RACE.box(R, c) + (RACE.box(R, c) < 0 ? T.L : 0); RACE.fix(R, c); c.pit = 1; c.v = 0; c.hold = c.call ? c.call.hold : 10; c.stop = Math.max(0, c.hold - Math.max(0, c.lost || 0)); c.o = RACE.lane(R, c, c.ss); }
+      else if (c.mode === 'pit' && !c.sc && !kept) { const b = RACE.box(R, c), two = boxed.has(c.team); boxed.add(c.team); c.p = Math.floor(c.p / T.L) * T.L + b - (two ? 7 : 0) + (b < 0 ? T.L : 0); RACE.fix(R, c); c.pit = two ? 0 : 1; c.v = 0; c.hold = c.call ? c.call.hold : 10; c.stop = Math.max(0, c.hold - Math.max(0, c.lost || 0)); c.o = RACE.lane(R, c, c.ss); }
       c.lost = 0; RACE.pose(R, c); c.px = c.x; c.pz = c.z; c.pa = c.a;
     }
   },

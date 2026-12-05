@@ -59,7 +59,7 @@
 				"order": 10,
 				"text": "When you are not looking",
 				"type": "combo",
-				"value": "all",
+				"value": "off",
 				"options": [
 					{ "label": "The team manager runs the team", "value": "all" },
 					{ "label": "The manager only picks the next race", "value": "race" },

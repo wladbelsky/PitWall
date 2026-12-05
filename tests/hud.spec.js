@@ -61,3 +61,13 @@ test('a race that ended in a short absence still shows its result', async ({ wp 
   await wp.boot({ query: '?seed=9&mins=4&t=200&cam=tv&hud=1' }); await wp.sim(0.5);
   expect(await wp.run(() => { GAME.catchUp(500); return ACTION.R.t < 300; })).toBe(true); await wp.sim(0.5); expect(await wp.run(() => [!!document.querySelector('#hud .panel.result'), !!document.querySelector('#hud .panel.away')])).toEqual([true, false]);   // (a new race under way: the one that ended is behind it)
 });
+
+/* the radio's messages fade out and go (the user: the faded ones stayed for good); the team waits for the player by default */
+test('radio messages fade and go; the team waits by default', async ({ wp }) => {
+  await wp.boot({ query: '?seed=9&mins=30&t=200&cam=tv&hud=1' }); await wp.sim(0.5);
+  const n = () => wp.run(() => document.querySelectorAll('#hud .radio .m').length);
+  await wp.run(() => { HUD.say(ACTION.R, 'rc', 'A test message'); HUD.t = 0; }); await wp.sim(0.3); expect(await n()).toBeGreaterThan(0);
+  await wp.sim(await wp.run(() => RADIO_SHOW + RADIO_FADE + 1)); expect(await wp.run(() => HUD.radio.some(m => m.text === 'A test message'))).toBe(false);
+  expect(await wp.run(() => [...document.querySelectorAll('#hud .radio .m')].every(e => parseFloat(e.style.opacity) > 0))).toBe(true);
+  expect(await wp.run(() => [CFG.manager, WE_PROPERTIES.manager.value])).toEqual(['off', 'off']);
+});

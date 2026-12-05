@@ -26,8 +26,8 @@ Everything in it is made up: no real marques, circuits, teams, drivers or logos.
 3. Watch, or do not. The graphics show the order, the gaps, a map, your two cars' tyres and fuel, and what the pit wall says.
 4. At the flag: prize money, sponsors, reputation, points in the series. Then the **paddock**: the next race at once, or back to the base.
 
-Nobody has to click anything: the team manager signs sponsors, hires, trains, builds, buys and picks the next race when you do not.
-How much he decides is a setting.
+By default the team waits for you: between races the paddock stays open until you pick the next event. Or let the team manager
+run it — he signs sponsors, hires, trains, builds, buys and picks the next race when you do not; how much he decides is a setting.
 
 There is no keyboard and no scrolling: everything is a click.
 
@@ -38,7 +38,7 @@ There is no keyboard and no scrolling: everything is a click.
 | The cameras follow | the action, as a director would, or only your cars |
 | Drivers' labels | place, driver and team over the cars in the picture, a line down to each |
 | Race graphics | the order, the map and the radio on or off |
-| When you are not looking | the manager runs the team · only picks the next race · the team waits for you |
+| When you are not looking | the team waits for you (the default) · the manager only picks the next race · the manager runs the team |
 | The manager waits for you | seconds before he decides |
 | Picture | auto · high · low (for integrated graphics; no multisampling, smaller shadows) — reloads |
 | Time of day | your clock, or a fixed hour |

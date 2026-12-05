@@ -112,3 +112,9 @@ for (const cam of ['heli', 'tv']) test('labels follow ' + cam, async ({ wp }) =>
   for (let k = 0; k < 40 && (await wp.run(() => document.querySelectorAll('#tags .dl:not(.off)').length)) < 2; k++) await wp.sim(0.5);
   await wp.run(() => { CAMS.shot.T = 999; }); for (let i = 0; i < 3; i++) { await page2(wp, `review/labels-follow-${cam}-${i + 1}.jpg`); await wp.sim(1.6); }
 });
+/* after the flag the cars park at their garages (… -g parked) */
+test('parked', async ({ wp }) => {
+  test.setTimeout(600000); fs.mkdirSync('review', { recursive: true });
+  await wp.boot({ query: '?race=1&mins=4&cam=at&s=-40&d=150&el=30&az=250&hour=15&weather=fair' }); await wp.run(() => { const R = ACTION.R; for (let i = 0; i < 300000 && !R.over; i++) RACE.step(R); for (let i = 0; i < Math.round(R.T.lap * 2.6 / RACE.dt); i++) RACE.step(R); }); await wp.sim(1);
+  for (const [i, az, d, el] of [[1, 80, 45, 22], [2, 100, 70, 26], [3, 60, 30, 16]]) { await wp.run(([az, d, el]) => { VIEW.az = az * DEG; CFG.dist = d; CFG.el = el; }, [az, d, el]); await wp.sim(0.2); await wp.shot(`review/parked-${i}.jpg`); }
+});

@@ -140,3 +140,15 @@ test('a save code from elsewhere carries no markup into the page', () => {
   const S = { v: SIM.v, mode: 'base', team: { name: '<img src=x onerror=alert(1)>', races: '"><b>', hist: [{ name: "a'b`c" }] } }, r = SAVE.importCode(SAVE.exportCode(S));
   expect(r.state.team.name).toBe('img src=x onerror=alert(1)'); expect(r.state.team.races).toBe('b'); expect(r.state.team.hist[0].name).toBe('abc');
 });
+
+/* after the flag (the user, 2026-12-05): a slow lap, then into the pit lane and its garage, and there it stays — the paddock may wait a long while */
+test('after the flag every car drives a slow lap and parks at its garage, a team mate behind the other', () => {
+  test.setTimeout(120000); const T = track(5), R = race(T, 5, { mins: 6 }); for (let i = 0; i < 300000 && !R.over; i++) RACE.step(R); expect(R.over).toBe(true);
+  for (let i = 0; i < Math.round(T.lap * 2.6 / RACE.dt); i++) RACE.step(R);
+  const live = R.cars.filter(c => c.mode !== 'out' && c.mode !== 'gone'); expect(live.length).toBeGreaterThan(15);
+  expect(live.filter(c => !(c.mode === 'pit' && c.v < 0.5 && c.call && c.call.park)).map(c => [c.i, c.mode, +c.v.toFixed(1)])).toEqual([]);
+  const apart = () => { let close = 0; for (const a of live) for (const b of live) if (a.i < b.i && Math.abs(RACE.apart(T, a.s, b.s)) < 3 && Math.abs(a.o - b.o) < 1.5) close++; return close; };
+  expect(apart()).toBe(0); const S = SIM.save(R), R2 = race(T, 5, { mins: 6 }); SIM.load(R2, S); expect(apart.call(null)).toBe(0);
+  const L2 = R2.cars.filter(c => c.mode !== 'out' && c.mode !== 'gone'); let close = 0; for (const a of L2) for (const b of L2) if (a.i < b.i && Math.abs(RACE.apart(T, a.s, b.s)) < 3 && Math.abs(a.o - b.o) < 1.5) close++; expect(close).toBe(0);   // loaded again: still one car a place
+  for (let i = 0; i < 2000; i++) RACE.step(R2); expect(L2.every(c => c.mode === 'pit' && c.v < 0.5)).toBe(true);
+});

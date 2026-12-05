@@ -9,7 +9,7 @@ const CFG = {
   follow: 'all', labels: true,            // what the broadcast and the helicopter follow: 'all' the action | 'mine' the player's cars; the drivers' labels over the cars
   az: 35, el: 0, zoom: 100, s: 0, dist: 160,
   timeMode: 'real', fixedHour: 12, lat: 46, lon: -new Date().getTimezoneOffset() / 4,
-  quality: 'auto', low: false, samples: 4, shadowMap: 2048, dpr: 1.5, shadows: true, bloom: true, dof: true, lodFov: 10, manager: 'all', wait: 90, volume: 0, hud: true,   // a lens longer than this many degrees asks for no finer models: what it brings near is soft anyway
+  quality: 'auto', low: false, samples: 4, shadowMap: 2048, dpr: 1.5, shadows: true, bloom: true, dof: true, lodFov: 10, manager: 'off', wait: 90, volume: 0, hud: true,   // a lens longer than this many degrees asks for no finer models: what it brings near is soft anyway
   we: typeof window.wallpaperRegisterAudioListener === 'function'
 };
 const QS = new URLSearchParams(location.search);

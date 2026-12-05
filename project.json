@@ -25,19 +25,38 @@
 				"type": "combo",
 				"value": "tv",
 				"options": [
-					{ "label": "The director (television)", "value": "tv" },
+					{ "label": "Broadcast (the director)", "value": "tv" },
+					{ "label": "Helicopter", "value": "heli" },
 					{ "label": "Behind your car", "value": "car" },
-					{ "label": "The whole track", "value": "over" }
+					{ "label": "Overview: the whole track from afar", "value": "over" }
 				]
 			},
-			"hud": {
+			"follow": {
 				"order": 2,
+				"text": "The cameras follow",
+				"type": "combo",
+				"value": "all",
+				"options": [
+					{ "label": "The action, as a director would", "value": "all" },
+					{ "label": "Only your cars", "value": "mine" }
+				],
+				"condition": "camera.value == 'tv' || camera.value == 'heli'"
+			},
+			"labels": {
+				"order": 3,
+				"text": "Drivers' labels over the cars",
+				"type": "bool",
+				"value": true,
+				"condition": "camera.value != 'over'"
+			},
+			"hud": {
+				"order": 4,
 				"text": "Race graphics (order, map, radio)",
 				"type": "bool",
 				"value": true
 			},
 			"manager": {
-				"order": 3,
+				"order": 10,
 				"text": "When you are not looking",
 				"type": "combo",
 				"value": "all",
@@ -48,7 +67,7 @@
 				]
 			},
 			"wait": {
-				"order": 4,
+				"order": 11,
 				"text": "The manager waits for you, s",
 				"type": "slider",
 				"min": 15,
@@ -57,7 +76,7 @@
 				"condition": "manager.value != 'off'"
 			},
 			"quality": {
-				"order": 5,
+				"order": 20,
 				"text": "Picture (reloads)",
 				"type": "combo",
 				"value": "auto",
@@ -68,7 +87,7 @@
 				]
 			},
 			"timemode": {
-				"order": 6,
+				"order": 21,
 				"text": "Time of day",
 				"type": "combo",
 				"value": "real",
@@ -78,7 +97,7 @@
 				]
 			},
 			"fixedhour": {
-				"order": 7,
+				"order": 22,
 				"text": "Hour",
 				"type": "slider",
 				"min": 0,
@@ -89,12 +108,24 @@
 				"condition": "timemode.value == 'fixed'"
 			},
 			"volume": {
-				"order": 8,
+				"order": 30,
 				"text": "Sound, % (0: silent)",
 				"type": "slider",
 				"min": 0,
 				"max": 100,
 				"value": 0
+			},
+			"savecode": {
+				"order": 91,
+				"text": "Save code (paste a code here to import it)",
+				"type": "textinput",
+				"value": ""
+			},
+			"saveqr": {
+				"order": 92,
+				"text": "Save QR image (pick an image to import it)",
+				"type": "file",
+				"value": ""
 			}
 		}
 	}

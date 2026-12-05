@@ -59,3 +59,56 @@ test('preview gif', async ({ wp }) => {
     frames.push(new Uint8Array(Buffer.from(b64, 'base64'))); if (k % 13 === 6) await wp.shot(`review/preview-${k}.jpg`, 0.9); }
   fs.mkdirSync('review', { recursive: true }); const out = gif(frames, W, W, Math.round(DT * 100)); fs.writeFileSync('review/preview.gif', out); console.log('preview.gif', out.length, 'bytes');
 });
+/* the app's icons from favicon.svg (… -g icons): 32 px for the tab as it is, 192 and 512 with square corners (an installed app's icon is
+   cut to the platform's own shape; everything that matters lies well inside the middle 80 %) */
+test('icons', async ({ page }) => {
+  const svg = fs.readFileSync('favicon.svg', 'utf8'); fs.mkdirSync('icons', { recursive: true });
+  for (const [n, square] of [[32, false], [192, true], [512, true]]) {
+    await page.setViewportSize({ width: n, height: n }); const s = square ? svg.replace('rx="14"', 'rx="0"') : svg;
+    await page.setContent(`<html><body style="margin:0;background:transparent"><img style="display:block;width:${n}px;height:${n}px" src="data:image/svg+xml;base64,${Buffer.from(s).toString('base64')}"></body></html>`);
+    await page.waitForFunction(() => document.images[0].complete); await page.screenshot({ path: `icons/icon-${n}.png`, omitBackground: true, clip: { x: 0, y: 0, width: n, height: n } });
+  }
+});
+/* a telephone (… -g phone): the base, its panels and a race, as a page screenshot (the HUD is DOM over the canvas) */
+const page2 = async (wp, file) => { await wp.run(() => __t.render()); await wp.page.screenshot({ path: file, type: 'jpeg', quality: 88 }); };
+for (const [name, w, h] of [['phone upright', 412, 915], ['phone sideways', 915, 412]]) test(name, async ({ wp }) => {
+  await wp.page.setViewportSize({ width: w, height: h }); fs.mkdirSync('review', { recursive: true }); const f = n => `review/${name.replace(/ /g, '-')}-${n}.jpg`;
+  await wp.boot({ query: '?hour=15&weather=fair' }); await wp.sim(1); await page2(wp, f('1-base'));
+  for (const [i, tab] of [[2, 'race'], [3, 'team'], [4, 'cars']]) { await wp.run(k => { document.querySelector(`#paddock [data-act=tab][data-tab=${k}]`).click(); for (let j = 0; j < 4; j++) PADDOCK.idle(); PADDOCK.draw(); }, tab); await wp.sim(tab === 'cars' ? 3 : 0.3); await page2(wp, f(i + '-' + tab)); }
+  await wp.boot({ query: '?seed=9&mins=20&t=200&cam=tv&hud=1&hour=15&weather=fair' }); await wp.run(() => RACE.alarm(ACTION.R, null, 300)); await wp.sim(3); await page2(wp, f('5-race'));
+});
+/* the wipe between two places (… -g wipe): shutting, frame by frame in real time, at a desktop's size and a telephone's */
+for (const [name, w, h] of [['wipe desktop', 1280, 720], ['wipe phone', 412, 915]]) test(name, async ({ wp }) => {
+  await wp.page.setViewportSize({ width: w, height: h }); fs.mkdirSync('review', { recursive: true });
+  await wp.boot({ query: '?seed=9&mins=20&t=200&cam=tv&hud=1&hour=15&weather=fair' }); await wp.sim(2); await wp.run(() => { document.getElementById('wipe').style.display = ''; __t.render(); });
+  const at = async (file, ms) => { await wp.run(t => { for (const a of document.getAnimations()) if (a.transitionProperty) { a.pause(); a.currentTime = t; } }, ms); await wp.page.screenshot({ path: `review/${name.replace(/ /g, '-')}-${file}.jpg`, type: 'jpeg', quality: 88 }); };   // the transitions held still, each frame at its time
+  await wp.run(() => { WIPE.close({ mode: 'race', event: { name: 'Tregen Raceway', mins: 360, n: 24, track: { biome: 'desert' } } }, () => {}); for (const a of document.getAnimations()) a.pause(); });
+  for (const ms of [150, 260, 340, 420, 1100]) await at('shut-' + ms, ms);
+  await wp.run(() => { for (const a of document.getAnimations()) if (a.transitionProperty) a.finish(); const e = document.getElementById('wipe'); e.className = ''; document.documentElement.classList.add('wiping'); WIPE.open(); for (const a of document.getAnimations()) a.pause(); });
+  for (const ms of [120, 260, 380, 560]) await at('open-' + ms, ms);
+});
+/* the browser's settings and the save (… -g "settings|glow"): the drawer, the series panel's save, the question, the QR code */
+for (const [name, w, h] of [['settings desktop', 1280, 720], ['settings phone', 412, 915]]) test(name, async ({ wp }) => {
+  await wp.page.setViewportSize({ width: w, height: h }); fs.mkdirSync('review', { recursive: true }); const f = n => `review/${name.replace(/ /g, '-')}-${n}.jpg`;
+  await wp.boot({ we: false, query: '?hour=15&weather=fair&cfg' }); await wp.sim(1); await page2(wp, f('1-base'));
+  await wp.run(() => document.getElementById('cfgGear').click()); await wp.page.waitForTimeout(400); await page2(wp, f('2-drawer'));
+  await wp.run(() => { document.getElementById('cfgGear').click(); document.querySelector('#paddock [data-act=tab][data-tab=series]').click(); const b = document.querySelector('#paddock .pad .body'); b.scrollTop = b.scrollHeight; }); await wp.page.waitForTimeout(400); await page2(wp, f('3-series'));
+  await wp.run(() => { const c = GAME.exportCode(); SAVEIO.offer(c); }); await page2(wp, f('4-ask'));
+  await wp.run(async () => { document.querySelector('#ask [data-a=no]').click(); await SAVEIO.qr(); }); await page2(wp, f('5-qr'));
+});
+for (const [name, q] of [['glow front', '?seed=1&weather=clear&hour=22.5&cam=at&s=-24&d=13&el=5&az=8'], ['glow side', '?seed=1&weather=clear&hour=22.5&cam=at&s=-24&d=12&el=6&az=38']]) test(name, async ({ wp }) => {
+  await wp.boot({ query: q }); await wp.sim(0.5); fs.mkdirSync('review', { recursive: true }); await wp.shot(`review/${name.replace(/ /g, '-')}.jpg`);
+});
+/* the drivers' labels and the three cameras (… -g labels): a career race so the teams have names */
+for (const [name, cam, w, h] of [['labels tv', 'tv', 1920, 1080], ['labels heli', 'heli', 1920, 1080], ['labels over', 'over', 1920, 1080], ['labels phone', 'tv', 412, 915]]) test(name, async ({ wp }) => {
+  test.setTimeout(600000); await wp.page.setViewportSize({ width: w, height: h }); fs.mkdirSync('review', { recursive: true });
+  await wp.boot({ query: `?race=1&mins=20&cam=${cam}&hud=1&hour=15&weather=fair` }); await wp.run(() => { const R = ACTION.R; for (let i = 0; i < 2600; i++) RACE.step(R); }); await wp.sim(1.5);
+  for (let i = 0; i < (cam === 'over' ? 1 : 3); i++) { if (cam !== 'over') { for (let k = 0; k < 40 && !(await wp.run(() => document.querySelectorAll('#tags .dl:not(.off)').length)); k++) await wp.sim(0.5); } await page2(wp, `review/${name.replace(/ /g, '-')}-${i + 1}.jpg`); await wp.sim(cam === 'heli' ? 9 : 7); }
+});
+/* the labels in one shot over time (… -g "labels follow"): the box stands, the line follows the car */
+for (const cam of ['heli', 'tv']) test('labels follow ' + cam, async ({ wp }) => {
+  test.setTimeout(600000); await wp.page.setViewportSize({ width: 1600, height: 900 }); fs.mkdirSync('review', { recursive: true });
+  await wp.boot({ query: `?race=1&mins=20&cam=${cam}&hud=1&hour=15&weather=fair` }); await wp.run(() => { const R = ACTION.R; for (let i = 0; i < 2600; i++) RACE.step(R); }); await wp.sim(1.5);
+  for (let k = 0; k < 40 && (await wp.run(() => document.querySelectorAll('#tags .dl:not(.off)').length)) < 2; k++) await wp.sim(0.5);
+  await wp.run(() => { CAMS.shot.T = 999; }); for (let i = 0; i < 3; i++) { await page2(wp, `review/labels-follow-${cam}-${i + 1}.jpg`); await wp.sim(1.6); }
+});

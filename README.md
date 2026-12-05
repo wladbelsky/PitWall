@@ -14,7 +14,9 @@ Everything in it is made up: no real marques, circuits, teams, drivers or logos.
 ## Install
 - **Wallpaper Engine**: copy this folder into `…/wallpaper_engine/projects/myprojects/` (or open `project.json` with the editor) and pick
   *Pit Wall* from *Installed*.
-- **A browser**: serve the folder (`python -m http.server 8771`) and open `http://localhost:8771/`.
+- **A browser**: serve the folder (`python -m http.server 8771`) and open `http://localhost:8771/`. Over http(s) it can be installed
+  as an app (the browser's menu, or INSTALL APP at the base): its own icon, full screen, and it opens without a connection once it
+  has run. A telephone gets a layout of its own, upright or sideways.
 
 ## How it plays
 1. The game starts at the team's **base**: a short test track of its own with seven buildings beside it. Each building has three levels,
@@ -32,15 +34,18 @@ There is no keyboard and no scrolling: everything is a click.
 ## Settings (Wallpaper Engine's properties)
 | Property | What it does |
 |---|---|
-| Camera in a race | the director (television), behind your car, or the whole track with the cars as dots |
+| Camera in a race | the broadcast (trackside cameras, the helicopter), the helicopter alone, behind your car, or the overview of the whole track from afar with your cars labelled |
+| The cameras follow | the action, as a director would, or only your cars |
+| Drivers' labels | place, driver and team over the cars in the picture, a line down to each |
 | Race graphics | the order, the map and the radio on or off |
 | When you are not looking | the manager runs the team · only picks the next race · the team waits for you |
 | The manager waits for you | seconds before he decides |
 | Picture | auto · high · low (for integrated graphics; no multisampling, smaller shadows) — reloads |
 | Time of day | your clock, or a fixed hour |
 | Sound | 0 is silent (the default); engines, wind and rain are synthesised, nothing is loaded |
+| Save code · Save QR image | a save to import: a code pasted, a QR picture picked (asked about on the wallpaper first) |
 
-In a browser the same and more can be given in the address: `?q=low`, `?cam=tv|car|over`, `?hud=0`, `?manager=off`, `?volume=40`,
+In a browser the same settings are behind the gear at the top right (kept by the browser), and more can be given in the address: `?q=low`, `?cam=tv|heli|car|over`, `?follow=mine`, `?labels=0`, `?hud=0`, `?manager=off`, `?volume=40`,
 `?hour=21`, `?fresh` (ignore the save), `?seed=7` (a free race on one track, nothing saved).
 
 ## How fast it runs
@@ -51,9 +56,18 @@ General → CEF devtools port*, then that port in Chrome) and type `perfReport(6
 ## Saves
 Kept in the browser's storage (two slots with checksums, snapshots before a migration); a save from an older version is carried over.
 
+A career moves between screens — Wallpaper Engine, a browser, the installed app, a phone — as a code, a file or a QR code: *SAVE ·
+EXPORT / IMPORT* in the paddock's SERIES panel (and in a browser's settings). In Wallpaper Engine: copy the code or show the QR code
+for a phone's camera; to import there, paste a code into the *Save code* property or pick a QR picture in *Save QR image*. An import
+always asks first and keeps the career it replaces as a backup. A race under way is too big for one QR code: between races it fits.
+
 ## For developers
 `CLAUDE.md` is the map: the plan, the files in their load order, the rules. Plain scripts, no build step; three.js r187 (WebGPU, WebGL 2
 as the fallback) is vendored. Tests: `powershell -ExecutionPolicy Bypass -File tools/test.ps1` (Playwright in Docker).
+
+## Third-party code
+- [three.js](https://threejs.org/) (MIT) — `js/three.min.js`
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase (MIT) — `js/qrcode.js`, used to draw a save as a QR code
 
 ## Licence
 See `LICENSE.md`.

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Pit Wall's mark: the two frames of the wipe closing from their corners (top left, bottom right), the letters between them (strokes,
+       no font). tools/preview.spec.js -g icons draws icons/*.png from this file (square corners for the app's icons). -->
+  <defs>
+    <clipPath id="tile"><rect width="64" height="64" rx="14"/></clipPath>
+    <clipPath id="band"><rect x="0" y="21" width="64" height="22"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="64" height="64" fill="#0d1116"/>
+    <g fill="#e0322a"><path d="M0 0H27L0 27Z"/><path d="M64 64H37L64 37Z"/></g>
+    <g stroke="#eef1f4" stroke-width="2.4"><path d="M33.5 0L0 33.5"/><path d="M64 30.5L30.5 64"/></g>
+  </g>
+  <g transform="translate(32 32) skewX(-12) translate(-32 -32)">
+    <g clip-path="url(#band)" fill="none" stroke="#eef1f4" stroke-width="4.6" stroke-linejoin="miter">
+      <path d="M18.3 48V23.3H26.7V31.7H16"/>
+      <path d="M31.4 14L35 48L39 31.5L43 48L46.6 14"/>
+    </g>
+  </g>
+</svg>

@@ -30,7 +30,17 @@ const GAME = {
   test() { const t = this.team; return { seed: t.home, es: t.home, n: 2, mins: 600, str: 0.3, test: true }; },
   state() { const R = ACTION.R; return { v: SIM.v, at: Date.now(), mode: this.mode, track: this.p, cars: CFG.cars, rating: CFG.rating, next: ACTION.seed, team: this.team, event: this.event, offer: this.offer, sum: this.sum, waitT: this.waitT, homeT: this.homeT, race: R && this.mode === 'race' ? SIM.save(R) : null }; },
   save() { this.saveT = 15; if (this.free || this.leaving) return; try { if (!SAVE.store) SAVE.use(localStorage); SAVE.write(this.state(), Date.now()); } catch (e) { /* no storage: the race lives as long as the page */ } },
-  write(S) { this.leaving = true; try { if (!SAVE.store) SAVE.use(localStorage); SAVE.write(S, Date.now()); } catch (e) { } if (!QS.has('noreload')) setTimeout(() => location.reload(), 30); },
+  /* S saved and the page started again on it, the frames shut over the picture first (js/wipe.js; say: what they show, else where S is).
+     A free race (?seed …) or ?fresh would ignore the save: the page then starts at the plain address. */
+  write(S, say) { this.leaving = true; try { if (!SAVE.store) SAVE.use(localStorage); SAVE.write(S, Date.now()); } catch (e) { } const go = () => { if (this.free || QS.has('fresh')) location.replace(location.pathname); else location.reload(); }; if (!QS.has('noreload')) WIPE.close(S, go, say); },
+  /* the career as a code, and a code from elsewhere (js/transfer.js): the present career kept as a snapshot, the new one written and the
+     page started on it — from now: the time since it was exported is not worked out here, the game it came from had it */
+  exportCode() { return SAVE.exportCode(this.state()); },
+  importCode(code) {
+    const r = SAVE.importCode(code, s => SIM.valid(s)); if (!r.state || this.leaving) return r; const now = Date.now(), S = r.state;
+    try { if (!SAVE.store) SAVE.use(localStorage); if (!this.free && this.team) SAVE.snapshot('m', 'import.' + now, SAVE.envelope(this.state(), now)); } catch (e) { /* no backup to keep */ }
+    S.at = now; this.write(S, { lb: 'SAVE IMPORTED', to: S.team ? S.team.name : 'PIT WALL', mt: S.team ? LICENCE[S.team.lic].name + ' LICENCE · ' + S.team.races + (S.team.races === 1 ? ' RACE' : ' RACES') : '' }); return r;
+  },
   resume(S) {
     if (this.mode === 'base') { this.atBase((Date.now() - S.at) / 1000, S.log); return; }
     const R = ACTION.R; if (S.race) SIM.load(R, S.race); ACTION.seed = S.next || ACTION.seed; this.catchUp((Date.now() - S.at) / 1000, S.log); if (R.over && this.event && this.event.done && !this.leaving) { if (this.homeT > 0) HUD.finish(R); else PADDOCK.open(); }
@@ -95,7 +105,7 @@ addEventListener('visibilitychange', () => { if (document.hidden && ACTION.R) GA
 const ACTION = {
   R: null, acc: 0, u: 1, rate: 1, seed: 1, entries: null, men: [],
   begin(scene, T, ev) {
-    this.ev = ev; this.seed = ev.seed; const L = ev.drivers ? null : [0, 1].map(k => PEOPLE.lineup(GAME.team, k)); this.entries = ENTRY.roll(ev.es || ev.seed, ev.n, L ? L.map(l => l.rating) : ev.drivers, ev.str, L && GAME.team.world ? WORLD.field(GAME.team, ev) : undefined); if (L) { const t = GAME.team, P = GARAGE.livery(t); for (const e of this.entries) if (e.mine) Object.assign(e, { dv: L[e.slot].dv, kit: L[e.slot].kit, type: t.cars[e.slot].type, livery: P, rim: t.paint.rim, dark: t.paint.dark }); } const sc = { type: 'muscle', paint: 7, rim: 1, dark: 0, no: 'SC', sc: true }; CARS.field(scene, [...this.entries, sc]); this.restart(T); FX.build(scene, CFG.cars + 1); CREW.build(scene); this.bar(scene); this.lights(scene); if (QS.has('t')) for (let n = parseFloat(QS.get('t')) / RACE.dt; n > 0; n--) RACE.step(this.R);
+    this.ev = ev; this.seed = ev.seed; const L = ev.drivers ? null : [0, 1].map(k => PEOPLE.lineup(GAME.team, k)); this.entries = ENTRY.roll(ev.es || ev.seed, ev.n, L ? L.map(l => l.rating) : ev.drivers, ev.str, L && GAME.team.world ? WORLD.field(GAME.team, ev) : undefined); if (L) { const t = GAME.team, P = GARAGE.livery(t); for (const e of this.entries) if (e.mine) Object.assign(e, { dv: L[e.slot].dv, kit: L[e.slot].kit, type: t.cars[e.slot].type, livery: P, rim: t.paint.rim, dark: t.paint.dark }); } const sc = { type: 'muscle', paint: 7, rim: 1, dark: 0, no: 'SC', sc: true }; CARS.field(scene, [...this.entries, sc]); for (const v of CARS.list) this.lampAt(v.type); this.restart(T); FX.build(scene, CFG.cars + 1); CREW.build(scene); this.bar(scene); this.lights(scene); if (QS.has('t')) for (let n = parseFloat(QS.get('t')) / RACE.dt; n > 0; n--) RACE.step(this.R);
     this.hue = this.entries.map(e => { const c = new THREE.Color(); let b = 0, s = -1; (e.livery || LIVERY.roll(e.paint)).pal.slice(0, 3).forEach((h, i) => { const q = {}; c.setHex(h).getHSL(q); const v = q.s * (0.4 + q.l) - i * 0.12; if (v > s) { s = v; b = h; } }); return c.setHex(b).toArray(); }); this.hue.push([1, 0.5, 0.05]); this.pose(0);
   },
   restart(T = TRACK) { if (this.R && this.R.over && typeof HUD !== 'undefined') HUD.finish(this.R, GAME.catching); this.R = RACE.start(T, this.entries, { seed: this.seed++, mins: this.ev.mins, wx: MAP.B.wx, weather: QS.get('weather') || undefined, wet: QS.has('wet') ? parseFloat(QS.get('wet')) : undefined, dark: this.dark(this.ev.mins * 60) }); this.acc = 0; this.pits = null; },
@@ -133,9 +143,25 @@ const ACTION = {
     FX.update(dt);
   },
   /* every car's lamps from afar, what they light; the dots of the whole-track view */
+  /* Where a body's lamps are seen (x ahead, y up, z to the side; mirrored): the middle of the body's surface where it lies inside its lamp
+     boxes (js/bodywork.js head, rear) — found by going in from ahead (behind) until the body is met. A box's own middle will not do: the
+     boxes are turned and cut by the nose, and a glow put there hung in the air beside it. Once a body (ACTION.begin asks for the field's). */
+  lampAt(t) {
+    const L = this._lamp || (this._lamp = {}); if (L[t]) return L[t]; const D = BODY.make(CARS_OF[t]), F = D.f;
+    const spot = (B, dir) => { let sx = 0, sy = 0, sz = 0, n = 0;
+      for (const b of B || []) { const ey = b.s[1] + b.s[0] * Math.abs(Math.sin(b.t || 0)) + 0.05, ez = b.s[2] + b.s[0] * Math.abs(Math.sin(b.w || 0)) + 0.05;
+        for (let j = -4; j <= 4; j++) for (let k = -4; k <= 4; k++) { const y = b.c[1] + j * ey / 4, z = b.c[2] + k * ez / 4; if (z < 0.05) continue; let x = dir * 2.9, i = 0; while (i++ < 80 && F(x, y, z) > 0) x -= dir * 0.02; if (i > 80) continue;
+          let a = x + dir * 0.02, c = x; for (let m = 0; m < 6; m++) { const h = (a + c) / 2; if (F(h, y, z) > 0) a = h; else c = h; } if (sdBox(c, y, z, b) <= 0.005) { sx += c; sy += y; sz += z; n++; } } }
+      return n ? [sx / n + dir * 0.05, sy / n, sz / n] : null; };
+    return (L[t] = { f: spot(D.head, 1) || [2.2, 0.62, 0.7], r: spot(D.rear, -1) || [-2.2, 0.72, 0.6] });
+  },
+  /* The lamps' glow: two at the front, two at the back, each where its lamp is (the user: seen from ahead the light came out of the
+     middle of the nose — it was one glow there); the headlights grow towards a camera they face. */
   lamps() {
     const G = FX.G, M = FX.M, over = CFG.cam === 'over', on = U.lamp.value, c = camera.position; let g = 0, m = 0; for (const v of CARS.list) { v.on = v.gone ? 0 : 1; }
-    G.s.visible = on > 0.01; if (on > 0.01) { for (const v of CARS.list) for (const f of [1, -1]) { const ca = Math.cos(v.a), sa = Math.sin(v.a), x = v.x + ca * f * 2.25, z = v.z + sa * f * 2.25, dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz, c.y - v.y) || 1, k = Math.max(0, (dx * ca + dz * sa) * f / d), i = g++ * 4; G.A.array.set([x, v.y + 0.62, z, f > 0 ? 2.2 + k * 1.6 : 1.3], i); G.B.array.set(f > 0 ? [1, 0.96, 0.86] : [1, 0.06, 0.03], i); G.B.array[i + 3] = v.gone ? 0 : on * (f > 0 ? 0.06 + k ** 3 * 0.75 : k * (v.brake ? 0.9 : 0.35)); } G.A.needsUpdate = G.B.needsUpdate = true; }
+    G.s.visible = on > 0.01; if (on > 0.01) { for (const v of CARS.list) { const ca = Math.cos(v.a), sa = Math.sin(v.a), P0 = this.lampAt(v.type); for (const f of [1, -1]) { const P = f > 0 ? P0.f : P0.r; for (const e of [1, -1]) {
+      const q = (this._lp || (this._lp = new V3())).set(P[0], P[1], P[2] * e).applyMatrix4(v.b), x = q.x, y = q.y, z = q.z, dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz, c.y - y) || 1, k = Math.max(0, (dx * ca + dz * sa) * f / d), i = g++ * 4, o = Math.min(0.3, d * 0.5) / d;   // o: a little towards the camera, or the body round the lamp hides half its glow
+      G.A.array.set([x + dx * o, y + (c.y - y) * o, z + dz * o, f > 0 ? 1.25 + k * 1.05 : 0.8], i); G.B.array.set(f > 0 ? [1, 0.96, 0.86] : [1, 0.06, 0.03], i); G.B.array[i + 3] = v.gone ? 0 : on * (f > 0 ? 0.05 + k ** 3 * 0.7 : k * (v.brake ? 0.9 : 0.35)); } } } G.A.needsUpdate = G.B.needsUpdate = true; }
     M.s.visible = over; if (over) { for (let n = CARS.list.length - 1; n >= 0; n--) { const v = CARS.list[n], h = this.hue[n], i = m++ * 4, hide = v.gone || v.c.sc && v.c.mode === 'pit'; M.A.array.set([v.x, v.y + 1, v.z, v.c.mine ? 21 : 13], i); M.B.array.set([h[0], h[1], h[2], hide ? 0 : v.c.mine ? 2.4 : 1.02], i); } M.A.needsUpdate = M.B.needsUpdate = true; }
   },
   beams() { const T = TRACK, o = CFG.cam === 'over', t = VIEW.tgt; BEAMS.draw(CARS.list.filter(v => v.y !== undefined), o ? 0 : t.x, t.y, o ? 0 : t.z, o ? MAP.half : 260); },

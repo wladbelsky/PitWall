@@ -52,7 +52,7 @@ class Wallpaper {
     await this.page.goto('/index.html' + query, { timeout: 120000 });
     if (!await this.page.evaluate(() => typeof ready !== 'undefined' && ready)) throw new Error('wallpaper did not initialise');
     await this.page.waitForFunction(() => shadersReady, null, { timeout: 120000, polling: 50 });   // the shader warm-up
-    if (!splash) await this.page.evaluate(() => { document.getElementById('splash').style.display = 'none'; });
+    if (!splash) await this.page.evaluate(() => { document.getElementById('splash').style.display = 'none'; const w = document.getElementById('wipe'); if (w) w.style.display = 'none'; });
     return this;
   }
   run(fn, arg) { return this.page.evaluate(fn, arg); }

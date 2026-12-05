@@ -39,7 +39,7 @@ const WORLD = {
   /* a team's two cars as ENTRY wants them: drivers and kit by its strength and its character */
   cars(q, r) {
     const Y = STYLE[q.style] || {}, v = (base, k) => +clamp(base + (Y[k] || 0) + (r() - 0.5) * 0.1, 0.02, 0.98).toFixed(3), out = [];
-    for (let k = 0; k < 2; k++) { const b = clamp(q.str + (r() - 0.5) * 0.1 + (Y.pace || 0), 0.02, 0.97), dv = [0, 1, 2].map(j => ({ pace: +clamp(b - j * 0.02 + (j ? (r() - 0.5) * 0.06 : 0), 0.02, 0.97).toFixed(3), cons: v(q.str, 'cons'), rain: v(q.str, 'rain'), night: v(q.str, 'night'), stam: v(q.str, 'stam'), fat: 0 }));
+    for (let k = 0; k < 2; k++) { const b = clamp(q.str + (r() - 0.5) * 0.1 + (Y.pace || 0), 0.02, 0.97), dv = [0, 1, 2].map(j => ({ n: PEOPLE.name(mulberry32(q.paint * 7 + k * 101 + j * 13 + 1)), pace: +clamp(b - j * 0.02 + (j ? (r() - 0.5) * 0.06 : 0), 0.02, 0.97).toFixed(3), cons: v(q.str, 'cons'), rain: v(q.str, 'rain'), night: v(q.str, 'night'), stam: v(q.str, 'stam'), fat: 0 }));   // names from a stream of their own: the same drivers every race, the rest of the roll as it was
       out.push({ type: q.type, paint: q.paint, rim: q.rim, dark: q.dark, mine: false, slot: -1, tid: q.id, rating: dv[0].pace, dv, kit: { speed: v(q.str, 'speed'), care: v(q.str, 'care'), setup: v(q.str, 'setup'), tyres: v(q.str, 'tyres'), strat: v(q.str, 'strat'), pace: +lerp(0.44, 0.6, q.str).toFixed(3) } }); }
     return out;
   },

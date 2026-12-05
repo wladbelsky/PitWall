@@ -10,7 +10,7 @@ const FX = {
       m.positionNode = a.xyz; m.sizeNode = size(a, length(a.xyz.sub(cameraPosition))); const s = new THREE.Sprite(m); s.count = n; s.frustumCulled = false; s.renderOrder = order; scene.add(s); return { s, m, A, B, b, n };
     };
     const D = this.D = pool(N, false, (a, d) => U.ppm.mul(a.w).div(d), 7), q = uv().sub(0.5), puff = ss(0.5, 0.12, length(q)).mul(ss(0.06, 0.4, uv().y)).mul(texture(TEX.noise, uv().mul(0.11).add(D.b.xy)).a.mul(1.1).add(0.35).min(1)); D.m.colorNode = D.b.xyz; D.m.opacityNode = D.b.w.mul(puff);
-    const G = this.G = pool(cars * 2, true, (a, d) => U.ppm.mul(a.w).div(d).max(U.px.mul(5)), 8); G.m.colorNode = texture(TEX.glow).mul(vec4(G.b.xyz, 1)); G.m.opacityNode = G.b.w.mul(texture(TEX.glow).a);
+    const G = this.G = pool(cars * 4, true, (a, d) => U.ppm.mul(a.w).div(d).max(U.px.mul(5)), 8); G.m.colorNode = texture(TEX.glow).mul(vec4(G.b.xyz, 1)); G.m.opacityNode = G.b.w.mul(texture(TEX.glow).a);
     const M = this.M = pool(cars, false, a => U.px.mul(a.w), 9, false), r = length(q); M.m.colorNode = vec4(M.b.xyz.mul(ss(0.38, 0.34, r)).add(ss(0.34, 0.38, r).mul(M.b.w.sub(1).max(0))), 1); M.m.opacityNode = ss(0.5, 0.44, r).mul(M.b.w.min(1));
   },
   /* a puff: k what of */

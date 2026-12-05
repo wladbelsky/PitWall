@@ -6,9 +6,11 @@ const PIPE = { rp: null, scene: null, bloom: null }, ENV = { elev: 30, night: 0 
 window.wallpaperPropertyListener = {
   /* Wallpaper Engine's properties (project.json). The picture's quality is built into the renderer: a change of it is kept
      (localStorage — WE passes no URL) and the page starts again with it. */
-  applyUserProperties(p) {
-    CFG.we = true; const has = k => p && p[k] !== undefined && p[k] !== null;
+  applyUserProperties(p, web) {   // web: from the browser's settings (js/settings.js), not from Wallpaper Engine
+    if (!web) CFG.we = true; const has = k => p && p[k] !== undefined && p[k] !== null;
+    if (has('savecode') && !web) SAVEIO.prop(p.savecode.value); if (has('saveqr') && !web) SAVEIO.qrProp(p.saveqr.value);   // a save code pasted, a QR picture picked: offered on the wallpaper once it is up (js/transfer.js)
     if (has('camera')) { CFG.camWant = p.camera.value; if (!(typeof GAME !== 'undefined' && GAME.mode === 'base')) { CFG.cam = p.camera.value; if (typeof CAMS !== 'undefined') CAMS.shot = null; VIEW.fit = 0; } }
+    if (has('follow')) { CFG.follow = p.follow.value; if (typeof CAMS !== 'undefined') CAMS.shot = null; } if (has('labels')) CFG.labels = !!p.labels.value;
     if (has('hud')) { CFG.hud = !!p.hud.value; if (typeof HUD !== 'undefined' && HUD.el && !(typeof PADDOCK !== 'undefined' && PADDOCK.on)) HUD.el.style.display = CFG.hud ? '' : 'none'; }
     if (has('timemode')) CFG.timeMode = p.timemode.value; if (has('fixedhour')) CFG.fixedHour = p.fixedhour.value;
     if (has('manager')) CFG.manager = p.manager.value; if (has('wait')) CFG.wait = p.wait.value; if (has('volume')) { CFG.volume = p.volume.value; if (typeof SOUND !== 'undefined') SOUND.level(); }
@@ -67,30 +69,33 @@ function spot(out) {
 function placeCamera(dt) {
   const over = CFG.cam === 'over', see = 1350 / WEATHER.cur.haze ** 0.35; U.veil.value = over ? 0 : 1 / see; let near = 1, far = LENS.tall || over ? 12000 : see * 2.2, sh = 900, focus = 90, long = 0.1; U.haze.value = (CFG.cam === 'over' ? 0.32 : 1) * WEATHER.cur.haze * MAP.B.air; const el = (CFG.el || (CFG.cam === 'over' ? MAP.B.el : 20)) * DEG;
   if (CFG.cam === 'over') {
-    camera.fov = 26; const dir = new V3(Math.cos(el) * Math.cos(VIEW.az), Math.sin(el), Math.cos(el) * Math.sin(VIEW.az)); if (!VIEW.fit) fitTrack(dir);
+    camera.fov = 14; const dir = new V3(Math.cos(el) * Math.cos(VIEW.az), Math.sin(el), Math.cos(el) * Math.sin(VIEW.az)); if (!VIEW.fit) fitTrack(dir);   // a long lens from far off: nearly isometric (the user's overview)
     const d = VIEW.fit * 100 / CFG.zoom; camera.position.copy(VIEW.tgt).addScaledVector(dir, d); camera.lookAt(VIEW.tgt); near = d * 0.35; far = d + 9000; sh = d * 1.9;
   } else if (CFG.cam === 'fly') {
     camera.fov = 48; VIEW.s += dt * 42; pt(VIEW.s, 4, 15, VIEW.pos); pt(VIEW.s + 85, 0, 1, VIEW.tgt); VIEW.pos.y = Math.max(VIEW.pos.y, groundH(VIEW.pos.x, VIEW.pos.z) + 5); near = 0.8; sh = 750;
     const k = dt ? 1 - Math.exp(-dt * 2.4) : 1; camera.position.lerp(VIEW.pos, k); VIEW.look.lerp(VIEW.tgt, k); camera.lookAt(VIEW.look);
   } else if (CFG.cam === 'base') {   // the team's base, slowly round it
-    camera.fov = 32; VIEW.az += dt * 0.018; const [cx, cz] = MAP.hqC || [0, 0], D = QS.has('dist') ? parseFloat(QS.get('dist')) : 250, e = 0.36; VIEW.tgt.set(cx, groundH(cx, cz) + 6, cz); camera.position.set(cx + Math.cos(e) * Math.cos(VIEW.az) * D, VIEW.tgt.y + Math.sin(e) * D, cz + Math.cos(e) * Math.sin(VIEW.az) * D); camera.position.y = Math.max(camera.position.y, groundH(camera.position.x, camera.position.z) + 20); camera.lookAt(VIEW.tgt); near = 2; sh = 700; focus = D;
-  } else if (CFG.cam === 'tv' || CFG.cam === 'car') { CAMS.update(dt); near = CAMS.near; sh = CAMS.sh; focus = CAMS.far; long = CAMS.long; }
+    const a = camera.aspect, up = clamp((1.3 - a) / 0.85, 0, 1), F = lerp(32, 46, up), wide = Math.tan(27 * DEG) / Math.tan(Math.atan(Math.tan(F / 2 * DEG) * a));   // a screen held upright: a wider lens, from further off and higher up — the grounds nearly as wide as a desktop sees them, the tall screen filled with them, not with sky
+    camera.fov = F; VIEW.az += dt * 0.018; const [cx, cz] = MAP.hqC || [0, 0], D = QS.has('dist') ? parseFloat(QS.get('dist')) : 250 * Math.max(1, wide) ** 0.6, e = lerp(0.36, 0.66, up); VIEW.tgt.set(cx, groundH(cx, cz) + 6, cz); camera.position.set(cx + Math.cos(e) * Math.cos(VIEW.az) * D, VIEW.tgt.y + Math.sin(e) * D, cz + Math.cos(e) * Math.sin(VIEW.az) * D); camera.position.y = Math.max(camera.position.y, groundH(camera.position.x, camera.position.z) + 20); camera.lookAt(VIEW.tgt); near = 2; sh = Math.max(700, D + 350); focus = D;
+  } else if (CFG.cam === 'tv' || CFG.cam === 'heli' || CFG.cam === 'car') { CAMS.update(dt); near = CAMS.near; sh = CAMS.sh; focus = CAMS.far; long = CAMS.long; }
   else {   // round the point s of the track; az 0: from ahead of it, looking back
     camera.fov = 34; pt(CFG.s, 0, 1, VIEW.tgt); if (QS.has('on')) spot(VIEW.tgt); const i = MAP.si(TRACK, CFG.s), a = VIEW.az + Math.atan2(TRACK.tz[i], TRACK.tx[i]), D = CFG.dist;
     camera.position.set(VIEW.tgt.x + Math.cos(el) * Math.cos(a) * D, VIEW.tgt.y + Math.sin(el) * D, VIEW.tgt.z + Math.cos(el) * Math.sin(a) * D); camera.position.y = Math.max(camera.position.y, groundH(camera.position.x, camera.position.z) + 2); camera.lookAt(VIEW.tgt); near = Math.max(0.5, D * 0.08); sh = D * 4 + 500; focus = D; long = 0.3;
   }
-  const aside = typeof PADDOCK !== 'undefined' && PADDOCK.aside ? 0.22 : 0; if (aside !== VIEW.shift) { VIEW.shift = aside; if (aside) camera.setViewOffset(innerWidth, innerHeight, -innerWidth * aside, 0, innerWidth, innerHeight); else camera.clearViewOffset(); }   // the paint's panel stands on the left: the picture moves right of it
+  /* the paint's panel stands on the left: the picture moves right of it; on a telephone held upright the panel is the lower half: the picture moves up */
+  const pa = typeof PADDOCK !== 'undefined' && PADDOCK.aside, BC = document.body.classList, aside = !pa ? 0 : BC.contains('phone') && !BC.contains('flat') ? 2 : 0.22;
+  if (aside !== VIEW.shift) { VIEW.shift = aside; const W = innerWidth, H = innerHeight; if (aside === 2) camera.setViewOffset(W, H, 0, H * 0.16, W, H); else if (aside) camera.setViewOffset(W, H, -W * aside, 0, W, H); else camera.clearViewOffset(); }   // 2: upwards (VIEW.shift −1 is "to be worked out", resize)
   if (CFG.dof) LENS.set(focus, over ? 0 : long);
   if (!VIEW.near || Math.abs(far / camera.far - 1) > 0.03 || Math.abs(near / VIEW.near - 1) > 0.02 || sh !== VIEW.sh || VIEW.asp !== camera.aspect || Math.abs(camera.fov / VIEW.fov - 1) > 0.02) { VIEW.fov = camera.fov; camera.near = VIEW.near = near; camera.far = far; VIEW.sh = sh; VIEW.asp = camera.aspect; camera.updateProjectionMatrix(); csm.maxFar = sh; if (csm.mainFrustum) csm.updateFrustums(); } else if (camera.fov !== VIEW.fv) camera.updateProjectionMatrix(); VIEW.fv = camera.fov;
   // shadows: cars move in every picture, so the near cascade is drawn every frame, the next every second, the far one every fourth;
   // after a cut (the camera somewhere else, or a frame drawn out of the loop) all three at once, or the far ones would show the last shot's
   const cut = !dt || camera.position.distanceToSquared(VIEW.was) > 25 || Math.abs(camera.fov - (VIEW.wasFov || camera.fov)) > 4; VIEW.was.copy(camera.position); VIEW.wasFov = camera.fov;
   // from above (the whole track, the base) the cars' shadows are too small to see: there a still view draws its shadows once in SHADOW_T s
-  const live = CFG.cam === 'tv' || CFG.cam === 'car', moved = cut || camera.position.distanceToSquared(VIEW.pre || VIEW.was) > 1e-6 || (VIEW.shT -= dt) <= 0; (VIEW.pre || (VIEW.pre = new V3())).copy(camera.position); if (moved) VIEW.shT = SHADOW_T;
+  const live = CFG.cam === 'tv' || CFG.cam === 'heli' || CFG.cam === 'car', moved = cut || camera.position.distanceToSquared(VIEW.pre || VIEW.was) > 1e-6 || (VIEW.shT -= dt) <= 0; (VIEW.pre || (VIEW.pre = new V3())).copy(camera.position); if (moved) VIEW.shT = SHADOW_T;
   VIEW.n++; csm.lights.forEach((l, i) => { l.shadow.autoUpdate = false; if (cut || (live || moved) && VIEW.n % (1 << i) === 0) l.shadow.needsUpdate = true; });   // moving: the near cascade every frame, the next every second, the far one every fourth
   VIEW.rain = CFG.cam === 'over' ? near / 11 : 1; const H = renderer.domElement.height, f = 2 * Math.tan(camera.fov / 2 * DEG); U.ppm.value = H / f; U.px.value = H / 1080;
   const fl = 2 * Math.tan(Math.max(camera.fov, CFG.lodFov) / 2 * DEG);
-  camera.updateMatrixWorld(); TERRAIN.lod(camera.position, H, fl); TOWN.lod(camera.position, H / fl); KIT.see(camera.position, H / fl); CARS.update(camera.position, H / f);
+  camera.updateMatrixWorld(); TERRAIN.lod(camera.position, H, fl); TOWN.lod(camera.position, H / fl); KIT.see(camera.position, H / fl); CARS.update(camera.position, H / f); LABELS.update(dt);
 }
 
 /* ---- the time of day ---- */
@@ -107,7 +112,7 @@ function updateEnvironment() {
 
 /* ---- main loop ---- */
 let frameDue = 0, envT = 0, splash = document.getElementById('splash');
-function step(dt) { T += dt; U.T.value = T; if (splash && shadersReady && T > 0.4) { const s = splash; splash = null; s.classList.add('off'); setTimeout(() => s.remove(), 700); } WEATHER.update(dt); BOATS.update(dt); ACTION.step(dt); if ((envT -= dt) <= 0 || WEATHER.flash > 0.02) { envT = 0.5; updateEnvironment(); } }
+function step(dt) { T += dt; U.T.value = T; if (splash && shadersReady && T > 0.4) { const s = splash; splash = null; s.classList.add('off'); setTimeout(() => s.remove(), 700); WIPE.open(); } if (!splash) SAVEIO.tick(); WEATHER.update(dt); BOATS.update(dt); ACTION.step(dt); if ((envT -= dt) <= 0 || WEATHER.flash > 0.02) { envT = 0.5; updateEnvironment(); } }
 function paint() { ACTION.beams(); PIPE.rp.render(); }
 /* The picture's resolution follows the frame rate. A frame is spent on pixels (measured: half the resolution halves it; the blur of
    the lens costs nothing to speak of), and the long lens beside the track fills them with layer on layer of trees and stands — on a
@@ -150,4 +155,21 @@ function frame(ms) {
   const el = clamp((ms - lastMs) / 1000, 0, 0.25), n = Math.max(1, Math.ceil(el / 0.05)), t0 = performance.now(); lastMs = ms; for (let i = 0; i < n; i++) step(el / n);
   const t1 = performance.now(); RES.tick(el); placeCamera(el); SOUND.update(el); paint(); if (PERF.recs.length) PERF.sample(ms, t1 - t0, performance.now() - t1);
 }
+/* Installed as an app, in a browser only (the user, 2026-12-05, as ../Motherbase): the manifest, the touch icon, the theme colour and the
+   service worker (sw.js: the network first, a copy kept for no connection) are put in from here, so the page inside Wallpaper Engine
+   carries none of them; never from a file, nor under automation (the tests) unless ?app is given (?app=0: never). The browser offers the install itself
+   (its menu, the address bar); where it hands the question over (Chromium's beforeinstallprompt) the paddock's strip has a button (APP.ask). */
+const APP = { on: false, ask: null, installed: false };
+function appInit() {
+  if (CFG.we || !/^https?:$/.test(location.protocol) || (navigator.webdriver && !QS.has('app')) || QS.get('app') === '0') return;   // ?app=0: none of it (a developer's browser: the kept ?v=N files would not change under him)
+  const add = (tag, o) => { const e = document.createElement(tag); for (const k in o) e.setAttribute(k, o[k]); document.head.appendChild(e); };
+  add('link', { rel: 'manifest', href: 'manifest.webmanifest' }); add('link', { rel: 'apple-touch-icon', href: 'icons/icon-192.png' }); add('meta', { name: 'theme-color', content: '#0d1116' }); add('meta', { name: 'mobile-web-app-capable', content: 'yes' });
+  APP.on = true; APP.installed = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); APP.ask = e; });
+  addEventListener('appinstalled', () => { APP.ask = null; APP.installed = true; });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('service worker: not registered', e));
+}
+/* the browser's install question, asked when the player presses the button */
+function appInstall() { const a = APP.ask; if (!a) return; APP.ask = null; a.prompt(); a.userChoice.then(c => { if (c && c.outcome === 'accepted') APP.installed = true; }).catch(() => {}); }
+appInit(); SAVEIO.fromLink();
 init();

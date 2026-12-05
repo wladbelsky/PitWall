@@ -56,7 +56,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   `THREE.TSL` and the add-ons in `tools/three-entry.js`, rebuilt by `tools/build_three.ps1`; never edit it.
 - `WebGPURenderer`, node materials only; WebGL 2 is the fallback (`?gl=webgl2`, what the tests run on).
 - **Colour management is on** (unlike Motherbase): colours in sRGB hex, lit in linear light, ACES at the end of `PIPE`.
-- 1 unit = 1 m, y up. Load order: `noise → biomes → trackgen → mapgen → places → city → venue → brands → bodywork → entry → race → sim → save → people → career → base → garage → rivals → moments → core → sky → plants → terrain → trackmesh → town → boats → kit → pits → stands → fences → hq → livery → cars → beams → lights → fx → crew → action → cams → board → hud → paddock → sound → lens → main`.
+- 1 unit = 1 m, y up. Load order: `noise → biomes → trackgen → mapgen → places → city → venue → brands → bodywork → entry → race → sim → save → people → career → base → garage → rivals → moments → qr → core → sky → plants → terrain → trackmesh → town → boats → kit → pits → stands → fences → hq → livery → cars → beams → lights → fx → crew → action → cams → board → hud → labels → paddock → wipe → transfer → sound → lens → main → properties → settings`.
 
 | File | Contents |
 |---|---|
@@ -102,11 +102,19 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 | `js/hq.js` | `HQV`: the buildings drawn with KIT, at their levels; scaffolding and a crane where one goes up |
 | `js/paddock.js` | `PADDOCK`: what is seen and done at the base — the strip, the panels (next race, team, base), the labels over the buildings |
 | `js/hud.js` | `HUD`: the television graphic over the picture — DOM, rewritten 4× a second by `morph` (only what differs); `?hud=0` hides it, the tests hide it unless they ask |
+| `js/labels.js` | `LABELS`: the drivers' labels over the cars (place, driver, team, a line down to the car) |
+| `js/wipe.js` | `WIPE`: the television's wipe between two places — frames shut from the corners over the page that is left (the wordmark and where to; no icon: the user), the next page starts shut and opens them |
+| `js/transfer.js` | `SAVEIO`: the save out and in — a file, the clipboard, a QR code (`PW3`, short), a picture of one, a scanned link (`#save=`), Wallpaper Engine's "Save code" / "Save QR image"; the question before an import |
+| `js/settings.js` | the settings in a browser: a gear and a drawer of every property (`js/properties.js`), the save, the app; never in Wallpaper Engine |
+| `js/properties.js` | `WE_PROPERTIES`: project.json's properties, made by `tools/gen_properties.py` — never edit by hand |
+| `js/qr.js`, `js/qrcode.js` | `QR`: a QR code made (qrcode-generator 1.4.4, MIT, vendored as it came) and read back, as in `../Motherbase` — **pure** |
 | `js/sound.js` | `SOUND`: engines, wind, rain, the radio's blip — synthesised, built only when the volume is above nothing |
 | `js/lens.js` | `LENS`: what lies far behind the subject is out of focus |
 | `js/main.js` | scene, cameras, time of day, the loop |
 | `models.html`, `js/show.js` | the showroom: every model on its own, built by the same code |
 | `tracks.html`, `js/sheet.js` | many circuits at once, flat, with their height profiles and numbers |
+| `favicon.svg`, `icons/` | the game's mark (the wipe's two corners, the letters in strokes, no font) and the app's icons drawn from it (`tools/preview.spec.js -g icons`) |
+| `manifest.webmanifest`, `sw.js` | installed as an app in a browser (`appInit` in js/main.js), never in Wallpaper Engine |
 
 ### How a circuit is made
 - **Pure**: no THREE, DOM, Date or `Math.random` in the pure files (a test throws on it): a seed is the same track
@@ -149,6 +157,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 - Two kinds of page (`GAME.mode`): `base` (the test track, `GAME.test()` two cars, `CFG.cam = 'base'`, the HUD off, `PADDOCK` on) and `race`. Every move between them saves and reloads (`GAME.home`, `GAME.pick`). The race's result stays `HOME_T` s, then the paddock opens over the track (`GAME.paddock`); nobody clicks → the next event, never the base.
 - A building's effects: `BASE.kit` (setup, tyre care, repairs), `BASE.train`, `BASE.rest`, `BASE.slots`, `BASE.deals`, `BASE.fee`, `BASE.offers` — read where those things are worked out (PEOPLE, CAREER). One project at a time; `BASE.tick(t, now)` finishes it, also over time away.
 - `?race=1`: a new career starts with a race, not at the base (the reload test).
+- **Between two places a wipe, not the splash** (the user, 2026-12-05): `GAME.write` → `WIPE.close` shuts two frames from the corners, top left and bottom right (the user: two, not four; dark, a red and a white band at the edge; they meet on the diagonal), the mark, where to (`WIPE.say`), then the reload; `pw.wipe` in sessionStorage tells the next page (the lines in index.html, before anything is drawn: `html.wiping`, no splash), and `WIPE.open` (where main.js would hide the splash) opens them. The very first start keeps the splash. Frames of it: `-g wipe` (the transitions held still, `currentTime`).
 - One event a page: a race ends → `GAME.over` settles it (`CAREER.settle`) and opens the paddock → `GAME.pick` saves the event with its track (`race: null`) and the page loads again on it. `PADDOCK_T` seconds untouched → `CAREER.manage` (sponsors, the licence) and `CAREER.pick`.
 - Time away (`GAME.catchUp`): the race in progress to its end, then events worked out by ratings (`CAREER.quick`), the last one raced for real after a reload, `S.log` carrying what was missed to "while you were away".
 - The forecast is the race's own sky: `CAREER.forecast` rolls what `SIM.setup` will roll (the same seed, the biome's `wx`).
@@ -169,8 +178,9 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 ### Cars and paint
 - A car's character goes into the kit (`GARAGE.kit`): `pace` (in `SIM.pace`, half as much as a driver's rating), `tyres`, `burn` (`SIM.burn`), `soak` (damage taken). Rivals' cars: `pace` from their rating, narrow (0.44 … 0.6).
 - The team's entries get `type`, `livery` (`GARAGE.livery`), `rim`, `dark` in `ACTION.begin`; `CARS.repaint` paints them again at the base (`LIVERY.remake`: the same texture, new pixels — only for a small field). A new model needs the meshes built again: at the base the page is loaded again.
+- **The lamps' glow** (`ACTION.lamps`): two at the front, two at the back, at the body's own lamps (`ACTION.lampAt`: the surface inside its `head` / `rear` boxes, found once a body), in the body's matrix (`v.b`), a step towards the camera; the user saw one glow in the middle of the nose.
 - `badge` (js/bodywork.js) says where a body takes names; a place off the body (`[0, -2, …]`, `tail: -2`) means none there.
-- **A line comment in the middle of a long line hides the rest of the line** (it cost five bugs): put the note on a line of its own. `tests/repo.spec.js` looks for it.
+- **A line comment in the middle of a long line hides the rest of the line** (it cost five bugs, and two in the tests: an `expect` and a `wp.sim`): put the note on a line of its own. `tests/repo.spec.js` looks for it in `js/` and `tests/`.
 
 ### The base's grounds
 - Everything stands on one rectangle made level (`MAP.site`, `take`): draw on it at a fixed height in the site's frame (`HQV.site`, `HQV.slab`) and nothing can sink. Only the way in (`HQV.wayIn`) leaves it: the land is levelled under it bit by bit and it has skirts.
@@ -179,7 +189,12 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 - `?dist=` the base camera's distance.
 
 ### The HUD
-- It is laid out for a wide screen; `HUD.fit` draws all of it smaller on a narrow or low one (`zoom`) and, where the top bar has no room in the middle, stands it over the order (`.narrow`). The user's telephone held upright was unreadable without it; `tests/hud.spec.js` checks no part covers another.
+- **Four cameras in a race** (the user, 2026-12-05; `CFG.cam`, the property "Camera in a race"): `tv` the broadcast (posts, the helicopter, the grid, the pits); `heli` the helicopter alone, longer shots, from car to car; `car` behind your car — a camera of its own, not one of the broadcast's (the user took it out of it again); `over` the whole track from afar through a long lens (14°: nearly isometric), the player's cars always labelled. `CFG.follow` ('all' | 'mine', "The cameras follow", shown for tv and heli): the broadcast and the helicopter look at the player's cars only while one of them runs (`CAMS.only`).
+- **Drivers' labels** (`LABELS`, js/labels.js; the property "Drivers' labels", `?labels=0`): place, the driver (rivals have names now: `WORLD.cars` from a stream of the team's own, `HUD.anon` in a free race), the team; a line down to the car. The car the camera follows first, then the nearest that are 30 px or more, four at most (three on a telephone). **The box stands, the line follows the car** (the user): put over its car when it comes into the picture or the camera cuts, slid to a new place only when the line grows longer than a fifth of the screen or the car rises above it; boxes never on one another, never over the top bar; with the HUD only. Placed at the end of `placeCamera`.
+- **"While you were away" from ten minutes** (`AWAY_MIN`, the popup and the paddock's line): back sooner, nothing is said.
+- It is laid out for a wide screen; `HUD.fit` draws all of it smaller on a narrow or low desktop window (`zoom`) and, where the top bar has no room in the middle, stands it over the order (`.narrow`).
+- **A telephone has a layout of its own, at full size** (`HUD.layout`: narrower than 700 px or lower than 480 → `body.phone`, sideways also `.flat`; style.css's last part): the user's first look found the wide layout piled up, the second found it drawn as small as a desktop's ("desktop site" changed nothing). Upright: the top bar across, the order (six cars and the player's) on the left, the map top right, the radio (three lines) and the two cars at the bottom; sideways: the map goes under a browser's bars (lower than 400). The base's strip runs to rows (a grid), the panel starts under it (`--top`, `PADDOCK.below`) and scrolls; the paint at the base is the lower half, the picture moves up (main.js). Inside the safe area (`viewport-fit=cover`). "Desktop site" (980 px wide) gets the desktop layout. `tests/hud.spec.js` checks both at six sizes.
+- On a screen held upright the cameras keep their width (`CAMS.wide`: a wider lens, at most 72°; the base: wider, further, higher).
 - A car's team: `c.tid` (0 the player's, > 0 a team of `t.world`, < 0 a free race: none) → `HUD.team`, its three letters in the order.
 - Gaps are times: `HUD.stamp` notes when the leader passed every 20 m, the others are timed against that; a car not timed yet (after time away) is timed from the car ahead. Nothing of it is saved.
 - The radio reads `R.ev` (each event once, `HUD.seen`) and watches the player's cars (`HUD.watch`: a pit call, a stop done, a best lap, a part lost); after a jump in time it says nothing of what it missed.
@@ -216,16 +231,19 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   anything lit gets it (cars too) at the cost of one texture read.
 
 ## Running & testing
+- **The save out and in** (the user, 2026-12-05: as `../Motherbase`, without its Google Drive): `GAME.exportCode` (`PW1.<base64>.<sum>`), `GAME.importCode` (the present career kept as a snapshot `import.…`, the new one written with `at` = now — the time since the export is not worked out — and the page loaded on it behind the wipe, "SAVE IMPORTED"). `SAVEIO` asks first (`#ask`). The QR code holds `PW3.<digits>` (deflated, as digits) behind `SAVEIO.URL` (the hosted page): a race under way does not fit (~4.7 kB packed, a code holds ~2.9), so between races a finished race is left out (`slim`: the paddock opens over a fresh one). Where: the paddock's SERIES panel (in Wallpaper Engine the only way out: copy, QR), and the browser's settings. WE imports through the properties `savecode` / `saveqr`, each value once (`pw.prop.*`), offered when the picture is up (`SAVEIO.tick` in `step`).
+- **Settings in a browser** (the user: as the other wallpapers, without the music): `js/settings.js` feeds `applyUserProperties(p, 'web')` (so `CFG.we` stays false), keeps them in `pw.settings.v1`; what the address names wins; left out under automation unless `?cfg`. A new property: project.json, then `python tools/gen_properties.py`; `tests/transfer.spec.js` checks the two agree and that the listener handles every key.
+- **Installed as an app in a browser** (the user, 2026-12-05, as `../Motherbase`): `appInit` (js/main.js) puts in the manifest, the touch icon, the theme colour and `sw.js` (the network first; a kept `?v=N` file never changes) — only over http(s), never in Wallpaper Engine, not under automation without `?app`; **`?app=0` in a developer's browser** (a kept `?v=N` would hide an edit). Chromium's install question: the strip's INSTALL APP (`APP.ask`).
 - Browser preview: `python -m http.server 8771` here → `/`, `/models.html` (`?m=` `&seed=`) and `/tracks.html` (`?set=seeds&from=1&n=16`). URL parameters:
   `?seed= ?len= ?elev= ?cx= ?vary= ?cars=` (what is left out is rolled from the seed), `?rating=` (0…1, the player's drivers), `?hour=`, `?biome=` (woods autumn alpine desert med coast north city riviera marina), `?weather=` (clear fair overcast rain storm fog drying), `?cam=tv|car|over|fly|at` (`?t=` seconds into the race, `?mins=` its length; `?s=` metres along the lap, `?d=`
   distance; `?on=boat2:3` the fourth nearest great yacht to `s`, also `boat0 boat1 house block5 tree0 mast post mark screen park0 park1 span0 span1 stand0…3 tyres`), `?az= ?el= ?zoom=`, `?gl=webgl2`, `?exp=`, `?board=1` (a table of the race), `?fresh` (ignore the save; `?seed`/`?t` also start fresh). A race lasts `?mins=` (30 by default).
 - Tests: `powershell -ExecutionPolicy Bypass -File tools/test.ps1 [file / -g pattern]` (Playwright in Docker, SwiftShader; no local Node).
-- Review sheets: `tools/test.ps1 -c tools/preview.config.js [-g "biome|weather|night|close|model|venue|cars|sheet|film"]` → `review/*.jpg`; any one view:
+- Review sheets: `tools/test.ps1 -c tools/preview.config.js [-g "biome|weather|night|close|model|venue|cars|sheet|film|phone|wipe|icons"]` → `review/*.jpg`; any one view:
   `$env:SHOT = '?seed=3&cam=fly&s=400'` with `-g quick`.
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=63`.
+  (WE's CEF caches aggressively). Current: `v=67`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

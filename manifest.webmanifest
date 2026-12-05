@@ -1,0 +1,28 @@
+{
+  "name": "Pit Wall",
+  "short_name": "Pit Wall",
+  "description": "An idle game: a GT racing team on circuits nobody has seen before, its base, people, cars and paint.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "background_color": "#0d1116",
+  "theme_color": "#0d1116",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -4,6 +4,7 @@
    cars on the right; the result when a race ends, and what happened while the wallpaper was off. Rewritten four times a second by changing
    only what differs (`morph`, from Motherbase: a rewritten button blinks under the pointer). Clicks by data-act; no keyboard, no scrolling.
    ?hud=0 hides it (the review sheets do).                                                                                                  */
+const AWAY_MIN = 600;   // s: "while you were away" only after ten minutes or more (the user: a glance away and back is not "away")
 const HUD = {
   on: QS.get('hud') !== '0', el: null, t: 0, mt: 0, R: null, lastT: 0, st: new Map(), fb: -1, seen: new WeakSet(), radio: [], prev: new Map(), arrow: new Map(), mine: new Map(), quiet: new Map(),
   res: null, resT: 0, away: null, awayT: 0, best: 0, kind: '', bit: 20, col: null, mapC: null, five: false,
@@ -18,17 +19,25 @@ const HUD = {
     document.body.appendChild(e); this.q = s => e.querySelector(s); this.mapC = this.q('.map'); this.fit(); addEventListener('resize', () => this.fit());
     e.addEventListener('click', ev => { const b = ev.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'close') { this.res = this.away = null; this.draw(ACTION.R); } if (b.dataset.act === 'home') GAME.home(); if (b.dataset.act === 'pad') GAME.paddock(); });
   },
-  /* The HUD is laid out for a screen a thousand pixels wide or more. On a narrower one (a telephone held upright: the user's was unreadable,
-     everything on top of everything) all of it is drawn smaller, as the browser's "desktop site" would — by the width, and by the height
-     too (the order and the map need 620 px one over the other); and where the top bar has no room in the middle it stands over the order. */
-  fit() { const zh = Math.min(1, innerHeight / 620), narrow = innerWidth / zh < 1240, z = narrow ? Math.min(zh, innerWidth / 660) : zh; this.el.style.zoom = z; this.el.classList.toggle('narrow', narrow); this.lap = null; },
+  /* The HUD is laid out for a screen a thousand pixels wide or more. A telephone (narrower than 700 px, or lower than 480) has a layout of
+     its own at full size (body.phone in style.css; .flat held sideways): drawn smaller as the browser's "desktop site" would, it was too
+     small to read (the user; before that, laid out for a wide screen, everything lay on top of everything). The order shows six cars there.
+     A desktop's window that is narrow or low draws all of it smaller (zoom) — by the width, and by the height too (the order and the map
+     need 620 px one over the other); and where the top bar has no room in the middle it stands over the order. */
+  layout() { const w = innerWidth, h = innerHeight, ph = w < 700 || h < 480; document.body.classList.toggle('phone', ph); document.body.classList.toggle('flat', ph && w > h); return ph; },
+  fit() {
+    this.lap = null; if (this.layout()) { this.el.style.zoom = 1; this.el.classList.remove('narrow'); this.top = 6; return; }
+    const zh = Math.min(1, innerHeight / 620), narrow = innerWidth / zh < 1240, z = narrow ? Math.min(zh, innerWidth / 660) : zh; this.el.style.zoom = z; this.el.classList.toggle('narrow', narrow); this.top = 10;
+  },
   hue(c) { if (c.sc) return '#ff9a1a'; if (!this.col) this.col = ACTION.hue.map(h => '#' + new THREE.Color().fromArray(h).getHexString()); return this.col[c.i] || '#888'; },
   tm(s, d = 0) { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60, ss = d ? x.toFixed(d).padStart(3 + d, '0') : String(Math.floor(x)).padStart(2, '0'); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + ss; },
   live: c => c.mode !== 'gone' && c.mode !== 'out',
   /* a car's team: its three letters, its name (the career; a free race has no teams) */
   team(c) { const t = GAME.team; return t && t.world && c.tid >= 0 ? WORLD.team(t, c.tid) : null; },
   tag(c) { const q = this.team(c); return q ? q.tag : ''; },
-  who(c, plain) { const d = c.dv && c.dv[c.dr]; return d && d.n ? (plain ? d.n : d.n.toUpperCase()) : 'DRIVER ' + (c.dr + 1); },
+  /* a driver's name; one with none (a free race's field) is given one by the car's number, the same every time it is asked */
+  who(c, plain) { const d = c.dv && c.dv[c.dr], n = d && d.n || this.anon(c); return plain ? n : n.toUpperCase(); },
+  anon(c) { const k = c.no * 31 + c.dr, m = this.names || (this.names = new Map()); if (!m.has(k)) m.set(k, PEOPLE.name(mulberry32(c.no * 7919 + c.dr * 131 + 17))); return m.get(k); },
 
   update(dt) {
     if (!this.on) return; const R = ACTION.R; if (!R) return; if (!this.el) this.build(); const show = CFG.hud && !PADDOCK.on; if (show !== this.shown) { this.shown = show; this.el.style.display = show ? '' : 'none'; } if (!CFG.hud) return;
@@ -99,7 +108,7 @@ const HUD = {
     this.mapC.style.display = CFG.cam === 'over' ? 'none' : '';
   },
   tower(R) {
-    const A = R.rank || R.cars, show = new Set(); for (let i = 0; i < Math.min(10, A.length); i++) show.add(i); A.forEach((c, i) => { if (c.mine) for (let k = -1; k <= 1; k++) if (A[i + k]) show.add(i + k); });
+    const A = R.rank || R.cars, show = new Set(); for (let i = 0; i < Math.min(this.top || 10, A.length); i++) show.add(i); A.forEach((c, i) => { if (c.mine) for (let k = -1; k <= 1; k++) if (A[i + k]) show.add(i + k); });
     const ids = [...show].sort((a, b) => a - b); let h = '', last = -1;
     for (const i of ids) {
       const c = A[i], was = this.prev.get(c.i); if (was !== undefined && was !== c.pos && R.flag !== 'grid') this.arrow.set(c.i, { d: was > c.pos ? 1 : -1, t: R.t }); this.prev.set(c.i, c.pos); if (last >= 0 && i > last + 1) h += '<div class="gapr">···</div>'; last = i;
@@ -138,7 +147,7 @@ const HUD = {
   /* GAME.catchUp: what the player's cars were before and are after */
   /* GAME.catchUp: the time away (all of it, over a reload), the races worked out in it (career), the player's cars before and after */
   missed(s, was, R, races = []) {
-    if (!this.on || (s < 60 && !races.length)) { this.awayRes = null; return; } const rows = races.length ? null : this.awayRes; this.awayRes = null;
+    if (!this.on || s < AWAY_MIN) { this.awayRes = null; return; } const rows = races.length ? null : this.awayRes; this.awayRes = null;
     this.away = { s, rows, races, cars: R.cars.filter(c => c.mine).map(c => { const o = races.length ? null : was.find(w => w.i === c.i); return { no: c.no, col: this.hue(c), from: o && !rows ? o.pos : null, to: c.pos, laps: o && !rows ? c.lap - o.lap : c.lap, stops: o && !rows ? c.stops - o.stops : c.stops, out: !this.live(c) }; }) }; this.awayT = 45;
   },
   popup(R) {

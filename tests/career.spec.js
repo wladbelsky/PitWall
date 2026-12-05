@@ -12,10 +12,25 @@ test('the base, the race picked there, its result, the base again', async ({ wp 
   expect(b0.spent).toBe(50000); expect(b0.build).toBe('sim');
   let nav = wp.page.waitForNavigation({ timeout: 120000 }); await wp.run(() => { document.querySelector('#paddock [data-act=tab][data-tab=race]').click(); document.querySelector('#paddock [data-act=enter][data-i="1"]').click(); }); await nav; await ready(wp);
   const b = await wp.run(() => ({ mode: GAME.mode, seed: TRACK.seed, len: ACTION.R.len, n: ACTION.R.cars.length, money: GAME.team.money, build: GAME.team.build && GAME.team.build.k }));
-  expect(b.mode).toBe('race'); expect(b.seed).toBe(a.seed); expect(b.len).toBe(240); expect(b.n).toBe(a.n); expect(b.money).toBe(a.money);   // +50000 given, 50000 spent on the simulator expect(b.build).toBe('sim');
+  expect(b.mode).toBe('race'); expect(b.seed).toBe(a.seed); expect(b.len).toBe(240); expect(b.n).toBe(a.n); expect(b.money).toBe(a.money); expect(b.build).toBe('sim');   // +50000 given, 50000 spent on the simulator
   await wp.run(() => { const R = ACTION.R; for (let i = 0; i < 60000 && !R.over; i++) RACE.step(R); }); await wp.sim(1);
   expect(await wp.run(() => !!document.querySelector('#hud .panel.result [data-act=home]'))).toBe(true);
   nav = wp.page.waitForNavigation({ timeout: 120000 }); await wp.run(() => document.querySelector('#hud [data-act=home]').click()); await nav; await ready(wp);
   const c = await wp.run(() => ({ mode: GAME.mode, races: GAME.team.races, hq: MAP.hq.length, offers: GAME.offer.length, open: PADDOCK.on }));
   expect(c.mode).toBe('base'); expect(c.races).toBe(1); expect(c.hq).toBe(7); expect(c.offers).toBeGreaterThanOrEqual(3); expect(c.open).toBe(true); expect(errs).toEqual([]);
+});
+
+/* a move between the base and a race: the frames shut over the picture, the next page starts shut (no splash) with where it is, and opens
+   once it is ready (js/wipe.js; the user's word: a television's wipe, the first start keeps the splash) */
+test('a move shuts the wipe, the next page opens it', async ({ wp }) => {
+  test.setTimeout(300000); const errs = []; wp.page.on('pageerror', e => errs.push(e.message)); await wp.boot({ query: '?cam=over&hour=12', splash: true });
+  expect(await wp.run(() => [document.documentElement.classList.contains('wiping'), getComputedStyle(document.getElementById('splash')).display !== 'none'])).toEqual([false, true]);   // the first start: the splash
+  const nav = wp.page.waitForNavigation({ timeout: 120000 });
+  const a = await wp.run(() => { const i = GAME.offer.findIndex(e => !e.fee), e = GAME.offer[i]; e.mins = 4; document.querySelector('#paddock [data-act=tab][data-tab=race]').click(); document.querySelector(`#paddock [data-act=enter][data-i="${i}"]`).click(); return { name: e.name, shut: document.getElementById('wipe').classList.contains('shut'), kept: JSON.parse(sessionStorage.getItem('pw.wipe')) }; });
+  expect(a.shut).toBe(true); expect(a.kept.to).toBe(a.name); expect(a.kept.lb).toBe('NEXT RACE');
+  await nav; await ready(wp);
+  const b = await wp.run(() => ({ mode: GAME.mode, wiping: document.documentElement.classList.contains('wiping'), splash: getComputedStyle(document.getElementById('splash')).display, to: document.querySelector('#wipe .to').textContent, kept: sessionStorage.getItem('pw.wipe') }));
+  expect(b).toEqual({ mode: 'race', wiping: true, splash: 'none', to: a.name, kept: null });
+  await wp.sim(1); expect(await wp.run(() => [document.documentElement.classList.contains('wiping'), document.getElementById('wipe').classList.contains('shut')])).toEqual([false, false]);
+  await wp.page.waitForTimeout(1200); expect(await wp.run(() => document.getElementById('wipe').classList.contains('on'))).toBe(false); expect(errs).toEqual([]);
 });

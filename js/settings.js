@@ -1,0 +1,67 @@
+'use strict';
+/* ===== The settings in a browser (in Wallpaper Engine the wallpaper's properties are the settings) =====
+   As in the sibling wallpapers (../Danger Close js/settings.js; the user, 2026-12-05): every property of project.json (js/properties.js,
+   made by tools/gen_properties.py), fed through the same wallpaperPropertyListener ('web': it is not Wallpaper Engine) and kept in
+   localStorage — but no music: Pit Wall does not listen to it. Below them the save (js/transfer.js), the app (APP, js/main.js), a reset.
+   What the address names wins over what is kept (?cam= ?hud= ?q= ?hour= …). A gear at the top right opens it (body.web makes room for
+   it on a telephone). Left out under automated tests unless the address asks for it with ?cfg: the tests set what they need. */
+(function () {
+  if (CFG.we || window.wallpaperRegisterAudioListener || (navigator.webdriver && !QS.has('cfg'))) return;
+  const KEY = 'pw.settings.v1', SKIP = ['schemecolor', 'savecode', 'saveqr'], URLK = { camera: 'cam', follow: 'follow', labels: 'labels', hud: 'hud', manager: 'manager', wait: 'wait', quality: 'q', timemode: 'hour', fixedhour: 'hour', volume: 'volume' };
+  const store = {
+    load() { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } },
+    save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* storage unavailable */ } },
+    clear() { try { localStorage.removeItem(KEY); localStorage.removeItem('pw.quality'); } catch (e) { /* ignore */ } }
+  };
+  const saved = store.load(), vals = {};
+  for (const [k, p] of Object.entries(WE_PROPERTIES)) if (!SKIP.includes(k)) vals[k] = saved.props && k in saved.props ? saved.props[k] : p.value;
+  if (!(saved.props && 'quality' in saved.props)) try { vals.quality = localStorage.getItem('pw.quality') || vals.quality; } catch (e) { /* the default */ }
+  const persist = () => store.save({ props: vals }), apply = obj => window.wallpaperPropertyListener.applyUserProperties(obj, 'web');
+  const initial = {}; for (const k in vals) if (!QS.has(URLK[k])) initial[k] = { value: vals[k] }; apply(initial);
+
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const condFn = c => { try { return new Function('v', 'return (' + c.replace(/(\w+)\.value/g, 'v["$1"]') + ');'); } catch (e) { return () => true; } };
+  const GROUPS = [[1, 9, 'The race'], [10, 19, 'The team'], [20, 29, 'Picture and time'], [30, 39, 'Sound']];
+
+  /* ---- the drawer ---- */
+  document.body.classList.add('web');
+  const gear = el('button', 'cfg-gear', '⚙'); gear.id = 'cfgGear'; gear.title = 'Settings';
+  const drawer = el('div', 'cfg'); drawer.id = 'cfg';
+  const head = el('div', 'cfg-head'); head.append(el('span', 'cfg-title', 'SETTINGS'), el('span', 'cfg-sub', 'this browser'));
+  const close = el('button', 'cfg-x', '✕'); head.append(close);
+  const body = el('div', 'cfg-body'); drawer.append(head, body); document.body.append(gear, drawer);
+  gear.onclick = () => { drawer.classList.toggle('open'); app(); }; close.onclick = () => drawer.classList.remove('open');
+
+  const rows = [], entries = Object.entries(WE_PROPERTIES).filter(([k]) => !SKIP.includes(k)).sort((a, b) => a[1].order - b[1].order);
+  for (const [g0, g1, gname] of GROUPS) {
+    const items = entries.filter(([, p]) => p.order >= g0 && p.order <= g1); if (!items.length) continue;
+    body.append(el('div', 'cfg-sec', gname));
+    for (const [k, p] of items) {
+      const row = el('div', 'cfg-row'), lab = el('label', 'cfg-lab', p.text); let ctrl, out = null;
+      const set = v => { vals[k] = v; persist(); apply({ [k]: { value: v } }); refresh(); };
+      if (p.type === 'slider') {
+        const step = p.fraction ? Math.pow(10, -(p.precision || 1)) : 1;
+        ctrl = el('input'); Object.assign(ctrl, { type: 'range', min: p.min, max: p.max, step, value: vals[k] }); out = el('span', 'cfg-val', String(vals[k]));
+        ctrl.oninput = () => { out.textContent = ctrl.value; }; ctrl.onchange = () => set(parseFloat(ctrl.value));
+      } else if (p.type === 'bool') { ctrl = el('input'); ctrl.type = 'checkbox'; ctrl.checked = !!vals[k]; ctrl.onchange = () => set(ctrl.checked); row.classList.add('cfg-bool'); }
+      else { ctrl = el('select'); for (const o of p.options) { const op = el('option', null, o.label); op.value = o.value; ctrl.append(op); } ctrl.value = vals[k]; ctrl.onchange = () => set(ctrl.value); }
+      ctrl.classList.add('cfg-ctl'); ctrl.dataset.k = k; row.append(lab, ctrl); if (out) row.append(out); body.append(row);
+      rows.push({ row, cond: p.condition ? condFn(p.condition) : null });
+    }
+  }
+
+  /* the save: out of the game and into it */
+  body.append(el('div', 'cfg-sec', 'Save'));
+  if (SAVEIO.can()) { for (const [a, label] of SAVEIO.rows()) { const b = el('button', 'cfg-btn', label); b.dataset.io = a; b.onclick = () => SAVEIO.act(a); body.append(b); } body.append(el('div', 'cfg-note', SAVEIO.note())); }
+  else { const b = el('button', 'cfg-btn', 'IMPORT FROM A FILE'); b.onclick = () => SAVEIO.act('loadfile'); body.append(b, el('div', 'cfg-note', 'A free race (?seed= in the address) keeps nothing; a save imported here starts the career at the plain address.')); }
+
+  /* the app: installed from here where the browser hands the question over, else from its own menu */
+  const appSec = el('div', 'cfg-sec', 'App'), appBtn = el('button', 'cfg-btn'), appNote = el('div', 'cfg-note', 'Installed, it opens full screen with its own icon, and without a connection once it has run.');
+  appBtn.onclick = () => { appInstall(); setTimeout(app, 500); }; body.append(appSec, appBtn, appNote);
+  function app() { const show = APP.on && !APP.installed; for (const e of [appSec, appBtn, appNote]) e.style.display = show ? '' : 'none'; appBtn.disabled = !APP.ask; appBtn.textContent = APP.ask ? 'INSTALL AS AN APP' : 'INSTALL: IN THE BROWSER’S MENU'; }
+  app();
+
+  const reset = el('button', 'cfg-btn cfg-reset', 'RESET THE SETTINGS'); reset.onclick = () => { store.clear(); location.reload(); }; body.append(reset, el('div', 'cfg-note', 'The settings only: the career stays.'));
+  function refresh() { for (const r of rows) r.row.style.display = !r.cond || r.cond(vals) ? '' : 'none'; }
+  refresh();
+})();

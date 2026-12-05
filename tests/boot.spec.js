@@ -1,6 +1,6 @@
 // The page comes up, draws something and logs no error (WebGL 2 on SwiftShader)
 const { test, expect } = require('./support/harness');
-for (const cam of ['over', 'fly', 'at', 'tv', 'car']) test('the scene is drawn: ' + cam, async ({ wp }) => {
+for (const cam of ['over', 'fly', 'at', 'tv', 'heli', 'car']) test('the scene is drawn: ' + cam, async ({ wp }) => {
   await wp.boot({ query: `?seed=5&len=3&elev=0.6&cx=0.5&hour=14&cam=${cam}&s=600` }); await wp.sim(1);
   const s = await wp.run(() => __t.stats()); expect(s.spread).toBeGreaterThan(40); expect(s.mean[1]).toBeGreaterThan(30);
 });
@@ -52,4 +52,28 @@ test('five minutes of a race, drawn: nothing piles up', async ({ wp }) => {
   test.setTimeout(300000); const errs = []; wp.page.on('pageerror', e => errs.push(e.message)); await wp.boot({ query: '?seed=5&len=3&hour=14&cam=tv&hud=1&mins=30&t=30' });
   const r = await wp.run(() => { const mem = () => ({ g: renderer.info.memory.geometries, t: renderer.info.memory.textures, n: document.querySelectorAll('*').length }); const lap = n => { for (let s = 0; s < n; s++) { for (let i = 0; i < 200; i++) step(0.05); __t.render(); } }; lap(20); const a = mem(); lap(10); return { a, b: mem(), t: ACTION.R.t }; });   // time for the director to have shown the track round once (geometries are counted when first drawn), then as much again
   expect(r.t).toBeGreaterThan(300); expect(r.b.g).toBeLessThanOrEqual(r.a.g + 12); expect(r.b.t).toBeLessThanOrEqual(r.a.t + 6); expect(r.b.n).toBeLessThan(r.a.n + 150); expect(errs).toEqual([]);
+});
+
+/* in a browser the page is installable as an app (the user: as Motherbase): a manifest, icons, a service worker; inside Wallpaper Engine none of it */
+test('in a browser the page is installable as an app; inside Wallpaper Engine it is not', async ({ wp }) => {
+  await wp.boot({ we: false, query: '?app&cam=over' });
+  const m = await wp.run(async () => { const l = document.querySelector('link[rel="manifest"]'); if (!l) return null; const j = await (await fetch(l.href)).json();
+    const icons = await Promise.all(j.icons.map(async i => { const r = await fetch(new URL(i.src, l.href)); const b = new Uint8Array(await r.arrayBuffer()); return [r.ok, b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47, i.sizes]; }));
+    const sw = await fetch('sw.js'), fav = await fetch(document.querySelector('link[rel="icon"]').href); return { name: j.name, start: j.start_url, scope: j.scope, display: j.display, icons, sw: sw.ok && /addEventListener\('fetch'/.test(await sw.text()), fav: fav.ok && /<svg/.test(await fav.text()), on: APP.on, touch: !!document.querySelector('link[rel="apple-touch-icon"]') }; });
+  expect(m).toEqual({ name: 'Pit Wall', start: './', scope: './', display: 'standalone', icons: [[true, true, '192x192'], [true, true, '512x512']], sw: true, fav: true, on: true, touch: true });
+});
+test('no manifest and no service worker inside Wallpaper Engine', async ({ wp }) => {
+  await wp.boot({ query: '?app&cam=over' }); expect(await wp.run(() => [APP.on, !!document.querySelector('link[rel="manifest"]')])).toEqual([false, false]);
+});
+
+/* the cameras (the user, 2026-12-05): the broadcast mixes every camera, the chase behind a car among them; the helicopter alone; both
+   can follow the player's cars only */
+test('cameras: the broadcast mixes its kinds (no chase), the helicopter only itself, behind your car, "only your cars" keeps to them', async ({ wp }) => {
+  test.setTimeout(300000); await wp.boot({ query: '?race=1&mins=20&cam=tv&hour=14' }); await wp.run(() => { const R = ACTION.R; for (let i = 0; i < 3000; i++) RACE.step(R); }); await wp.sim(1);   // (the cars put where the race has them: the posts look for them there)
+  const kinds = (cam, follow) => wp.run(([cam, follow]) => { CFG.cam = cam; CFG.follow = follow; const k = {}, who = new Set(); for (let i = 0; i < 400; i++) { CAMS.cut(); k[CAMS.shot.k] = (k[CAMS.shot.k] || 0) + 1; who.add(!!CAMS.shot.v.c.mine); } return { k, mineOnly: who.size === 1 && who.has(true) }; }, [cam, follow]);
+  const tv = await kinds('tv', 'all'); expect(Object.keys(tv.k).sort()).toEqual(['heli', 'post']); expect(tv.mineOnly).toBe(false);   // behind a car is a camera of its own (the user)
+  const he = await kinds('heli', 'all'); expect(Object.keys(he.k)).toEqual(['heli']);
+  const mt = await kinds('tv', 'mine'); expect(mt.mineOnly).toBe(true); const mh = await kinds('heli', 'mine'); expect(mh.mineOnly).toBe(true);
+  await wp.run(() => { CFG.cam = 'heli'; CFG.follow = 'all'; CAMS.shot = null; }); await wp.sim(2); expect(await wp.run(() => [CAMS.shot.k, camera.position.y - CAMS.shot.v.y > 5])).toEqual(['heli', true]);
+  await wp.run(() => wallpaperPropertyListener.applyUserProperties({ camera: { value: 'car' } })); await wp.sim(2); expect(await wp.run(() => [CFG.cam, CAMS.shot.k, CAMS.shot.v.c.mine, camera.position.distanceTo(CAMS.shot.v.b.elements.length ? new THREE.Vector3().setFromMatrixPosition(CAMS.shot.v.b) : camera.position) < 12])).toEqual(['car', 'own', true, true]);
 });

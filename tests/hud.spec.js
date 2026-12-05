@@ -12,9 +12,46 @@ test('the HUD shows the race', async ({ wp }) => {
   expect(errs).toEqual([]);
 });
 
-/* the user's telephone: held upright the HUD lay on top of itself */
-for (const [w, h] of [[412, 915], [915, 412], [980, 2000]]) test(`on a screen ${w} by ${h} no part of the HUD covers another`, async ({ wp }) => {
+/* the user's telephone: held upright the HUD lay on top of itself; then, drawn smaller, it was as small as a desktop's ("desktop site"
+   changed nothing). A telephone has a layout of its own at full size (body.phone); "desktop site" (980 wide) gets the desktop's. */
+for (const [w, h, phone] of [[412, 915, 1], [360, 640, 1], [915, 412, 1], [800, 360, 1], [980, 2000, 0], [1280, 720, 0]]) test(`on a screen ${w} by ${h} no part of the HUD covers another`, async ({ wp }) => {
   await wp.page.setViewportSize({ width: w, height: h }); await wp.boot({ query: '?seed=9&mins=20&t=200&cam=tv&hud=1' }); await wp.run(() => RACE.alarm(ACTION.R, null, 300)); await wp.sim(2);
-  const r = await wp.run(() => { const B = ['.top', '.tower', '.map', '.side'].map(k => { const b = document.querySelector('#hud ' + k).getBoundingClientRect(); return [k, b.left, b.top, b.right, b.bottom]; }), hit = []; for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) { const a = B[i], b = B[j]; if (a[1] < b[3] - 1 && b[1] < a[3] - 1 && a[2] < b[4] - 1 && b[2] < a[4] - 1) hit.push(a[0] + ' over ' + b[0]); } return { hit, out: B.filter(b => b[1] < -1 || b[3] > innerWidth + 1 || b[4] > innerHeight + 1).map(b => b[0]) }; });
-  expect(r.hit).toEqual([]); expect(r.out).toEqual([]);
+  const r = await wp.run(() => { const B = ['.top', '.tower', '.map', '.side'].map(k => { const b = document.querySelector('#hud ' + k).getBoundingClientRect(); return [k, b.left, b.top, b.right, b.bottom]; }), hit = []; for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) { const a = B[i], b = B[j]; if (a[1] < b[3] - 1 && b[1] < a[3] - 1 && a[2] < b[4] - 1 && b[2] < a[4] - 1) hit.push(a[0] + ' over ' + b[0]); } return { hit, out: B.filter(b => b[1] < -1 || b[3] > innerWidth + 1 || b[4] > innerHeight + 1).map(b => b[0]), phone: document.body.classList.contains('phone'), zoom: +getComputedStyle(document.getElementById('hud')).zoom, font: parseFloat(getComputedStyle(document.querySelector('#hud .tower .r')).fontSize) }; });
+  expect(r.hit).toEqual([]); expect(r.out).toEqual([]); expect(r.phone).toBe(!!phone); if (phone) { expect(r.zoom).toBe(1); expect(r.font).toBeGreaterThanOrEqual(12); }
+});
+
+/* the base on a telephone: the strip at full size inside the screen, its buttons big enough for a finger, every panel under it and
+   inside the screen, its contents scrolled, not cut */
+for (const [w, h] of [[412, 915], [360, 640], [915, 412]]) test(`the base on a telephone ${w} by ${h}`, async ({ wp }) => {
+  test.setTimeout(300000); await wp.page.setViewportSize({ width: w, height: h }); await wp.boot({ query: '?cam=over&hour=12' }); await wp.sim(0.5);
+  const S = await wp.run(() => { const s = document.querySelector('#paddock .strip'), b = s.getBoundingClientRect(), tabs = [...s.querySelectorAll('.tabs button')].map(e => e.getBoundingClientRect()); return { zoom: +getComputedStyle(s).zoom, l: b.left, r: b.right, bottom: b.bottom, tab: Math.min(...tabs.map(t => t.height)), out: tabs.filter(t => t.right > innerWidth || t.left < 0).length, font: parseFloat(getComputedStyle(s.querySelector('span:nth-child(2)')).fontSize) }; });
+  expect(S.zoom).toBe(1); expect(S.l).toBeGreaterThanOrEqual(0); expect(S.r).toBeLessThanOrEqual(w); expect(S.tab).toBeGreaterThanOrEqual(30); expect(S.out).toBe(0); expect(S.font).toBeGreaterThanOrEqual(13);
+  for (const tab of ['race', 'team', 'cars', 'base', 'series']) {
+    const P = await wp.run(k => { document.querySelector(`#paddock [data-act=tab][data-tab=${k}]`).click(); PADDOCK.draw(); const p = document.querySelector('#paddock .pad').getBoundingClientRect(), s = document.querySelector('#paddock .strip').getBoundingClientRect(), b = document.querySelector('#paddock .pad .body'); return { top: p.top, bottom: p.bottom, left: p.left, right: p.right, strip: s.bottom, scroll: b.scrollHeight <= b.clientHeight + 1 || getComputedStyle(b).overflowY === 'auto' }; }, tab);
+    expect(P.top, tab).toBeGreaterThanOrEqual(P.strip - 1); expect(P.bottom, tab).toBeLessThanOrEqual(h + 1); expect(P.left, tab).toBeGreaterThanOrEqual(0); expect(P.right, tab).toBeLessThanOrEqual(w + 1); expect(P.scroll, tab).toBe(true);
+  }
+});
+
+/* the drivers' labels (js/labels.js; the user, 2026-12-05): over the cars near enough, place, driver, team; off by the property; in the
+   overview only the player's cars, always */
+test('drivers’ labels: over the cars in the picture, off when asked, the player’s in the overview', async ({ wp }) => {
+  test.setTimeout(300000); await wp.boot({ query: '?race=1&mins=10&cam=tv&hud=1&hour=14' }); await wp.run(() => { const R = ACTION.R; for (let i = 0; i < 2500; i++) RACE.step(R); }); await wp.sim(1);
+  const seen = () => wp.run(() => [...document.querySelectorAll('#tags .dl:not(.off)')].map(e => ({ pos: +e.querySelector('.ps').textContent, nm: e.querySelector('.nm').textContent, tm: e.querySelector('.tm').textContent, me: e.classList.contains('me'), line: parseFloat(e.querySelector('.ln').style.height) })));
+  let a = []; for (let i = 0; i < 30 && !a.length; i++) { await wp.sim(1); a = await seen(); }   // the director's next shot may be from far off
+  expect(a.length).toBeGreaterThan(0); expect(a.length).toBeLessThanOrEqual(4);
+  for (const l of a) { expect(l.pos).toBeGreaterThan(0); expect(l.nm).toMatch(/^[A-Z]\. \S+/); expect(l.tm.length).toBeGreaterThan(2); expect(l.line).toBeGreaterThanOrEqual(8); }
+  const at = () => wp.run(() => [...document.querySelectorAll('#tags .dl:not(.off)')].map(e => [e.querySelector('.bx').style.transform, e.querySelector('.ln').style.transform]));
+  await wp.run(() => { CAMS.shot.T = 999; }); const b0 = await at(); await wp.sim(0.5); const b1 = await at();   // one shot: the box stands, the line follows its car
+  expect(b1.length).toBeGreaterThan(0); expect(b1.some(([bx], i) => b0[i] && bx === b0[i][0])).toBe(true); expect(b1.some(([, ln], i) => b0[i] && ln !== b0[i][1])).toBe(true);
+  await wp.run(() => wallpaperPropertyListener.applyUserProperties({ labels: { value: false } })); await wp.sim(0.6); expect((await seen()).length).toBe(0);
+  await wp.run(() => wallpaperPropertyListener.applyUserProperties({ camera: { value: 'over' } })); await wp.sim(0.6);
+  const o = await seen(); expect(o.length).toBe(2); expect(o.every(l => l.me)).toBe(true);
+  await wp.run(() => wallpaperPropertyListener.applyUserProperties({ hud: { value: false } })); await wp.sim(0.6); expect((await seen()).length).toBe(0);
+});
+
+/* "while you were away" from ten minutes away; back sooner, nothing is said */
+test('"while you were away" only after ten minutes', async ({ wp }) => {
+  await wp.boot({ query: '?seed=9&mins=30&t=200&cam=tv&hud=1' }); await wp.sim(0.5);
+  await wp.run(() => GAME.catchUp(420)); await wp.sim(0.5); expect(await wp.run(() => !!document.querySelector('#hud .panel.away'))).toBe(false);
+  await wp.run(() => GAME.catchUp(700)); await wp.sim(0.5); expect(await wp.run(() => !!document.querySelector('#hud .panel.away'))).toBe(true);
 });

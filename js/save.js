@@ -109,8 +109,14 @@ const SAVE = {
     if (!m) return { error: 'format' };
     let data; try { data = this.unb64(m[1]); } catch (e) { return { error: 'format' }; }
     if (this.sum(data) !== m[2]) return { error: 'checksum' };
-    let state; try { state = this.migrated(JSON.parse(data)); } catch (e) { return { error: 'state' }; }
+    let state; try { state = this.clean(this.migrated(JSON.parse(data))); } catch (e) { return { error: 'state' }; }
     return valid && !valid(state) ? { error: 'state' } : { state };
+  },
+  /* A code may come from anybody (a link, a file): what the game writes into the page from it (names of teams, events, people) must not
+     be markup. No name the game makes has < > " ' ` in it: in a code from outside they are taken out, wherever they stand. */
+  clean(o) {
+    if (typeof o === 'string') return o.replace(/[<>"'`]/g, ''); if (!o || typeof o !== 'object') return o;
+    for (const k of Object.keys(o)) o[k] = this.clean(o[k]); return o;
   }
 };
 /* the state's own migrations (js/sim.js) */

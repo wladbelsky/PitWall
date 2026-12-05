@@ -68,7 +68,7 @@ test('in a browser the settings list every property, feed the same listener, kee
     return { gear: !!document.getElementById('cfgGear'), web: document.body.classList.contains('web'), we: CFG.we, missing, manager: CFG.manager, waitHidden: ctl('wait').closest('.cfg-row').style.display === 'none', hourHidden: ctl('fixedhour').closest('.cfg-row').style.display === 'none', kept: JSON.parse(localStorage.getItem('pw.settings.v1')).props.manager, io: document.querySelectorAll('#cfg [data-io]').length };
   });
   expect(r).toEqual({ gear: true, web: true, we: false, missing: [], manager: 'off', waitHidden: true, hourHidden: true, kept: 'off', io: 6 });
-  await wp.boot({ we: false, query: '?cam=over&hour=12&cfg' }); expect(await wp.run(() => [CFG.manager, CFG.camWant || CFG.cam])).toEqual(['off', 'over']);   // kept; the camera the address names wins
+  await wp.boot({ we: false, query: '?cam=over&hour=12&cfg' }); expect(await wp.run(() => [CFG.manager, CFG.cam])).toEqual(['off', 'over']);   // kept; the camera the address names wins
 });
 test('no settings drawer inside Wallpaper Engine', async ({ wp }) => { await wp.boot({ query: '?cam=over&hour=12&cfg' }); expect(await wp.run(() => [!!document.getElementById('cfgGear'), document.body.classList.contains('web')])).toEqual([false, false]); });
 
@@ -79,4 +79,10 @@ test('at night the lamps glow where they are: two at the front, two at the back'
   expect(r.n).toBe(true); const [f1, f2, b1, b2] = r.pts;
   expect(f1[0]).toBeCloseTo(r.P.f[0], 0); expect(f2[0]).toBeCloseTo(r.P.f[0], 0); expect(Math.abs(f1[1] - f2[1])).toBeCloseTo(2 * r.P.f[2], 0); expect(Math.abs(f1[1] + f2[1])).toBeLessThan(0.2);   // (the body's own matrix: it leans and pitches a little)
   expect(b1[0]).toBeLessThan(-1.5); expect(Math.abs(b1[1] - b2[1])).toBeGreaterThan(0.6); expect(r.P.f[2]).toBeGreaterThan(0.5);
+});
+
+test('the import question shows a hostile save as text', async ({ wp }) => {
+  await wp.boot({ we: false, query: '?cam=over&hour=12' });
+  const r = await wp.run(() => { const S = GAME.state(); S.team = Object.assign({}, S.team, { name: 'X<img src=x onerror="window.__x=1">', races: '<img src=x onerror="window.__x=2">' }); S.event = { name: '<b>E</b>' }; S.mode = 'race'; SAVEIO.ask(S, 'PW1.x.00000000'); return { img: document.querySelectorAll('#ask img, #ask b:not(.x)').length, text: document.querySelector('#ask .nm').textContent }; });
+  await wp.page.waitForTimeout(200); expect(r.img).toBe(0); expect(r.text).toBe('X<img src=x onerror="window.__x=1">'); expect(await wp.run(() => window.__x)).toBe(undefined);
 });

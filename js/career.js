@@ -51,7 +51,10 @@ const CAREER = {
     while (t.sponsors.length < t.slots && t.pitch.length) { let b = 0, bv = -1; t.pitch.forEach((p, i) => { const v = p.per * p.races + p.bonus * (p.goal.k === 'win' ? 0.15 : 0.5); if (v > bv) { bv = v; b = i; } }); this.sign(t, b); }
     const L = this.next(t); if (L && this.can(t) && t.money - L.fee >= 20000) this.upgrade(t);
   },
-  enter(t, ev) { t.money -= ev.fee; ev.paid = ev.fee; },
+  /* what the series gave after the race was settled (js/rivals.js: reputation for finishing ahead of the rival, the season's prize and
+     reputation at its end) counted in the race's own sums too — its result, the paddock, "while you were away" (the review of 2026-12-05) */
+  fold(t, out, Q) { const rep = (Q.beat ? SEASON.rival : 0) + (Q.season ? Q.season.rep : 0), cash = Q.season ? Q.season.prize : 0, h = t.hist && t.hist[0]; out.rep += rep; out.season = cash; out.series = Q; t.earned += cash; if (h) { h.rep += rep; h.sum += cash; } return out; },
+  enter(t, ev) { t.money -= ev.fee; ev.paid = ev.fee; WORLD.keep(t, ev); },
 
   /* ---- after a race ---- */
   /* res: the player's cars, [{ pos, done }] of a field of n. → what it brought */
@@ -72,7 +75,7 @@ const CAREER = {
   /* the results of a race the screen never showed (time away, more than the race in progress): by the drivers' ratings and luck */
   quick(t, ev) {
     const r = mulberry32(ev.seed * 613 + 11), E = ENTRY.roll(ev.es || ev.seed, ev.n, [0, 1].map(k => PEOPLE.score(PEOPLE.lineup(t, k))), ev.str, t.world ? WORLD.field(t, ev) : undefined), dnf = 0.05 * (ev.mins / 60) ** 0.3, g = () => (r() + r() + r() - 1.5) * 0.2;
-    const sc = E.map((e, i) => ({ i, mine: e.mine, s: r() < dnf ? -9 : e.rating + g() })).sort((a, b) => b.s - a.s), all = sc.map((c, k) => ({ tid: E[c.i].tid, mine: c.mine, pos: k + 1, done: c.s > -9 })), out = this.settle(t, ev, all.filter(c => c.mine)); out.series = WORLD.score(t, all);
+    const sc = E.map((e, i) => ({ i, mine: e.mine, s: r() < dnf ? -9 : e.rating + g() })).sort((a, b) => b.s - a.s), all = sc.map((c, k) => ({ tid: E[c.i].tid, mine: c.mine, pos: k + 1, done: c.s > -9 })), out = this.fold(t, this.settle(t, ev, all.filter(c => c.mine)), WORLD.score(t, all));
     return { ev, out };
   },
 

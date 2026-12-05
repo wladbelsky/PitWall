@@ -55,3 +55,9 @@ test('"while you were away" only after ten minutes', async ({ wp }) => {
   await wp.run(() => GAME.catchUp(420)); await wp.sim(0.5); expect(await wp.run(() => !!document.querySelector('#hud .panel.away'))).toBe(false);
   await wp.run(() => GAME.catchUp(700)); await wp.sim(0.5); expect(await wp.run(() => !!document.querySelector('#hud .panel.away'))).toBe(true);
 });
+
+/* back after a short while, the race over meanwhile: no "while you were away", but its result (the review of 2026-12-05) */
+test('a race that ended in a short absence still shows its result', async ({ wp }) => {
+  await wp.boot({ query: '?seed=9&mins=4&t=200&cam=tv&hud=1' }); await wp.sim(0.5);
+  expect(await wp.run(() => { GAME.catchUp(500); return ACTION.R.t < 300; })).toBe(true); await wp.sim(0.5); expect(await wp.run(() => [!!document.querySelector('#hud .panel.result'), !!document.querySelector('#hud .panel.away')])).toEqual([true, false]);   // (a new race under way: the one that ended is behind it)
+});

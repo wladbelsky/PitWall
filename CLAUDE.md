@@ -168,6 +168,14 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 - **One language: English** (the user: no other languages).
 - Free mode (`?seed ?t ?fresh`, not `?career=1`): one track, the race again and again, nothing saved — the tests and the review sheets. `?noreload`: a pick saves but does not reload.
 
+### What the review of 2026-12-05 (the second) put right (keep it so)
+- A save code from outside is cleaned of `< > " ' \`` in every string (`SAVE.clean`) and the import question writes everything as text: a link with a save could otherwise run script on the hosted page.
+- An entered event keeps its field (`ev.field`: team, model, strength; `WORLD.keep` in `CAREER.enter`) and a car keeps its team (`tid` in `KEEP`): a race loaded again after the season's end is the race that was run.
+- The graphics card is probed as the renderer asks for it (`powerPreference: 'high-performance'`, the context let go): a PC with a card and Intel graphics in its processor is not given the low preset.
+- Level on points the stronger team first, the player's by its drivers (`PEOPLE.strength`); `WORLD.prize` is the one season-prize formula. What the series gives after the race (the rival's +2, the season's prize and reputation) is folded into the race's own sums (`CAREER.fold`).
+- A race that ended in a short absence (under `AWAY_MIN`) still shows its result. `SIM.ahead`: a lap crossed in the pit lane counts (a leader who stopped there never took the flag), and past the end a stop for fuel puts in two laps' worth (it put in none and came again every lap).
+- The "Save QR image" property is marked read only when a save was found in the picture.
+
 ### What the review of 2026-12-06 put right (keep it so)
 - The order at the flag goes **by laps, then by the time at the line** (`RACE.order`); the race is over when everybody running has taken the flag, and whoever has not in a lap and a third is classified where he is (`RACE.flagged`) — a car on the road is never a retirement.
 - What came off a car is looked for where it lies (`bits`: `p` must agree with `s`). `c.wait` runs down (it was hidden behind a comment).
@@ -243,7 +251,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=67`.
+  (WE's CEF caches aggressively). Current: `v=68`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

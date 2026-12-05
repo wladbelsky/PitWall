@@ -8,7 +8,7 @@ test('every script and stylesheet carries the same cache-buster, the one CLAUDE.
   expect(vs.length).toBeGreaterThan(5); expect(new Set(vs).size, 'one version on all tags').toBe(1); expect(read('CLAUDE.md')).toContain('Current: `v=' + vs[0] + '`');
 });
 test('CLAUDE.md lists the scripts in the order index.html loads them', () => {
-  const order = [...read('index.html').matchAll(/src="js\/([\w-]+)\.js/g)].map(m => m[1]).filter(n => n !== 'three.min' && n !== 'qrcode');   // the vendored libraries expect(read('CLAUDE.md')).toContain('`' + order.join(' → ') + '`');
+  const order = [...read('index.html').matchAll(/src="js\/([\w-]+)\.js/g)].map(m => m[1]).filter(n => n !== 'three.min' && n !== 'qrcode'); expect(read('CLAUDE.md')).toContain('`' + order.join(' → ') + '`');   // (the vendored libraries are not listed)
 });
 test('the vendored three.js is the version in package.json', () => { expect(read('js/three.min.js').slice(0, 200)).toContain('(' + JSON.parse(read('package.json')).devDependencies.three + ')'); });
 /* Lines here are long, with many statements; a `// note` put in the middle of one hides the rest of it from the interpreter,
@@ -17,6 +17,6 @@ test('the vendored three.js is the version in package.json', () => { expect(read
 test('no statement is hidden behind a line comment', () => {
   const bad = [], files = [...fs.readdirSync(path.join(root, 'js')).map(f => 'js/' + f), ...fs.readdirSync(path.join(root, 'tests')).map(f => 'tests/' + f), 'tools/preview.spec.js'];   // the tests too: one hid its own step
   for (const f of files) { if (!f.endsWith('.js') || f === 'js/three.min.js' || f === 'js/qrcode.js') continue;
-    read(f).split('\n').forEach((l, n) => { const t = l.trim(); if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) return; for (const m of l.matchAll(/(?<![:'"`/])\/\/[ \t]/g)) { const tail = l.slice(m.index + m[0].length); if (/;\s*(const |let |if \(|for \(|this\.|return |[A-Za-z_.]+\([^)]*\);)/.test(tail) || /(\b(if|for|while) \(|[A-Za-z_\]\)] [-+*\/]?= ).*;\s*$/.test(tail) || /\b(await )?[A-Za-z_$][\w$.]*\([^()]*\);\s*$/.test(tail)) { bad.push(`${f}:${n + 1}`); break; } } }); }
+    read(f).split('\n').forEach((l, n) => { const t = l.trim(); if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) return; for (const m of l.matchAll(/(?<![:'"`/])\/\/[ \t]/g)) { const tail = l.slice(m.index + m[0].length); if (/;\s*(const |let |if \(|for \(|this\.|return |[A-Za-z_.]+\([^)]*\);)/.test(tail) || /(\b(if|for|while) \(|[A-Za-z_\]\)] [-+*\/]?= ).*;\s*$/.test(tail) || /\b(await )?[A-Za-z_$][\w$.]*\(.*\)\s*;\s*$/.test(tail) || /\b(continue|break)\s*;/.test(tail)) { bad.push(`${f}:${n + 1}`); break; } } }); }
   expect(bad).toEqual([]);
 });

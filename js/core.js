@@ -21,7 +21,9 @@ if (QS.has('follow')) CFG.follow = QS.get('follow'); if (QS.has('labels')) CFG.l
 /* Two presets until stage 13 gives the player the choice. low: a telephone (found by its coarse pointer and small screen; ?q=low anywhere):
    no multisampling — measured, it was more than half of every frame — smaller shadow maps, fewer pixels. ?q=high forces the full picture. */
 /* the graphics card by its name, where the browser tells it: integrated graphics get the low preset too (the user's basic PC is an Intel UHD 770) */
-function integratedGPU() { try { const g = document.createElement('canvas').getContext('webgl'), e = g && g.getExtension('WEBGL_debug_renderer_info'), n = e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; return /Intel/i.test(n) && /(UHD|HD Graphics|Iris)/i.test(n) && !/Arc/i.test(n); } catch (q) { return false; } }
+/* asked as the renderer asks (high-performance): a PC with a graphics card and Intel graphics in its processor is judged by the card, not by
+   the processor's (the review of 2026-12-05: the RTX 5080's PC could have got the low preset); the probe's context is let go at once */
+function integratedGPU() { try { const g = document.createElement('canvas').getContext('webgl', { powerPreference: 'high-performance' }), e = g && g.getExtension('WEBGL_debug_renderer_info'), n = e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; const lose = g && g.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); return /Intel/i.test(n) && /(UHD|HD Graphics|Iris)/i.test(n) && !/Arc/i.test(n); } catch (q) { return false; } }
 CFG.low = CFG.quality === 'low' || CFG.quality === 'auto' && (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900 || integratedGPU());
 if (CFG.low) Object.assign(CFG, { samples: 0, shadowMap: 1024, dpr: 1.25 }); if (QS.has('aa')) CFG.samples = +QS.get('aa') || 0;
 

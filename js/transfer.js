@@ -37,9 +37,10 @@ const SAVEIO = {
   offer(code) { const r = SAVE.importCode(code, s => SIM.valid(s)); if (!r.state) { this.say(this.why(r.error)); return r; } this.ask(r.state, code); return r; },
   ask(S, code) {
     if (!this.askEl) { const e = this.askEl = document.createElement('div'); e.id = 'ask'; e.hidden = true; document.body.appendChild(e); e.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (!b) return; e.hidden = true; if (b.dataset.a === 'yes' && this.code) { const r = GAME.importCode(this.code); if (!r.state) this.say(this.why(r.error)); } this.code = null; }); }
-    const t = S.team, W = t && t.world, where = S.mode === 'race' && S.event ? (S.race ? 'racing at ' : 'after ') + S.event.name : 'at the base';
-    this.code = code; this.askEl.innerHTML = `<div class="box"><div class="t">IMPORT THIS SAVE?</div><div class="nm">${t ? t.name.replace(/[<>&]/g, '') : 'A team'}</div>`
-      + (t ? `<div class="sub">${CAREER.money(t.money)} · licence ${LICENCE[t.lic].name} · reputation ${t.rep} · ${t.races} ${t.races === 1 ? 'race' : 'races'}${W ? ` · season ${W.season}, round ${W.round}` : ''} · ${where}.</div>` : '')
+    const t = S.team, W = t && t.world, e = x => String(x == null ? '' : x).replace(/[&<>"'`]/g, ch => '&#' + ch.charCodeAt(0) + ';'), n = x => Number(x) || 0, L = t && LICENCE[n(t.lic)];   // everything from the code is text here, never markup
+    const where = S.mode === 'race' && S.event ? (S.race ? 'racing at ' : 'after ') + e(S.event.name) : 'at the base';
+    this.code = code; this.askEl.innerHTML = `<div class="box"><div class="t">IMPORT THIS SAVE?</div><div class="nm">${t ? e(t.name) : 'A team'}</div>`
+      + (t ? `<div class="sub">${CAREER.money(n(t.money))} · licence ${L ? L.name : '?'} · reputation ${n(t.rep)} · ${n(t.races)} ${n(t.races) === 1 ? 'race' : 'races'}${W ? ` · season ${n(W.season)}, round ${n(W.round)}` : ''} · ${where}.</div>` : '')
       + '<div class="sub">Your present career is kept as a backup.</div><div class="two"><button data-a="yes">IMPORT</button><button data-a="no" class="ghost">CANCEL</button></div></div>';
     this.askEl.hidden = false;
   },
@@ -91,6 +92,8 @@ const SAVEIO = {
   pickImage() { if (!this.imgIn) { const i = this.imgIn = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.id = 'saveQr'; i.style.display = 'none'; i.onchange = () => { const f = i.files && i.files[0]; if (f) createImageBitmap(f).then(b => this.fromImage(b), () => this.say('That picture could not be opened.')); }; document.body.appendChild(i); } this.imgIn.value = ''; this.imgIn.click(); },
   /* Wallpaper Engine's "Save QR image" property: a picture picked there is read once */
   qrProp(path) { path = String(path || ''); if (path) this.qrPend = path; },
-  read(path) { let was = null; try { was = localStorage.getItem('pw.prop.saveqr'); } catch (e) { /* read again */ } if (was === path) return; try { localStorage.setItem('pw.prop.saveqr', path); } catch (e) { /* read again next time */ }
-    const im = new Image(); im.onload = () => this.fromImage(im); im.onerror = () => this.say('The QR picture could not be opened.'); im.src = /^(file|https?|data|blob):/.test(path) ? path : 'file:///' + path.replace(/\\/g, '/'); }
+  /* marked as read only once a save was found in it: a picture that could not be read is tried again at the next start (the review of 2026-12-05) */
+  read(path) { let was = null; try { was = localStorage.getItem('pw.prop.saveqr'); } catch (e) { /* read again */ } if (was === path) return;
+    const done = r => { if (r && !r.error) try { localStorage.setItem('pw.prop.saveqr', path); } catch (e) { /* read again next time */ } };
+    const im = new Image(); im.onload = () => this.fromImage(im).then(done); im.onerror = () => this.say('The QR picture could not be opened.'); im.src = /^(file|https?|data|blob):/.test(path) ? path : 'file:///' + path.replace(/\\/g, '/'); }
 };

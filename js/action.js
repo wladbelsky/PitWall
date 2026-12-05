@@ -48,7 +48,7 @@ const GAME = {
   /* a race of the career is over: what it brought, what comes next; the result, then home */
   over(R) {
     if (this.free || ACTION.ev.test) { ACTION.restart(); return; } if (this.event.done) return; const res = R.cars.filter(c => c.mine).map(c => ({ pos: c.pos, done: c.done }));
-    this.sum = CAREER.settle(this.team, this.event, res); this.sum.series = WORLD.score(this.team, R.cars.map(c => ({ tid: c.tid, pos: c.pos, done: c.done }))); this.sum.rows = HUD.result(R).filter(r => r.pos <= 3 || r.mine); this.event.done = true; this.offer = CAREER.offers(this.team); this.waitT = this.T(); this.homeT = HOME_T;
+    this.sum = CAREER.fold(this.team, CAREER.settle(this.team, this.event, res), WORLD.score(this.team, R.cars.map(c => ({ tid: c.tid, pos: c.pos, done: c.done })))); this.sum.rows = HUD.result(R).filter(r => r.pos <= 3 || r.mine); this.event.done = true; this.offer = CAREER.offers(this.team); this.waitT = this.T(); this.homeT = HOME_T;
     if (!this.catching) { this.save(); HUD.finish(R); }
   },
   /* after a race: the paddock over the track it was raced on */
@@ -94,7 +94,7 @@ const GAME = {
     }
     BASE.tick(t, Date.now()); return false;
   },
-  line(ev, out) { return { name: ev.name, mins: ev.mins, n: ev.n, res: out.res, sum: out.prize + out.pay + out.bonus.reduce((a, b) => a + b.sum, 0) - (ev.paid || 0) - (out.wages || 0), rep: out.rep }; },
+  line(ev, out) { return { name: ev.name, mins: ev.mins, n: ev.n, res: out.res, sum: out.prize + out.pay + out.bonus.reduce((a, b) => a + b.sum, 0) + (out.season || 0) - (ev.paid || 0) - (out.wages || 0), rep: out.rep }; },
   tick(dt) {
     if ((this.saveT -= dt) <= 0) this.save(); if (!this.team || this.leaving) return;
     const k = BASE.tick(this.team, Date.now()); if (k) { if (this.mode === 'base') HQV.sync(); else HUD.say(ACTION.R, 'pw', HQ[k].label + ' level ' + BASE.lv(this.team, k) + ' is ready'); this.save(); }

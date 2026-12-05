@@ -63,6 +63,7 @@ const SIM = {
   plan(R, c) {
     if (c.done || c.sc || R.flag === 'grid' || R.flag === 'end') return null; const T = R.T, left = R.len - (R.t - R.go), lap = T.lap / Math.max(0.8, this.pace(R, c)), wet = R.w.wet, cheap = R.flag === 'sc' || R.flag === 'fcy' || R.flag === 'in', sp = c.kit || { speed: 0.5, care: 0.5, strat: 0.5 }, st = sp.strat;
     if (left < lap * 0.6 && c.fuel > T.L * this.burn(c) * 0.7 && (1 - c.wear) * TYRE[c.tyre].km * 1000 / T.L / this.rub(R, c) > 2) return null;   // the last lap: whatever it takes
+    // fuel for what is left and the lap after it, and never less than two laps: past the end a stop for fuel put in none and came again every lap (2026-12-05)
     const fuel = c.fuel / (T.L * this.burn(c)), tyre = (1 - c.wear) * TYRE[c.tyre].km * 1000 / T.L / this.rub(R, c), slicks = c.tyre !== 'W', why = [];
     // tyres: the lap after the flag and the lap back to the pits are driven too
     if (fuel < 1.6) why.push('fuel'); if (tyre < 1.75 && tyre < left / lap + 2.3) why.push('tyres'); if (slicks ? wet > lerp(0.42, 0.26, st) : wet < 0.12 && R.w.rain < 0.05) why.push('weather'); if (c.hurt > 0.55) why.push('repair');
@@ -70,7 +71,7 @@ const SIM = {
     if (!why.length && cheap) { const soon = Math.min(fuel, tyre, (STINT - c.stint) / lap); if (soon < Math.max(6, (R.len / lap) * 0.25) && left > lap * 3 || R.must > c.stops && R.t - R.go > R.len * 0.28) why.push('cheap'); }
     if (!why.length) return null;
     const dry = wet < 0.25 && R.w.rain < 0.1, tyres = why.includes('tyres') || why.includes('weather') || why.includes('cheap') || c.wear > 0.45 || (c.tyre === 'W') === dry, t = !tyres ? null : dry ? (left > 3600 ? 'M' : left > 1500 ? 'S' : 'S') : 'W';
-    const kg = clamp(this.need(R, c, Math.min(left + lap, STINT * 1.15)) * 1.04 + 2 - c.fuel, 0, FUEL.tank - c.fuel), swap = c.crew.length > 1 && (c.stint > STINT * 0.55 || why.includes('driver'));
+    const kg = clamp(this.need(R, c, Math.min(Math.max(left + lap, lap * 2), STINT * 1.15)) * 1.04 + 2 - c.fuel, 0, FUEL.tank - c.fuel), swap = c.crew.length > 1 && (c.stint > STINT * 0.55 || why.includes('driver'));
     const slip = RACE.rnd(R) < 0.12 * (1 - sp.care);   // a wheel nut that sticks: the crew's care
     return { why, tyre: t, fuel: kg, swap, slip, hold: 3 + Math.max(kg / (FUEL.rate * lerp(0.9, 1.1, sp.speed)), t ? 15 * lerp(1.3, 0.8, sp.speed) : 0, swap ? 10 : 0, c.hurt > 0.3 ? (12 + c.hurt * 14) * (sp.fix || 1) : 0) + (slip ? 3 + RACE.rnd(R) * 9 : 0) };
   },
@@ -81,6 +82,7 @@ const SIM = {
   ahead(R, secs) {
     const T = R.T, P = T.pit, dt = 2, rnd = () => RACE.rnd(R), L = T.L; if (R.flag === 'grid') { R.t = Math.max(R.t, R.go); R.flag = 'green'; for (const c of R.cars) c.mode = 'race'; }
     for (const c of R.all) if (c.mode === 'free' || c.mode === 'back') c.mode = 'race'; R.deb.length = 0;
+    // the line is crossed in the pit lane: that lap counts too, else a leader who stops there never takes the flag (2026-12-05)
     // a car in the pit lane when the screen went: what is left of its stop is time lost, then it is out on the road
     for (const c of R.cars) if (c.mode === 'pit' && !(c.lost > 0)) { this.fixS(R, c); const ss = clamp(c.ss, P.a0, P.a1); c.at = c.p - (ss - P.a0); c.lost = Math.max(1, (P.a1 - ss) / 19 + (c.pit === 1 ? Math.max(0, c.hold - c.stop) : c.pit ? 0 : c.hold || 10)); }
     if (R.flag !== 'sc' && R.flag !== 'in') this.home(R);
@@ -88,7 +90,7 @@ const SIM = {
       R.t += dt; this.weather(R, dt); const f = R.flag, slow = f === 'fcy' ? 0.45 : f === 'sc' || f === 'in' ? 0.62 : 1;
       if ((f === 'sc' || f === 'in' || f === 'fcy') && R.t > R.clearT) { if (f !== 'fcy') { this.bunch(R); this.home(R); } R.flag = 'green'; }
       for (const c of R.cars) {
-        if (c.mode === 'out' || c.mode === 'gone') continue; if (c.lost > 0) { c.lost -= dt; if (c.lost <= 0 && c.mode === 'pit') { this.serve(R, c); c.mode = 'race'; c.p = c.at + (P.a1 - P.a0); } continue; }
+        if (c.mode === 'out' || c.mode === 'gone') continue; if (c.lost > 0) { c.lost -= dt; if (c.lost <= 0 && c.mode === 'pit') { this.serve(R, c); c.mode = 'race'; c.p = c.at + (P.a1 - P.a0); if (Math.floor(c.p / L) > Math.floor(c.at / L)) this.lap(R, c, c.at); } continue; }
         const v = L / (T.lap * 1.045) * this.pace(R, c) * (c.done ? 0.62 : slow) * lerp(1, 0.86, R.wet * 0.9) * (1 + (rnd() - 0.5) * 0.01), was = c.p; c.p += v * dt; this.use(R, c, v * dt, dt); this.fixS(R, c);
         if (this.crossed(T, was, c.p, P.a0 - 300)) c.call = this.plan(R, c);
         if (c.call && this.crossed(T, was, c.p, P.a0)) { c.mode = 'pit'; c.at = c.p - (c.p - was) * 0; c.lost = (P.a1 - P.a0) / 19 - (P.a1 - P.a0) / v + c.call.hold; continue; }
@@ -122,7 +124,7 @@ const SIM = {
   },
 
   /* ---- the race as plain data ---- */
-  KEEP: ['p', 'o', 'v', 'u', 'D', 'h', 'lap', 'mode', 'rating', 'tyre', 'wear', 'fuel', 'crew', 'dv', 'kit', 'dr', 'stint', 'stops', 'hurt', 'off', 'best', 'last', 'lapT', 'done', 'endT', 'call', 'pit', 'stop', 'hold', 'seen', 'form'],
+  KEEP: ['p', 'o', 'v', 'u', 'D', 'h', 'lap', 'mode', 'rating', 'tid', 'tyre', 'wear', 'fuel', 'crew', 'dv', 'kit', 'dr', 'stint', 'stops', 'hurt', 'off', 'best', 'last', 'lapT', 'done', 'endT', 'call', 'pit', 'stop', 'hold', 'seen', 'form'],
   save(R) { const one = c => { const o = {}; for (const k of this.KEEP) if (c[k] !== undefined) o[k] = c[k]; if (o.mode === 'free' || o.mode === 'back') o.mode = 'race'; return o; }; return { t: R.t, r: R.r, len: R.len, go: R.go, darkT: R.darkT, flag: R.flag, scT: R.scT || 0, clearT: R.clearT, over: R.over, win: R.win, endT: R.endT, w: R.w, must: R.must, cars: R.cars.map(one), sc: Object.assign(one(R.sc), { out: R.sc.out, on: R.sc.on }) }; },
   load(R, D) { for (const k of ['t', 'r', 'len', 'go', 'darkT', 'flag', 'scT', 'clearT', 'over', 'win', 'endT', 'w', 'must']) R[k] = D[k]; D.cars.forEach((d, i) => Object.assign(R.cars[i], d)); Object.assign(R.sc, D.sc); if (R.flag === 'grid' && R.t > R.go) R.flag = 'green'; for (const c of R.cars) if (c.mode === 'grid' && R.t > R.go) c.mode = 'race'; RACE.order(R); this.settle(R, true); return R; },
   valid: S => !!(S && S.v && S.track && S.team && (S.event || S.mode === 'base') && (S.race ? Array.isArray(S.race.cars) : true)),   // at the base before the first race there is no event yet

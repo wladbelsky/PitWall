@@ -122,3 +122,21 @@ test('a race of twenty-four hours, worked out while away: it ends, everybody run
   expect(R.over).toBe(true); const mine = R.cars.filter(c => c.mine); for (const c of R.cars) { expect(Number.isFinite(c.p + c.fuel + c.wear)).toBe(true); if (c.mode !== 'out' && c.mode !== 'gone') { expect(c.done).toBe(true); expect(c.stops).toBeGreaterThan(8); } }
   expect(mine.every(c => c.crew.length >= 2)).toBe(true); expect(R.first.lap).toBeGreaterThan(400);
 });
+
+/* the review of 2026-12-05 */
+test('the series: level on points the stronger first, the player by its drivers; what the series gives is in the race’s sums; an entered event keeps its field', () => {
+  test.setTimeout(60000); const t = CAREER.team(31), T0 = WORLD.table(t), me = T0.find(x => x.q.mine), R0 = WORLD.rival(t);
+  expect(me.pos).toBeGreaterThan(1); expect(R0.str).toBeGreaterThanOrEqual(PEOPLE.strength(t)); expect(T0.slice(0, me.pos - 1).every(x => x.q.str >= PEOPLE.strength(t))).toBe(true);   // nobody has points: the weak new team is not on top
+  let seen = false; for (let i = 0; i < SEASON.rounds; i++) {
+    const e = CAREER.pick(t, CAREER.offers(t)); CAREER.enter(t, e); expect(e.field.length).toBe(WORLD.field(Object.assign({}, t), Object.assign({}, e, { field: null })).length);
+    const rep = t.rep, money = t.money, q = CAREER.quick(t, e), o = q.out; expect(t.rep - rep).toBe(o.rep); expect(t.hist[0].rep).toBe(o.rep);
+    if (o.series.season) { seen = true; expect(o.season).toBe(o.series.season.prize); expect(t.hist[0].sum).toBe(o.prize + o.pay + o.bonus.reduce((a, b) => a + b.sum, 0) + o.season - o.wages - (e.paid || 0)); }
+  } expect(seen).toBe(true);
+  const e = CAREER.pick(t, CAREER.offers(t)); CAREER.enter(t, e); const F = WORLD.field(t, e).map(q => q.id + q.type + q.str); for (const q of t.world.teams) { q.type = 'arrow'; q.str = 0.5; }
+  expect(WORLD.field(t, e).map(q => q.id + q.type + q.str)).toEqual(F);   // the season's end changed the teams: the race entered is still the one it was
+  expect(SIM.KEEP).toContain('tid');
+});
+test('a save code from elsewhere carries no markup into the page', () => {
+  const S = { v: SIM.v, mode: 'base', team: { name: '<img src=x onerror=alert(1)>', races: '"><b>', hist: [{ name: "a'b`c" }] } }, r = SAVE.importCode(SAVE.exportCode(S));
+  expect(r.state.team.name).toBe('img src=x onerror=alert(1)'); expect(r.state.team.races).toBe('b'); expect(r.state.team.hist[0].name).toBe('abc');
+});

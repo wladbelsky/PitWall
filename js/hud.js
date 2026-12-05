@@ -143,11 +143,16 @@ const HUD = {
   /* what the race did to the series' table, in a line or two */
   series(Q) { if (!Q || !GAME.team.world) return ''; const t = GAME.team, P = WORLD.place(t); return `<div class="tot"><span>Series <b>+${Q.pts} pts</b></span><span>Table <b>P${Q.season ? Q.season.place : P}</b></span>${Q.rival ? `<span>${Q.beat ? 'Ahead of' : 'Behind'} <b class="${Q.beat ? 'ok' : 'no'}">${Q.rival}</b></span>` : ''}</div>` + (Q.season ? `<div class="tot"><span>Season ${Q.season.season} is over: <b>P${Q.season.place}</b>, champions ${Q.season.champ}${Q.season.prize ? ' · ' + CAREER.money(Q.season.prize) : ''}</span></div>` : ''); },
   /* a race has ended: ACTION calls this before the next one starts */
-  finish(R, away) { if (!this.on) return; const rows = this.result(R); if (away) { this.awayRes = rows; return; } this.res = { rows, mins: Math.round(R.len / 60) }; this.resT = GAME.free ? 45 : 1e9; },
-  /* GAME.catchUp: what the player's cars were before and are after */
+  finish(R, away) { if (!this.on) return; const rows = this.result(R); if (away) { this.awayRes = rows; this.awayMins = Math.round(R.len / 60); return; } this.res = { rows, mins: Math.round(R.len / 60) }; this.resT = GAME.free ? 45 : 1e9; },
   /* GAME.catchUp: the time away (all of it, over a reload), the races worked out in it (career), the player's cars before and after */
   missed(s, was, R, races = []) {
-    if (!this.on || s < AWAY_MIN) { this.awayRes = null; return; } const rows = races.length ? null : this.awayRes; this.awayRes = null;
+    if (!this.on) return;
+    if (s < AWAY_MIN) {   // nothing about being away; but a race that ended meanwhile still shows its result (the review of 2026-12-05)
+      if (this.awayRes) { this.res = { rows: this.awayRes, mins: this.awayMins }; this.resT = 45; }
+      else if (races.length && !GAME.free && GAME.event && GAME.event.done && GAME.homeT > 0 && R.over && !GAME.leaving) this.finish(R);
+      this.awayRes = null; return;
+    }
+    const rows = races.length ? null : this.awayRes; this.awayRes = null;
     this.away = { s, rows, races, cars: R.cars.filter(c => c.mine).map(c => { const o = races.length ? null : was.find(w => w.i === c.i); return { no: c.no, col: this.hue(c), from: o && !rows ? o.pos : null, to: c.pos, laps: o && !rows ? c.lap - o.lap : c.lap, stops: o && !rows ? c.stops - o.stops : c.stops, out: !this.live(c) }; }) }; this.awayT = 45;
   },
   popup(R) {

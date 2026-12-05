@@ -9,7 +9,7 @@ window.wallpaperPropertyListener = {
   applyUserProperties(p, web) {   // web: from the browser's settings (js/settings.js), not from Wallpaper Engine
     if (!web) CFG.we = true; const has = k => p && p[k] !== undefined && p[k] !== null;
     if (has('savecode') && !web) SAVEIO.prop(p.savecode.value); if (has('saveqr') && !web) SAVEIO.qrProp(p.saveqr.value);   // a save code pasted, a QR picture picked: offered on the wallpaper once it is up (js/transfer.js)
-    if (has('camera')) { CFG.camWant = p.camera.value; if (!(typeof GAME !== 'undefined' && GAME.mode === 'base')) { CFG.cam = p.camera.value; if (typeof CAMS !== 'undefined') CAMS.shot = null; VIEW.fit = 0; } }
+    if (has('camera') && !(typeof GAME !== 'undefined' && GAME.mode === 'base')) { CFG.cam = p.camera.value; if (typeof CAMS !== 'undefined') CAMS.shot = null; VIEW.fit = 0; }   // at the base the camera is the base's: a race's page gets the property when it loads
     if (has('follow')) { CFG.follow = p.follow.value; if (typeof CAMS !== 'undefined') CAMS.shot = null; } if (has('labels')) CFG.labels = !!p.labels.value;
     if (has('hud')) { CFG.hud = !!p.hud.value; if (typeof HUD !== 'undefined' && HUD.el && !(typeof PADDOCK !== 'undefined' && PADDOCK.on)) HUD.el.style.display = CFG.hud ? '' : 'none'; }
     if (has('timemode')) CFG.timeMode = p.timemode.value; if (has('fixedhour')) CFG.fixedHour = p.fixedhour.value;
@@ -22,7 +22,7 @@ window.wallpaperPropertyListener = {
 
 function init() {
   const canvas = document.getElementById('c');
-  renderer = new THREE.WebGPURenderer({ canvas, antialias: false, depth: false, forceWebGL: QS.get('gl') === 'webgl2' });   // the scene is drawn in a pass of its own (PIPE.scene), multisampled there: the canvas only takes the finished picture
+  renderer = new THREE.WebGPURenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', forceWebGL: QS.get('gl') === 'webgl2' });   // the scene is drawn in a pass of its own (PIPE.scene), multisampled there: the canvas only takes the finished picture
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, CFG.dpr)); RES.init();
   renderer.toneMapping = { agx: THREE.AgXToneMapping, aces: THREE.ACESFilmicToneMapping, neutral: THREE.NeutralToneMapping }[QS.get('tm') || 'aces']; renderer.toneMappingExposure = parseFloat(QS.get('exp') || '1');
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;

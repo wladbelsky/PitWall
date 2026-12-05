@@ -11,3 +11,10 @@ test('the HUD shows the race', async ({ wp }) => {
   await wp.run(() => GAME.catchUp(900)); await wp.sim(0.5); expect(await wp.run(() => document.querySelector('#hud .panel.away .car') !== null)).toBe(true);
   expect(errs).toEqual([]);
 });
+
+/* the user's telephone: held upright the HUD lay on top of itself */
+for (const [w, h] of [[412, 915], [915, 412], [980, 2000]]) test(`on a screen ${w} by ${h} no part of the HUD covers another`, async ({ wp }) => {
+  await wp.page.setViewportSize({ width: w, height: h }); await wp.boot({ query: '?seed=9&mins=20&t=200&cam=tv&hud=1' }); await wp.run(() => RACE.alarm(ACTION.R, null, 300)); await wp.sim(2);
+  const r = await wp.run(() => { const B = ['.top', '.tower', '.map', '.side'].map(k => { const b = document.querySelector('#hud ' + k).getBoundingClientRect(); return [k, b.left, b.top, b.right, b.bottom]; }), hit = []; for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) { const a = B[i], b = B[j]; if (a[1] < b[3] - 1 && b[1] < a[3] - 1 && a[2] < b[4] - 1 && b[2] < a[4] - 1) hit.push(a[0] + ' over ' + b[0]); } return { hit, out: B.filter(b => b[1] < -1 || b[3] > innerWidth + 1 || b[4] > innerHeight + 1).map(b => b[0]) }; });
+  expect(r.hit).toEqual([]); expect(r.out).toEqual([]);
+});

@@ -18,7 +18,7 @@ const SPONSOR = { per: 1500, rep: 14, bonus: 0.8, goal: { both: 0.6, top: 1.3, w
 const PADDOCK_T = 90;   // seconds the paddock waits for the player before the team manager picks
 const CAREER = {
   /* a team that has just begun */
-  team(seed) { const t = { seed: seed | 0, roll: 0, money: TEAM0.money, rep: 0, lic: 0, slots: 2, sponsors: [], pitch: [], hist: [], races: 0, earned: 0, staff: [], market: [], pid: 0 }; BASE.start(t); PEOPLE.start(t); GARAGE.start(t); return t; },
+  team(seed) { const t = { name: '', seed: seed | 0, roll: 0, money: TEAM0.money, rep: 0, lic: 0, slots: 2, sponsors: [], pitch: [], hist: [], races: 0, earned: 0, staff: [], market: [], pid: 0 }; BASE.start(t); PEOPLE.start(t); GARAGE.start(t); WORLD.make(t); return t; },
   rng(t, k) { t.roll++; return mulberry32((t.seed * 7919 + t.roll * 104729 + k * 131) | 0); },
   mins(t) { const o = []; for (let i = 0; i <= t.lic; i++) o.push(...LICENCE[i].mins); return o; },
   purse(mins, str) { return Math.round(PURSE.base * (mins / PURSE.mins) ** PURSE.pow * (0.7 + 0.8 * str) / 100) * 100; },
@@ -71,9 +71,9 @@ const CAREER = {
   met(g, res) { const ok = res.filter(c => c.done); return g.k === 'top' ? ok.some(c => c.pos <= g.pos) : g.k === 'both' ? ok.length === res.length : g.k === 'win' ? ok.some(c => c.pos === 1) : false; },
   /* the results of a race the screen never showed (time away, more than the race in progress): by the drivers' ratings and luck */
   quick(t, ev) {
-    const r = mulberry32(ev.seed * 613 + 11), E = ENTRY.roll(ev.es || ev.seed, ev.n, [0, 1].map(k => PEOPLE.score(PEOPLE.lineup(t, k))), ev.str), dnf = 0.05 * (ev.mins / 60) ** 0.3, g = () => (r() + r() + r() - 1.5) * 0.2;
-    const sc = E.map((e, i) => ({ i, mine: e.mine, s: r() < dnf ? -9 : e.rating + g() })).sort((a, b) => b.s - a.s), res = sc.map((c, k) => ({ mine: c.mine, pos: k + 1, done: c.s > -9 })).filter(c => c.mine);
-    return { ev, out: this.settle(t, ev, res) };
+    const r = mulberry32(ev.seed * 613 + 11), E = ENTRY.roll(ev.es || ev.seed, ev.n, [0, 1].map(k => PEOPLE.score(PEOPLE.lineup(t, k))), ev.str, t.world ? WORLD.field(t, ev) : undefined), dnf = 0.05 * (ev.mins / 60) ** 0.3, g = () => (r() + r() + r() - 1.5) * 0.2;
+    const sc = E.map((e, i) => ({ i, mine: e.mine, s: r() < dnf ? -9 : e.rating + g() })).sort((a, b) => b.s - a.s), all = sc.map((c, k) => ({ tid: E[c.i].tid, mine: c.mine, pos: k + 1, done: c.s > -9 })), out = this.settle(t, ev, all.filter(c => c.mine)); out.series = WORLD.score(t, all);
+    return { ev, out };
   },
 
   /* ---- licences, sponsors ---- */

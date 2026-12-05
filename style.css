@@ -183,3 +183,15 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 #paddock.aside .wrap { justify-content: flex-start; padding-left: 16px; background: none; } #paddock.aside .pad { width: min(700px, 48vw); } #paddock.aside .body.garage { grid-template-columns: 1fr; overflow-y: auto; } #paddock.aside .models { grid-template-columns: repeat(2, 1fr); }
 #paddock .body.garage.one { grid-template-columns: 1fr; } #paddock .back { align-self: flex-start; margin-top: 8px; height: 30px; padding: 0 22px; background: rgba(255,255,255,.1); }
 #paddock.aside .body.garage { overflow: hidden; }
+
+/* ---- stage 12: teams, moments, the series ---- */
+#hud .tower { width: 262px; } #hud .r .tg { width: 34px; font-size: 10px; letter-spacing: .06em; color: var(--dim); }
+#hud .radio .m.mo b { background: #eef1f4; color: #111; } #hud .radio .m.mo { background: rgba(60, 20, 18, 0.85); }
+#hud .ban { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); white-space: nowrap; } #hud .ban span { display: block; padding: 6px 16px; background: #eef1f4; color: #111; font-size: 15px; font-weight: 800; font-style: italic; letter-spacing: .04em; border-left: 6px solid var(--acc); box-shadow: 0 2px 12px rgba(0,0,0,.4); animation: hudBan .35s ease-out; }
+@keyframes hudBan { from { transform: translateY(-8px); opacity: 0; } }
+#paddock .body.series { display: grid; grid-template-columns: 1.4fr 1fr; } #paddock .tb { display: flex; flex-direction: column; }
+#paddock .tb .r .nm2 { flex: 1; font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #paddock .tb .r .st2 { width: 150px; color: var(--dim); font-size: 11px; font-weight: 500; white-space: nowrap; overflow: hidden; } #paddock .tb .r .md { width: 84px; color: var(--dim); font-size: 11px; } #paddock .tb .r .pt { width: 44px; text-align: right; font-weight: 800; padding-right: 8px; } #paddock .tb .r.rv { outline: 1px solid #f4c534; outline-offset: -1px; }
+#paddock .tb .r { height: 22px; } #paddock .tb .r.hd { background: none; color: var(--dim); font-size: 10px; letter-spacing: .1em; }
+/* a narrow screen: the top bar beside the order, not over it */
+#hud.narrow .top { left: 14px; transform: none; } #hud.narrow .top .brand { display: none; } #hud.narrow .tower { top: 52px; }
+#hud.narrow .ban { left: 290px; top: 56px; transform: none; white-space: normal; max-width: 340px; }

@@ -33,8 +33,8 @@ Commits and pushes only when asked (the first commit was part of the approved pl
    Planned so: at the base a button (or a click on a building) offers N random events; the one picked starts, and the base is back when it is over.
 9. **People** — done: drivers (pace, consistency, rain, night, stamina, fatigue), the pit crew (speed, care), engineers (setup, tyres, strategy), the manager (deals, scouting, logistics); who drives which car, resting; hiring from a market that gets better with reputation, training, letting go (twice to be sure), wages a day paid race by race. All of it counts in the race (`SIM.pace`, `risk`, `use`, `plan`); darkness comes from the real sun.
 10. **The base** — done: the game starts at the team's base — its own short test track (the same generator, `p.base`: no stands, no rivals' paddock), the two cars testing on it, seven buildings on level plots beside the pits (workshop, offices, simulator, tyre store, wind tunnel, transport, motorhome), levels 0–3 built in real hours with scaffolding and a crane, a label over each; the grounds, redone twice at the user's word (bare boxes; then ways that sank into the land and a car park nobody could drive into): **one level site** laid out like a works (`SITE`) — the way in from the paddock, a gate, an avenue, a street across with the buildings in two rows facing it, a car park off the avenue, lawn, trees, lamps, a fence; each building a shape of its own, its roof worked (it is seen from above). The strip on top, three panels: the next race (the paddock of stage 8), the team, the base. A race ends → its result 30 s → the paddock over that track: the next event straight away; the base only when the player asks (the user).
-11. **Cars and paint** — done, waiting for the user's word: seven models (the seven bodies) with a character each — pace, tyres, economy, strength — and a price; a car for each seat, traded in for another; upgrades (engine, aero, chassis) bounded by the workshop and the wind tunnel; the team's own paint (ten schemes, three colours, another cut, gloss or matt) seen at once on the cars testing at the base; the sponsors signed are the names on the car, the one on the doors and the hood pays 15 % more. The three stickers the user's check found are put right (no side name on `fastback`, no board at the back of `arrow`, `chisel`'s between its lamps).
-12. **Rivals and moments**: teams with names, colours and characters, a championship; moments worth seeing are found and shown.
+11. **Cars and paint** — done: seven models (the seven bodies) with a character each — pace, tyres, economy, strength — and a price; a car for each seat, traded in for another; upgrades (engine, aero, chassis) bounded by the workshop and the wind tunnel; the team's own paint (ten schemes, three colours, another cut, gloss or matt) seen at once on the cars testing at the base; the sponsors signed are the names on the car, the one on the doors and the hood pays 15 % more. The three stickers the user's check found are put right (no side name on `fastback`, no board at the back of `arrow`, `chisel`'s between its lamps).
+12. **Rivals and moments** — done, waiting for the user's word: eighteen teams that stay (name, paint, model, strength, a character that shows in how they race), an event's field drawn from them by its strength; the series' table (25 … 1 for the first ten cars of every race), a season of ten rounds that pays by the table and starts again; the rival, the team next above in the table; moments (the lead changing hands, two cars nose to tail, rain on slicks, the player on to the podium, a finish by a nose) said in the HUD and looked at by the director.
 13. **Release**: properties, autopilot manager, sound, README, preview.gif, soak test, **performance in Wallpaper Engine** — graphics presets and a further pass of optimisation (agreed with the user):
     - **Targets**: the user's basic PC (Intel UHD 770) — the *low* preset at 30 fps; the user's PC with an RTX 5080 — the highest preset at a **steady 60**, always. Both get measured.
     - A preset sets the resolution (`PassNode.setResolutionScale`; the frame is spent on pixels, so this matters most), shadows, clouds, bloom, the crowd; a lower resolution by itself when frames run long.
@@ -56,7 +56,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   `THREE.TSL` and the add-ons in `tools/three-entry.js`, rebuilt by `tools/build_three.ps1`; never edit it.
 - `WebGPURenderer`, node materials only; WebGL 2 is the fallback (`?gl=webgl2`, what the tests run on).
 - **Colour management is on** (unlike Motherbase): colours in sRGB hex, lit in linear light, ACES at the end of `PIPE`.
-- 1 unit = 1 m, y up. Load order: `noise → biomes → trackgen → mapgen → places → city → venue → brands → bodywork → entry → race → sim → save → people → career → base → garage → core → sky → plants → terrain → trackmesh → town → boats → kit → pits → stands → fences → hq → livery → cars → beams → lights → fx → crew → action → cams → board → hud → paddock → lens → main`.
+- 1 unit = 1 m, y up. Load order: `noise → biomes → trackgen → mapgen → places → city → venue → brands → bodywork → entry → race → sim → save → people → career → base → garage → rivals → moments → core → sky → plants → terrain → trackmesh → town → boats → kit → pits → stands → fences → hq → livery → cars → beams → lights → fx → crew → action → cams → board → hud → paddock → lens → main`.
 
 | File | Contents |
 |---|---|
@@ -97,6 +97,8 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 | `js/career.js` | `CAREER`: the team between races — money, reputation, `LICENCE`, sponsors, the events offered and their forecast, the result of a race not seen (`quick`); the tables `PURSE` `REP` `SPONSOR` `TEAM0` — **pure** |
 | `js/base.js` | `BASE`: the buildings (`HQ`: what each level costs, how long it takes, what it gives), the test track's parameters; `SITE` the layout of the grounds, `MAP.plots` the one level site for them and the way in — **pure** |
 | `js/garage.js` | `GARAGE`: the team's cars (`MODEL`, `UPGRADE`) and paint (`PAINT`), what a car adds to the kit in a race, the names on it — **pure** |
+| `js/rivals.js` | `WORLD`: the other teams, an event's field from them, the series' table (`POINTS`), the season (`SEASON`), characters (`STYLE`) — **pure** |
+| `js/moments.js` | `MOMENTS`: what in a race is worth a second look (reads `R`, keeps its notes in `R.mo`) — **pure** |
 | `js/hq.js` | `HQV`: the buildings drawn with KIT, at their levels; scaffolding and a crane where one goes up |
 | `js/paddock.js` | `PADDOCK`: what is seen and done at the base — the strip, the panels (next race, team, base), the labels over the buildings |
 | `js/hud.js` | `HUD`: the television graphic over the picture — DOM, rewritten 4× a second by `morph` (only what differs); `?hud=0` hides it, the tests hide it unless they ask |
@@ -176,6 +178,8 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 - `?dist=` the base camera's distance.
 
 ### The HUD
+- It is laid out for a wide screen; `HUD.fit` draws all of it smaller on a narrow or low one (`zoom`) and, where the top bar has no room in the middle, stands it over the order (`.narrow`). The user's telephone held upright was unreadable without it; `tests/hud.spec.js` checks no part covers another.
+- A car's team: `c.tid` (0 the player's, > 0 a team of `t.world`, < 0 a free race: none) → `HUD.team`, its three letters in the order.
 - Gaps are times: `HUD.stamp` notes when the leader passed every 20 m, the others are timed against that; a car not timed yet (after time away) is timed from the car ahead. Nothing of it is saved.
 - The radio reads `R.ev` (each event once, `HUD.seen`) and watches the player's cars (`HUD.watch`: a pit call, a stop done, a best lap, a part lost); after a jump in time it says nothing of what it missed.
 - `ACTION.restart` hands a finished race to `HUD.finish` (the result, 45 s); `GAME.catchUp` to `HUD.missed` ("while you were away", from a minute away).
@@ -220,7 +224,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=61`.
+  (WE's CEF caches aggressively). Current: `v=62`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

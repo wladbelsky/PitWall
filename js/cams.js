@@ -18,7 +18,7 @@ const CAMS = {
   },
   /* what a car is worth looking at */
   worth(v, n) {
-    const c = v.c, R = ACTION.R; if (v.gone || c.mode === 'out' || c.sc && R.flag !== 'sc') return -9; let q = this.rng() * 1.3 + (26 - c.pos) * 0.035 + (c.mine ? 1.3 : 0) + (c.sc ? 1.2 : 0) - (n === this.last ? 1 : 0); if (c.err && c.err.k === 'spin' || c.mode === 'free') q += 7; if (c.err) q += 1; if (c.att >= 0) q += 2; if (c.mode === 'pit') q += c.pit === 1 && c.stop < c.hold - 5 ? (c.mine ? 3 : 0.8) : -3;
+    const c = v.c, R = ACTION.R; if (v.gone || c.mode === 'out' || c.sc && R.flag !== 'sc') return -9; let q = this.rng() * 1.3 + (26 - c.pos) * 0.035 + (c.mine ? 1.3 : 0) + (c.sc ? 1.2 : 0) - (n === this.last ? 1 : 0) + (MOMENTS.hot(R).get(c.i) || 0) * 0.8; if (c.err && c.err.k === 'spin' || c.mode === 'free') q += 7; if (c.err) q += 1; if (c.att >= 0) q += 2; if (c.mode === 'pit') q += c.pit === 1 && c.stop < c.hold - 5 ? (c.mine ? 3 : 0.8) : -3;
     if (c.mode === 'race' && R.t > R.go + 5) for (const e of R.cars) if (e !== c && e.mode === 'race') { const g = RACE.apart(R.T, c.s, e.s); if (g > 0 && g < 24) { q += 1.4 - g * 0.03; break; } } return q;
   },
   cut() {

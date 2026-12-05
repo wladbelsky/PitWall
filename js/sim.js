@@ -22,7 +22,7 @@ const TYRE = {   // grip, km before they go off; W: rain tyres
 const FUEL = { tank: 110, burn: 0.00058, kg: 0.00027, rate: 2.6 };   // kg; kg a metre; of the pace a kg costs; kg a second at the pump
 const STINT = 70 * 60;   // s a driver may stay in the car
 const SIM = {
-  v: 5,
+  v: 6,
   /* what a race is given at the start: a crew for every car, tyres and fuel, the sky's plan */
   setup(R, list, opt) {
     const r = mulberry32((opt.seed || 1) * 977 + 5), long = R.len > 2.5 * 3600; R.must = R.len >= 25 * 60 ? 1 : 0; R.w = this.sky(R, opt, r); R.darkT = opt.dark || null; R.dark = R.darkT ? R.darkT[0] : 0;
@@ -128,6 +128,8 @@ const SIM = {
   valid: S => !!(S && S.v && S.track && S.team && (S.event || S.mode === 'base') && (S.race ? Array.isArray(S.race.cars) : true)),   // at the base before the first race there is no event yet
   /* 1 → 2: the career — a race of before goes on as the team's first event */
   MIGRATE: {
+    /* 5 → 6: the other teams, the series */
+    5: S => { if (!S.team.world) WORLD.make(S.team); S.v = 6; return S; },
     /* 4 → 5: the team's own cars and paint */
     4: S => { if (!S.team.cars) GARAGE.start(S.team); S.v = 5; return S; },
     /* 3 → 4: the base — the team's buildings as a new team has them; the player goes on with the race on */

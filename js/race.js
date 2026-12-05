@@ -26,7 +26,7 @@ const RACE = {
   start(T, list, opt = {}) {
     this.prep(T); const R = { T, t: 0, r: (opt.seed || 1) * 7919 | 0, len: (opt.mins || 20) * 60, wet: opt.wet || 0, flag: 'grid', lights: 0, go: 0, deb: [], ev: [], cars: [], sc: null, over: false, win: -1, endT: 0, clearT: 0 };
     R.go = 9 + this.rnd(R) * 2.2; list.forEach((e, k) => {
-      const nose = CARS_OF[e.type].nose, c = { i: k, type: e.type, rating: e.rating, mine: !!e.mine, no: e.no, team: e.team === undefined ? k >> 1 : e.team, mode: 'grid', p: -(6 + 8 * k + 1.15 + nose), o: (k % 2 * 2 - 1) * 2.9, v: 0, u: 0, D: 0, to: null, a: 0, w: 0, st: 0, brk: 0, ax: 0, ay: 0, off: 0, hurt: 0, skid: 0, surf: 0, slow: 0,
+      const nose = CARS_OF[e.type].nose, c = { i: k, type: e.type, rating: e.rating, mine: !!e.mine, no: e.no, team: e.team === undefined ? k >> 1 : e.team, tid: e.tid === undefined ? -1 : e.tid, mode: 'grid', p: -(6 + 8 * k + 1.15 + nose), o: (k % 2 * 2 - 1) * 2.9, v: 0, u: 0, D: 0, to: null, a: 0, w: 0, st: 0, brk: 0, ax: 0, ay: 0, off: 0, hurt: 0, skid: 0, surf: 0, slow: 0,
         att: -1, attT: 0, itch: 0, side: 0, nerve: this.rnd(R), form: 0, err: null, seen: -1, pit: 0, hold: 0, stop: 0, lap: 0, pos: k + 1, cool: 0, wait: 0, done: false, gap: 0, best: 0, last: 0, lapT: 0 };
       c.gone = 0.25 + this.rnd(R) * 0.35 * (1.3 - e.rating); R.cars.push(c); });
     SIM.setup(R, list, opt);   // crews, tyres, fuel, the sky

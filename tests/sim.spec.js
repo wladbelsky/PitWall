@@ -1,7 +1,7 @@
 // The race as a model, in Node: js/sim.js is pure
 const fs = require('fs'), path = require('path'); const { test, expect } = require('@playwright/test');
-const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue', 'brands', 'bodywork', 'entry', 'race', 'sim', 'save', 'career'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join(String.fromCharCode(10)), M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in the model'); };
-const { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES };')(M);
+const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue', 'brands', 'bodywork', 'entry', 'race', 'sim', 'save', 'people', 'career'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join(String.fromCharCode(10)), M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in the model'); };
+const { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE };')(M);
 const track = seed => { const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); return T; }, race = (T, seed, o) => RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), Object.assign({ seed, mins: 60, weather: 'clear' }, o));
 test('a long race: everybody stops for fuel and tyres, never runs dry, hands the car over to the next driver', () => {
   test.setTimeout(60000); const T = track(5), R = race(T, 5, { mins: 180 }); SIM.ahead(R, 3 * 3600 + 600);
@@ -29,12 +29,26 @@ test('the career: licences widen the offers, races pay, sponsors sign, the forec
   expect(O.every(e => LICENCE[0].mins.includes(e.mins))).toBe(true); expect(O.filter(e => e.club).every(e => e.fee === 0)).toBe(true);
   t.lic = 2; O = []; for (let i = 0; i < 30; i++) O.push(...CAREER.offers(t)); expect(O.some(e => e.mins === 180)).toBe(true); expect(O.some(e => e.mins === 20)).toBe(true);   // the sprints stay
   const t2 = CAREER.team(4); CAREER.pitches(t2); const m0 = t2.money; expect(CAREER.sign(t2, 0)).toBe(true); const ev = CAREER.offers(t2)[1]; CAREER.enter(t2, ev);
-  const out = CAREER.settle(t2, ev, [{ pos: 1, done: true }, { pos: 30, done: false }]); expect(out.prize).toBe(CAREER.paid(ev, 1)); expect(out.pay).toBeGreaterThan(0); expect(out.rep).toBeGreaterThan(0); expect(t2.money).toBe(m0 - ev.fee + out.prize + out.pay + out.bonus.reduce((a, b) => a + b.sum, 0)); expect(t2.races).toBe(1);
+  const out = CAREER.settle(t2, ev, [{ pos: 1, done: true }, { pos: 30, done: false }]); expect(out.prize).toBe(CAREER.paid(ev, 1)); expect(out.pay).toBeGreaterThan(0); expect(out.rep).toBeGreaterThan(0); expect(out.wages).toBeGreaterThan(0); expect(t2.money).toBe(m0 - ev.fee + out.prize + out.pay + out.bonus.reduce((a, b) => a + b.sum, 0) - out.wages); expect(t2.races).toBe(1);
   expect(CAREER.can(t2)).toBe(false); t2.rep = 999; t2.money = 1e6; expect(CAREER.upgrade(t2)).toBe(true); expect(t2.lic).toBe(1);
   for (let i = 0; i < 40; i++) { const e = CAREER.pick(t2, CAREER.offers(t2)); CAREER.enter(t2, e); CAREER.quick(t2, e); } expect(t2.races).toBe(41); expect(t2.hist.length).toBe(30); expect(Number.isFinite(t2.money)).toBe(true);
   const e = CAREER.offers(CAREER.team(9))[2], T = track(e.track.seed), R = RACE.start(T, ENTRY.roll(e.seed, e.n, [0.3, 0.3], e.str), { seed: e.seed, mins: e.mins, wx: BIOMES[e.track.biome].wx });
   expect(R.w.plan.filter(p => p[0] < R.len)).toEqual(CAREER.forecast(e));
   SAVE.use({ m: new Map(), getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }, setItem(k, v) { this.m.set(k, String(v)); }, removeItem(k) { this.m.delete(k); }, key(i) { return [...this.m.keys()][i]; }, get length() { return this.m.size; } });
   const R1 = RACE.start(T, ENTRY.roll(5, 26, [0.4, 0.4]), { seed: 5, mins: 30 }); SAVE.write({ v: 1, at: 0, track: { seed: 5, biome: 'woods' }, cars: 26, rating: 0.4, next: 6, race: SIM.save(R1) }, 1000);
-  const L = SAVE.load(2000, SIM.valid); expect(L.migrated).toBe(true); expect(L.state.v).toBe(2); expect(L.state.team.money).toBeGreaterThan(0); expect(L.state.event.mins).toBe(30);
+  const L = SAVE.load(2000, SIM.valid); expect(L.migrated).toBe(true); expect(L.state.v).toBe(3); expect(L.state.team.money).toBeGreaterThan(0); expect(L.state.team.staff.filter(p => p.role === 'driver').map(p => p.s.pace)).toEqual([0.4, 0.4]); expect(L.state.event.mins).toBe(30);
+});
+
+/* the people: hired, trained, tired by racing, rested; how they make a car faster */
+test('people: hiring, training, fatigue, and what they do in a race', () => {
+  test.setTimeout(60000); const t = CAREER.team(11); t.money = 1e6; const D = PEOPLE.of(t, 'driver');
+  expect(D.length).toBe(2); expect(D.map(p => p.seat).sort()).toEqual([0, 1]); expect(t.market.length).toBe(5);
+  const i = t.market.findIndex(p => p.role === 'driver'); expect(PEOPLE.hire(t, i)).toBe(true); expect(PEOPLE.of(t, 'driver').length).toBe(3);
+  const p = D[0], ov = PEOPLE.ov(p), g = PEOPLE.train(t, p.id); expect(g).not.toBe(null); expect(PEOPLE.ov(p)).toBeGreaterThan(ov); expect(PEOPLE.canTrain(t, p)).toBe(false);
+  const ev = { name: 'x', mins: 360, n: 24, str: 0.3, purse: 50000, fee: 0, seed: 5 }; const f0 = p.fat; PEOPLE.after(t, ev); expect(p.fat).toBeGreaterThan(f0); const spare = PEOPLE.of(t, 'driver').find(q => q.seat < 0); expect(spare.fat).toBeLessThan(p.fat);
+  for (let k = 0; k < 4; k++) PEOPLE.after(t, { mins: 20 }); expect(PEOPLE.canTrain(t, p)).toBe(true);
+  expect(PEOPLE.fire(t, spare.id)).toBe(true); expect(PEOPLE.fire(t, D[0].id)).toBe(false);   // two drivers stay
+  // a strong line-up beats a weak one in the same field
+  const T = track(5), race2 = (q) => { const E = ENTRY.roll(5, 24, [0.5, 0.5]); for (const e of E) if (e.mine) Object.assign(e, { dv: [{ pace: 0.5, cons: q, rain: q, night: q, stam: q, fat: 0 }], kit: { speed: q, care: q, setup: q, tyres: q, strat: q } }); const R = RACE.start(T, E, { seed: 5, mins: 40, weather: 'clear' }); SIM.ahead(R, 2700); return R.cars.filter(c => c.mine).reduce((a, c) => a + c.pos, 0); };
+  expect(race2(0.95)).toBeLessThan(race2(0.05));
 });

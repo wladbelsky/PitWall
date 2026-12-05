@@ -21,6 +21,7 @@ const HUD = {
   hue(c) { if (c.sc) return '#ff9a1a'; if (!this.col) this.col = ACTION.hue.map(h => '#' + new THREE.Color().fromArray(h).getHexString()); return this.col[c.i] || '#888'; },
   tm(s, d = 0) { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60, ss = d ? x.toFixed(d).padStart(3 + d, '0') : String(Math.floor(x)).padStart(2, '0'); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + ss; },
   live: c => c.mode !== 'gone' && c.mode !== 'out',
+  who(c, plain) { const d = c.dv && c.dv[c.dr]; return d && d.n ? (plain ? d.n : d.n.toUpperCase()) : 'DRIVER ' + (c.dr + 1); },
 
   update(dt) {
     if (!this.on) return; const R = ACTION.R; if (!R) return; if (!this.el) this.build();
@@ -69,7 +70,7 @@ const HUD = {
     for (const c of R.cars) {
       if (!c.mine) continue; const o = this.mine.get(c.i), s = { call: c.call, q: c.call || (o && o.q), stops: c.stops, best: c.best, off: c.off & 7 }; this.mine.set(c.i, s); if (skip || !o) continue; const n = '#' + c.no;
       if (c.call && !o.call) this.say(R, 'pw', n + ', box this lap — ' + c.call.why.map(w => this.WHY[w]).join(', '), c);
-      if (c.stops > o.stops && o.q) { const q = o.q, w = [q.tyre && this.TN[q.tyre] + 's', q.fuel > 1 && Math.round(q.fuel) + ' kg', q.swap && 'driver ' + (c.dr + 1)].filter(Boolean); this.say(R, 'pw', n + ' stop done' + (w.length ? ': ' + w.join(', ') : ''), c); s.q = null; }
+      if (c.stops > o.stops && o.q) { const q = o.q, w = [q.tyre && this.TN[q.tyre] + 's', q.fuel > 1 && Math.round(q.fuel) + ' kg', q.swap && this.who(c, true) + ' in'].filter(Boolean); this.say(R, 'pw', n + ' stop done' + (w.length ? ': ' + w.join(', ') : ''), c); s.q = null; }
       if (c.best && o.best && c.best < o.best - 0.05 && !this.hush('best' + c.i, R, 40)) this.say(R, 'pw', n + ', personal best ' + this.tm(c.best, 1), c);
       for (let k = 0; k < 3; k++) if ((s.off >> k & 1) && !(o.off >> k & 1)) this.say(R, 'pw', n + ' has lost the ' + this.PART[k], c);
     }
@@ -108,7 +109,7 @@ const HUD = {
       h += `<div class="card${live ? '' : ' dead'}"><div class="hd"><i style="background:${this.hue(c)}"></i><b>#${c.no}</b><span class="pos">P${c.pos}</span><span class="iv">${iv(up, '▲')}${iv(dn, '▼')}</span></div>`
         + `<div class="row"><span class="tyre" style="border-color:${this.TC[c.tyre]};color:${this.TC[c.tyre]}">${c.tyre}</span>${this.bar(1 - c.wear, 0.2)}<span class="v">${Math.round((1 - c.wear) * 100)}% · ${Math.max(0, Math.floor(lapT))} laps</span></div>`
         + `<div class="row"><span class="lbl">FUEL</span>${this.bar(c.fuel / FUEL.tank, 0.12)}<span class="v">${Math.round(c.fuel)} kg · ${Math.floor(lapF)} laps</span></div>`
-        + `<div class="row sm"><span>DRIVER ${c.dr + 1}${c.crew && c.crew.length > 1 ? ' · ' + this.tm(c.stint) : ''}</span><span>LAST ${c.last ? this.tm(c.last, 1) : '—'}</span><span>BEST ${c.best ? this.tm(c.best, 1) : '—'}</span><span>STOPS ${c.stops}</span></div>`
+        + `<div class="row sm"><span>${this.who(c)}${c.crew && c.crew.length > 1 ? ' · ' + this.tm(c.stint) : ''}</span><span>LAST ${c.last ? this.tm(c.last, 1) : '—'}</span><span>BEST ${c.best ? this.tm(c.best, 1) : '—'}</span><span>STOPS ${c.stops}</span></div>`
         + (st ? `<div class="st${c.call && live ? ' box' : ''}">${st}</div>` : '') + '</div>';
     }
     this.morph(this.q('.mine'), h);

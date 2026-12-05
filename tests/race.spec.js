@@ -11,7 +11,7 @@ test('races are run to their end: at the speed of the track, cars neither in one
   test.setTimeout(120000); let passes = 0, stops = 0; for (const seed of [3, 5, 14, 21, 27]) {
     const { R, T, n, over, still, off } = run(seed, 10), best = R.cars.map(c => c.best).filter(b => b > 0), in1 = R.cars.filter(c => c.done).length, say = `seed ${seed} ${JSON.stringify(n)}`; expect(R.over, say).toBe(true); expect(R.win).toBeGreaterThanOrEqual(0); expect(in1, say).toBeGreaterThan(16); expect(n.start, say).toBe(1); expect(n.end, say).toBe(1);
     expect(Math.min(...best), say).toBeGreaterThan(T.lap * 0.97); if (!n.sc) expect(Math.min(...best), say).toBeLessThan(T.lap * 1.04); expect(over, say).toBeLessThan(40); expect(still, say + ' standing').toBeLessThan(400); expect(off, say + ' on the grass').toBeLessThan(150); passes += n.pass || 0; stops += n.pit || 0;
-  } expect(passes).toBeGreaterThan(100); expect(stops).toBeGreaterThan(50);
+  } expect(passes).toBeGreaterThan(100); expect(stops).toBeGreaterThan(15);   // in ten-minute races stops come from the safety car (cheap ones) and repairs: as many as there are safety cars
 });
 test('the same seed is the same race; in the rain it is slower', () => { test.setTimeout(60000); const a = run(9, 4), b = run(9, 4), w = run(9, 5, 1); expect(b.sum).toBe(a.sum); expect(Math.min(...w.R.cars.map(c => c.best || 999))).toBeGreaterThan(Math.min(...a.R.cars.map(c => c.best || 999)) * 1.04); });
 test('a wheel on the track brings the safety car: it picks up the leader, the field closes up, then the race goes on', () => {

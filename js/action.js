@@ -53,18 +53,20 @@ const GAME = {
     }
     if (typeof HUD !== 'undefined' && (s > 1 || races.length)) HUD.missed(all, was, ACTION.R, races);
   },
-  line(ev, out) { return { name: ev.name, mins: ev.mins, n: ev.n, res: out.res, sum: out.prize + out.pay + out.bonus.reduce((a, b) => a + b.sum, 0) - (ev.paid || 0), rep: out.rep }; },
+  line(ev, out) { return { name: ev.name, mins: ev.mins, n: ev.n, res: out.res, sum: out.prize + out.pay + out.bonus.reduce((a, b) => a + b.sum, 0) - (ev.paid || 0) - (out.wages || 0), rep: out.rep }; },
   tick(dt) { if ((this.saveT -= dt) <= 0) this.save(); }
 };
 addEventListener('visibilitychange', () => { if (document.hidden && ACTION.R) GAME.save(); }); addEventListener('pagehide', () => { if (ACTION.R) GAME.save(); });
 const ACTION = {
   R: null, acc: 0, u: 1, rate: 1, seed: 1, entries: null, men: [],
   begin(scene, T, ev) {
-    this.ev = ev; this.seed = ev.seed; this.entries = ENTRY.roll(ev.es || ev.seed, ev.n, ev.drivers || GAME.team.drivers, ev.str); const sc = { type: 'muscle', paint: 7, rim: 1, dark: 0, no: 'SC', sc: true }; CARS.field(scene, [...this.entries, sc]); this.restart(T); FX.build(scene, CFG.cars + 1); CREW.build(scene); this.bar(scene); this.lights(scene); if (QS.has('t')) for (let n = parseFloat(QS.get('t')) / RACE.dt; n > 0; n--) RACE.step(this.R);
+    this.ev = ev; this.seed = ev.seed; const L = ev.drivers ? null : [0, 1].map(k => PEOPLE.lineup(GAME.team, k)); this.entries = ENTRY.roll(ev.es || ev.seed, ev.n, L ? L.map(l => l.rating) : ev.drivers, ev.str); if (L) for (const e of this.entries) if (e.mine) Object.assign(e, { dv: L[e.slot].dv, kit: L[e.slot].kit }); const sc = { type: 'muscle', paint: 7, rim: 1, dark: 0, no: 'SC', sc: true }; CARS.field(scene, [...this.entries, sc]); this.restart(T); FX.build(scene, CFG.cars + 1); CREW.build(scene); this.bar(scene); this.lights(scene); if (QS.has('t')) for (let n = parseFloat(QS.get('t')) / RACE.dt; n > 0; n--) RACE.step(this.R);
     this.hue = this.entries.map(e => { const c = new THREE.Color(); let b = 0, s = -1; LIVERY.roll(e.paint).pal.slice(0, 3).forEach((h, i) => { const q = {}; c.setHex(h).getHSL(q); const v = q.s * (0.4 + q.l) - i * 0.12; if (v > s) { s = v; b = h; } }); return c.setHex(b).toArray(); }); this.hue.push([1, 0.5, 0.05]); this.pose(0);
   },
-  restart(T = TRACK) { if (this.R && this.R.over && typeof HUD !== 'undefined') HUD.finish(this.R, GAME.catching); this.R = RACE.start(T, this.entries, { seed: this.seed++, mins: this.ev.mins, wx: MAP.B.wx, weather: QS.get('weather') || undefined, wet: QS.has('wet') ? parseFloat(QS.get('wet')) : undefined }); this.acc = 0; this.pits = null; },
+  restart(T = TRACK) { if (this.R && this.R.over && typeof HUD !== 'undefined') HUD.finish(this.R, GAME.catching); this.R = RACE.start(T, this.entries, { seed: this.seed++, mins: this.ev.mins, wx: MAP.B.wx, weather: QS.get('weather') || undefined, wet: QS.has('wet') ? parseFloat(QS.get('wet')) : undefined, dark: this.dark(this.ev.mins * 60) }); this.acc = 0; this.pits = null; },
   step(dt) { const R = this.R; this.acc = Math.min(this.acc + dt * this.rate, 0.4); while (this.acc >= RACE.dt) { RACE.step(R); this.acc -= RACE.dt; } this.u = this.acc / RACE.dt; if (R.over) GAME.over(R); GAME.tick(dt); if (typeof PADDOCK !== 'undefined') PADDOCK.update(dt); this.pose(dt); if (typeof BOARD !== 'undefined') BOARD.update(dt); if (typeof HUD !== 'undefined') HUD.update(dt); },
+  /* how dark it will be, every ten minutes of a race starting now (the race itself knows no clock) */
+  dark(len) { const t0 = getNow().getTime(), out = []; for (let s = 0; s <= len + 1800; s += 600) out.push(+smoothstep(3, -6, sunPosition(new Date(t0 + s * 1000), CFG.lat, CFG.lon).elev).toFixed(2)); return out; },
   /* how high the surface is s along and o across; x z the same place in the world */
   high(T, s, o, x, z) {
     const i = MAP.si(T, s), f = s / T.ds, a = Math.floor(f), u = f - a, n = T.N, i0 = ((a % n) + n) % n, i1 = (i0 + 1) % n, y = lerp(MAP.road(T, i0, o), MAP.road(T, i1, o), u), e = Math.abs(o) - T.w[i] / 2; if (e < 0.3) return y; const P = T.pit, ss = s > T.L / 2 ? s - T.L : s; if (Math.sign(o) === P.side && ss > P.a0 && ss < P.a1 && e < TRACKGEN.pitOut(T, ss)) return y + 0.014; return lerp(y, groundH(x, z), smoothstep(0.3, 1.5, e));

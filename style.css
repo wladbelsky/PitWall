@@ -121,3 +121,22 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 #paddock .sp { display: flex; flex-direction: column; gap: 1px; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.07); font-weight: 500; }
 #paddock .sp b { font-weight: 800; } #paddock .sp span { color: var(--dim); font-size: 12px; } #paddock .sp.on b { color: #f4c534; }
 #hud .panel .tot { display: flex; gap: 24px; padding: 6px 0 2px; border-top: 1px solid rgba(255,255,255,.12); color: var(--dim); } #hud .panel .tot b { color: var(--ink); } #hud .panel .tot b.ok { color: #5ed17a; } #hud .panel .tot b.no { color: #ef4a3c; }
+#paddock .tabs { display: flex; gap: 2px; margin-right: 10px; flex-direction: row !important; }
+#paddock .tabs button { margin: 0; height: 30px; padding: 0 14px; background: rgba(255,255,255,.07); color: var(--dim); font-size: 12px; }
+#paddock .tabs button.on { background: var(--acc); color: #fff; }
+#paddock .body.team { display: grid; grid-template-columns: 1.25fr 1fr 0.8fr; overflow: hidden; }
+#paddock .team .col { min-height: 0; overflow: hidden; }
+#paddock .team .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#paddock .pc { background: var(--slab2); padding: 9px 10px; display: flex; flex-direction: column; gap: 3px; }
+#paddock .mk .pc { margin-bottom: 6px; }
+#paddock .pc .top { display: flex; align-items: center; gap: 9px; margin-bottom: 3px; }
+#paddock .pc .ov { font-size: 22px; font-weight: 800; font-style: italic; width: 34px; }
+#paddock .pc .who { flex: 1; min-width: 0; } #paddock .pc .nm { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#paddock .pc .st { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--dim); letter-spacing: .06em; }
+#paddock .pc .st span:first-child { width: 58px; } #paddock .pc .st b { width: 22px; text-align: right; color: var(--ink); font-size: 11px; }
+#paddock .sb { flex: 1; height: 5px; background: rgba(255,255,255,.08); position: relative; } #paddock .sb i { display: block; height: 100%; background: #9fc3e6; } #paddock .sb u { position: absolute; top: -2px; width: 2px; height: 9px; background: rgba(255,255,255,.45); }
+#paddock .pc .act { display: flex; gap: 6px; margin-top: 5px; } #paddock .pc .act button { flex: 1; height: 26px; margin: 0; font-size: 11px; }
+#paddock button.ghost { background: rgba(255,255,255,.08); color: var(--dim); flex: 0 0 74px !important; }
+#paddock button.seat { margin: 0; height: 24px; padding: 0 8px; font-size: 11px; background: #eef1f4; color: #111; } #paddock button.seat.s1 { background: #f4c534; } #paddock button.seat.s-1 { background: rgba(255,255,255,.1); color: var(--dim); }
+#paddock .foot { padding: 0 18px 14px; color: var(--dim); } #paddock .foot b { color: var(--ink); }
+#paddock .sub.no { color: #ef4a3c; }

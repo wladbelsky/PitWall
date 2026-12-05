@@ -1,0 +1,96 @@
+'use strict';
+/* ===== The team's people: drivers, the pit crew, engineers, the manager =====
+   Pure. A person: { id, n (name), role, s: { stat: 0 … 1 }, pot (how far training and racing can take them), wage (a day), fat (drivers'
+   fatigue 0 … 1), seat (a driver's car: 0 1, −1 resting), tr (races before the next training) }.
+   How they count in a race (SIM): a driver's pace is the rating, cons the mistakes, rain and night the pace in the wet and the dark,
+   stam how a long stint tires; the crew's speed and care the stops; an engineer's setup the pace, tyres the wear, strat the calls;
+   the manager's deals the sponsors, scout who can be hired, logis the entry fees and how soon drivers rest.                       */
+const ROLE = {
+  driver: { label: 'Driver', stats: ['pace', 'cons', 'rain', 'night', 'stam'], w: [0.46, 0.2, 0.12, 0.07, 0.15], max: 6, wage: 1.4 },
+  crew: { label: 'Pit crew', stats: ['speed', 'care'], w: [0.6, 0.4], max: 1, wage: 0.8 },
+  eng: { label: 'Engineer', stats: ['setup', 'tyres', 'strat'], w: [0.45, 0.3, 0.25], max: 2, wage: 1 },
+  mgr: { label: 'Manager', stats: ['deals', 'scout', 'logis'], w: [0.45, 0.25, 0.3], max: 1, wage: 0.9 }
+};
+const STAFF = {
+  wage: 4000, top: 80000, pow: 2.2,           // a day: wage + top × overall^pow, × the role's
+  sign: 2, part: 1,                           // days of wage to sign someone, to let them go
+  train: { days: 1.5, cool: 3, gain: [0.012, 0.035], tire: 0.12 },   // its price in days of wage, races between two, what it gives, what it costs a driver
+  xp: 0.006,                                  // a stat a race grows by, × √hours, up to pot
+  drive: 0.2, rest: 300,                      // fatigue an hour at the wheel (× how little stamina); minutes for half of it to go
+  market: 5, start: [0.3, 0.27]               // people on the market after every race; the first two drivers
+};
+const NONE = { speed: 0.1, care: 0.1, setup: 0.1, tyres: 0.1, strat: 0.1, deals: 0.1, scout: 0.1, logis: 0.1 };   // nobody in the role
+const PEOPLE = {
+  /* ---- who they are ---- */
+  name(r) {
+    const F = ['Teo', 'Mara', 'Ilan', 'Sova', 'Kai', 'Lena', 'Ravi', 'Ines', 'Oskar', 'Yuna', 'Davor', 'Nell', 'Ezio', 'Tamsin', 'Bram', 'Lior', 'Ada', 'Joss', 'Mika', 'Rhea', 'Anouk', 'Cato', 'Pia', 'Soren'],
+      A = ['Mar', 'Vel', 'Hol', 'Kes', 'Bran', 'Tor', 'Lun', 'Dav', 'Ost', 'Fen', 'Rav', 'Sil', 'Cor', 'Hask', 'Alb', 'Wyn'], B = ['lund', 'ova', 'stad', 'ari', 'enko', 'wick', 'eira', 'berg', 'ani', 'hoff', 'sen', 'ell', 'oni', 'ström', 'ez', 'quist'];
+    const p = x => x[Math.floor(r() * x.length)]; return p(F) + ' ' + p(A) + p(B);
+  },
+  ov(p) { const R = ROLE[p.role]; return R.stats.reduce((a, k, i) => a + p.s[k] * R.w[i], 0); },
+  pay(role, ov) { return Math.round((STAFF.wage + STAFF.top * ov ** STAFF.pow) * ROLE[role].wage / 100) * 100; },
+  /* someone of that role, about that good */
+  roll(t, role, q) {
+    const r = CAREER.rng(t, 3), R = ROLE[role], s = {}; R.stats.forEach((k, i) => { s[k] = +clamp(q + (r() - 0.5) * (i ? 0.3 : 0.1), 0.03, 0.97).toFixed(3); });   // the main stat close to how good they are
+    const p = { id: ++t.pid, n: this.name(r), role, s, pot: +clamp(q + 0.08 + r() * 0.3, 0.1, 0.99).toFixed(3), fat: 0, seat: -1, tr: 0, races: 0 }; p.wage = this.pay(role, this.ov(p)); return p;
+  },
+  start(t) { t.pid = 0; t.staff = [this.roll(t, 'driver', STAFF.start[0]), this.roll(t, 'driver', STAFF.start[1]), this.roll(t, 'crew', 0.28), this.roll(t, 'eng', 0.28), this.roll(t, 'mgr', 0.25)]; t.staff[0].seat = 0; t.staff[1].seat = 1; this.market(t); },
+  /* who can be hired: better as the team's name grows and the manager looks harder */
+  market(t) {
+    const r = CAREER.rng(t, 4), sc = this.best(t, 'mgr', 'scout'), base = clamp(0.24 + t.rep / 1500 + sc * 0.14, 0.1, 0.85), K = Object.keys(ROLE), out = [];
+    for (let i = 0; i < STAFF.market; i++) out.push(this.roll(t, i < 2 ? 'driver' : K[1 + Math.floor(r() * 3)], clamp(base + (r() - 0.3) * 0.3, 0.05, 0.95)));
+    t.market = out;
+  },
+  of(t, role) { return t.staff.filter(p => p.role === role); },
+  best(t, role, k) { const A = this.of(t, role); return A.length ? Math.max(...A.map(p => p.s[k])) : NONE[k] || 0.1; },
+  wages(t) { return t.staff.reduce((a, p) => a + p.wage, 0); },
+  slots(t) { return 2 + (this.best(t, 'mgr', 'deals') >= 0.7 ? 1 : 0); },
+  deals(t) { return 0.8 + 0.45 * this.best(t, 'mgr', 'deals'); },
+  logis(t) { return 1.15 - 0.35 * this.best(t, 'mgr', 'logis'); },
+
+  /* ---- a car's line-up for a race: its drivers, the freshest first; the crew and its engineer ---- */
+  seats(t) {   // every car keeps a driver: a resting one is sat in if a car has none
+    for (const k of [0, 1]) if (!this.of(t, 'driver').some(p => p.seat === k)) { const f = this.of(t, 'driver').filter(p => p.seat < 0).sort((a, b) => a.fat - b.fat)[0] || this.of(t, 'driver').filter(p => p.seat !== 1 - k || this.of(t, 'driver').filter(q => q.seat === 1 - k).length > 1)[0]; if (f) f.seat = k; }
+  },
+  lineup(t, k) {
+    this.seats(t); const D = this.of(t, 'driver').filter(p => p.seat === k).sort((a, b) => a.fat - b.fat), C = this.of(t, 'crew')[0], E = this.of(t, 'eng'), e = E[k] || E[0], sk = (p, x) => p ? p.s[x] : NONE[x];
+    const dv = D.map(p => ({ id: p.id, n: p.n, pace: p.s.pace, cons: p.s.cons, rain: p.s.rain, night: p.s.night, stam: p.s.stam, fat: +p.fat.toFixed(3) }));
+    return { rating: dv.length ? dv[0].pace : 0.1, dv, kit: { speed: sk(C, 'speed'), care: sk(C, 'care'), setup: sk(e, 'setup'), tyres: sk(e, 'tyres'), strat: sk(e, 'strat') } };
+  },
+  /* how good a car of the team is, all told: for the team manager's guesses and the races worked out without the screen */
+  score(L) { const d = L.dv[0] || { pace: 0.1, cons: 0.1, fat: 0 }; return d.pace * 0.75 + d.cons * 0.12 + L.kit.setup * 0.13 - d.fat * 0.15; },
+  strength(t) { return (this.score(this.lineup(t, 0)) + this.score(this.lineup(t, 1))) / 2; },
+
+  /* ---- what the player does ---- */
+  hire(t, i) { const p = t.market[i]; if (!p || this.of(t, p.role).length >= ROLE[p.role].max || t.money < p.wage * STAFF.sign) return false; t.money -= p.wage * STAFF.sign; t.market.splice(i, 1); t.staff.push(p); if (p.role === 'driver') p.seat = -1; this.seats(t); return true; },
+  fire(t, id) { const p = t.staff.find(q => q.id === id); if (!p || (p.role === 'driver' && this.of(t, 'driver').length <= 2)) return false; t.money -= p.wage * STAFF.part; t.staff.splice(t.staff.indexOf(p), 1); this.seats(t); return true; },
+  cost(p) { return Math.round(p.wage * STAFF.train.days / 100) * 100; },
+  canTrain(t, p) { return p.tr <= 0 && t.money >= this.cost(p) && ROLE[p.role].stats.some(k => p.s[k] < p.pot - 0.005); },
+  train(t, id) {
+    const p = t.staff.find(q => q.id === id); if (!p || !this.canTrain(t, p)) return null; const r = CAREER.rng(t, 5), K = ROLE[p.role].stats.filter(k => p.s[k] < p.pot - 0.005), k = K.reduce((a, b) => p.s[b] < p.s[a] ? b : a);
+    const g = Math.min(p.pot - p.s[k], lerp(STAFF.train.gain[0], STAFF.train.gain[1], r())); t.money -= this.cost(p); p.s[k] = +(p.s[k] + g).toFixed(3); p.tr = STAFF.train.cool; if (p.role === 'driver') p.fat = Math.min(1, p.fat + STAFF.train.tire); p.wage = this.pay(p.role, this.ov(p)); return { k, g };
+  },
+  seat(t, id) { const p = t.staff.find(q => q.id === id); if (!p || p.role !== 'driver') return; p.seat = p.seat === 0 ? 1 : p.seat === 1 ? -1 : 0; this.seats(t); },
+
+  /* ---- after a race of mins minutes: wages paid, fatigue, a little experience ---- */
+  after(t, ev) {
+    const m = ev.mins + 10, h = ev.mins / 60, rest = Math.exp(-m * Math.LN2 / (STAFF.rest * (0.8 + 0.5 * this.best(t, 'mgr', 'logis')))), wages = Math.round(this.wages(t) * m / 1440);
+    for (const p of t.staff) {
+      p.tr = Math.max(0, p.tr - 1); p.races++; const R = ROLE[p.role], on = p.role !== 'driver' || p.seat >= 0;
+      if (p.role === 'driver') { const share = p.seat < 0 ? 0 : h / Math.max(1, Math.min(this.of(t, 'driver').filter(q => q.seat === p.seat).length, ev.mins > 360 ? 3 : ev.mins > 120 ? 2 : 1)); p.fat = clamp(p.fat * rest + share * STAFF.drive * (1.4 - p.s.stam), 0, 1); }
+      if (on) for (const k of R.stats) p.s[k] = +Math.min(Math.max(p.s[k], p.pot), p.s[k] + STAFF.xp * Math.sqrt(h) * 0.5 * (p.s[k] < p.pot ? 1 : 0)).toFixed(3);
+    }
+    t.money -= wages; this.market(t); return wages;
+  },
+  /* the team manager, when nobody else looks: rests a tired driver, fills an empty role, trains when the money is plenty */
+  manage(t) {
+    for (const k of [0, 1]) { const on = this.of(t, 'driver').filter(p => p.seat === k).sort((a, b) => b.fat - a.fat)[0], f = this.of(t, 'driver').filter(p => p.seat < 0).sort((a, b) => a.fat - b.fat)[0]; if (on && f && on.fat > 0.55 && f.fat < on.fat - 0.25) { f.seat = k; on.seat = -1; } }
+    for (const role of ['crew', 'eng', 'mgr']) if (!this.of(t, role).length) { const i = t.market.findIndex(p => p.role === role && p.wage * (STAFF.sign + 3) < t.money); if (i >= 0) this.hire(t, i); }
+    const need = t.lic >= 3 ? 6 : t.lic >= 2 ? 4 : 2;   // drivers enough for the longest races the licence allows
+    for (let i = 0; i < t.market.length; i++) {
+      const p = t.market[i], A = this.of(t, p.role), worst = A.slice().sort((a, b) => this.ov(a) - this.ov(b))[0], more = p.role === 'driver' ? A.length < need : !A.length, better = worst && this.ov(p) > this.ov(worst) + 0.1;
+      if ((more || better) && t.money > p.wage * 20) { if (!more && A.length >= ROLE[p.role].max) this.fire(t, worst.id); if (this.hire(t, i)) { i--; if (!more && worst && t.staff.includes(worst) && (p.role !== 'driver' || this.of(t, 'driver').length > need)) this.fire(t, worst.id); } }
+    }
+    for (const p of t.staff) if (this.canTrain(t, p) && t.money > this.cost(p) * 25 && p.fat < 0.5) this.train(t, p.id);
+  }
+};

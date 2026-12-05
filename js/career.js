@@ -13,12 +13,12 @@ const LICENCE = [
 ];
 const PURSE = { base: 18000, mins: 30, pow: 0.85, fee: 0.03, start: 0.012, share: [0.22, 0.16, 0.12, 0.1, 0.08, 0.07, 0.06, 0.05, 0.04, 0.03] };   // a car's entry fee: fee × the purse; start: what a car that finishes gets, whatever its place
 const REP = { car: 8, win: 6, podium: 3 };
-const TEAM0 = { money: 60000, drivers: [0.3, 0.26], slots: 2, offers: 3 };
+const TEAM0 = { money: 60000, offers: 3 };   // the people: js/people.js
 const SPONSOR = { per: 1500, rep: 14, bonus: 0.8, goal: { both: 0.6, top: 1.3, win: 2.5 } };   // money a race, and how it grows with reputation; the bonus: × what the races pay
 const PADDOCK_T = 90;   // seconds the paddock waits for the player before the team manager picks
 const CAREER = {
   /* a team that has just begun */
-  team(seed) { return { seed: seed | 0, roll: 0, money: TEAM0.money, rep: 0, lic: 0, drivers: TEAM0.drivers.slice(), slots: TEAM0.slots, sponsors: [], pitch: [], hist: [], races: 0, earned: 0 }; },
+  team(seed) { const t = { seed: seed | 0, roll: 0, money: TEAM0.money, rep: 0, lic: 0, slots: 2, sponsors: [], pitch: [], hist: [], races: 0, earned: 0, staff: [], market: [], pid: 0 }; PEOPLE.start(t); return t; },
   rng(t, k) { t.roll++; return mulberry32((t.seed * 7919 + t.roll * 104729 + k * 131) | 0); },
   mins(t) { const o = []; for (let i = 0; i <= t.lic; i++) o.push(...LICENCE[i].mins); return o; },
   purse(mins, str) { return Math.round(PURSE.base * (mins / PURSE.mins) ** PURSE.pow * (0.7 + 0.8 * str) / 100) * 100; },
@@ -34,7 +34,7 @@ const CAREER = {
   event(t, club) {
     const r = this.rng(t, 1), ts = 1 + Math.floor(r() * 99998), track = TRACKGEN.roll(ts), M = club ? LICENCE[0].mins : this.mins(t), mins = club ? M[Math.floor(r() * 2)] : M[Math.floor((1 - r() ** 1.6) * M.length)];
     const str = club ? lerp(0.05, 0.3, r()) : clamp(0.2 + t.lic * 0.12 + (r() - 0.5) * 0.5, 0.05, 1), n = club ? 20 + 2 * Math.floor(r() * 3) : 22 + 2 * Math.floor(r() * 5), purse = this.purse(mins, str) * (club ? 0.6 : 1);
-    return { seed: 1 + Math.floor(r() * 999999), es: 0, track, name: this.name(ts, track.biome), mins, str: +str.toFixed(2), n, purse, fee: club ? 0 : Math.round(purse * PURSE.fee / 100) * 200, club: !!club };
+    return { seed: 1 + Math.floor(r() * 999999), es: 0, track, name: this.name(ts, track.biome), mins, str: +str.toFixed(2), n, purse, fee: club ? 0 : Math.round(purse * PURSE.fee * PEOPLE.logis(t) / 100) * 200, club: !!club };
   },
   offers(t) { const o = [this.event(t, true)]; while (o.length < TEAM0.offers) o.push(this.event(t)); return o; },
   /* the sky an event will have: the same roll SIM.setup makes */
@@ -42,11 +42,12 @@ const CAREER = {
   field(str) { return str < 0.3 ? 'club field' : str < 0.6 ? 'national field' : str < 0.85 ? 'strong field' : 'the best there is'; },
   /* the one the team manager takes when nobody picks: the best purse the team can pay for */
   pick(t, O) {   // where the drivers would finish against that field, roughly, and what that pays an hour
-    const d = t.drivers.reduce((a, b) => a + b, 0) / t.drivers.length; let b = O[0], bv = -1e12;
+    const d = PEOPLE.strength(t); let b = O[0], bv = -1e12;
     for (const e of O) { if (e.fee > t.money) continue; const pos = Math.max(1, Math.round(e.n * clamp(0.5 + (lerp(0.2, 0.8, e.str) - d) * 1.6, 0.04, 1))), v = (this.paid(e, pos) * 2 - e.fee) / (e.mins + 10); if (v > bv) { bv = v; b = e; } } return b;
   },
   /* what the team manager does when nobody else does: fills the sponsors' slots, buys the next licence when it leaves money to race */
   manage(t) {
+    PEOPLE.manage(t); t.slots = PEOPLE.slots(t);
     while (t.sponsors.length < t.slots && t.pitch.length) { let b = 0, bv = -1; t.pitch.forEach((p, i) => { const v = p.per * p.races + p.bonus * (p.goal.k === 'win' ? 0.15 : 0.5); if (v > bv) { bv = v; b = i; } }); this.sign(t, b); }
     const L = this.next(t); if (L && this.can(t) && t.money - L.fee >= 20000) this.upgrade(t);
   },
@@ -55,21 +56,21 @@ const CAREER = {
   /* ---- after a race ---- */
   /* res: the player's cars, [{ pos, done }] of a field of n. → what it brought */
   settle(t, ev, res) {
-    const out = { prize: 0, rep: 0, pay: 0, bonus: [], ended: [], best: Math.min(...res.map(c => c.done ? c.pos : 99)), res: res.map(c => c.done ? c.pos : 0) }, k = Math.sqrt(ev.mins / PURSE.mins) * (0.6 + ev.str);
+    const out = { prize: 0, rep: 0, pay: 0, wages: 0, bonus: [], ended: [], best: Math.min(...res.map(c => c.done ? c.pos : 99)), res: res.map(c => c.done ? c.pos : 0) }, k = Math.sqrt(ev.mins / PURSE.mins) * (0.6 + ev.str);
     for (const c of res) if (c.done) { out.prize += this.paid(ev, c.pos); out.rep += Math.round((ev.n - c.pos) / (ev.n - 1) * REP.car * k + (c.pos === 1 ? REP.win : c.pos <= 3 ? REP.podium : 0) * k); }
     for (const s of t.sponsors) {
       out.pay += s.per; s.left--; if (!s.got && this.met(s.goal, res)) { s.have++; if (s.have >= s.goal.need) { s.got = true; out.bonus.push({ name: s.name, sum: s.bonus }); out.rep += 3; } }
       if (s.left <= 0) out.ended.push(s.name);
     }
-    t.sponsors = t.sponsors.filter(s => s.left > 0); const all = out.prize + out.pay + out.bonus.reduce((a, b) => a + b.sum, 0);
-    t.money += all; t.earned += all; t.rep += out.rep; t.races++; t.hist.unshift({ name: ev.name, mins: ev.mins, n: ev.n, res: out.res, sum: all - (ev.paid || 0), rep: out.rep }); if (t.hist.length > 30) t.hist.length = 30;
+    t.sponsors = t.sponsors.filter(s => s.left > 0); out.wages = PEOPLE.after(t, ev); t.slots = PEOPLE.slots(t); const all = out.prize + out.pay + out.bonus.reduce((a, b) => a + b.sum, 0) - out.wages;
+    t.money += all + out.wages; t.earned += all; t.rep += out.rep; t.races++; t.hist.unshift({ name: ev.name, mins: ev.mins, n: ev.n, res: out.res, sum: all - (ev.paid || 0), rep: out.rep }); if (t.hist.length > 30) t.hist.length = 30;
     this.pitches(t); return out;
   },
   paid(ev, pos) { return Math.round(ev.purse * ((PURSE.share[pos - 1] || 0) + PURSE.start) / 10) * 10; },
   met(g, res) { const ok = res.filter(c => c.done); return g.k === 'top' ? ok.some(c => c.pos <= g.pos) : g.k === 'both' ? ok.length === res.length : g.k === 'win' ? ok.some(c => c.pos === 1) : false; },
   /* the results of a race the screen never showed (time away, more than the race in progress): by the drivers' ratings and luck */
   quick(t, ev) {
-    const r = mulberry32(ev.seed * 613 + 11), E = ENTRY.roll(ev.es || ev.seed, ev.n, t.drivers, ev.str), dnf = 0.05 * (ev.mins / 60) ** 0.3, g = () => (r() + r() + r() - 1.5) * 0.2;
+    const r = mulberry32(ev.seed * 613 + 11), E = ENTRY.roll(ev.es || ev.seed, ev.n, [0, 1].map(k => PEOPLE.score(PEOPLE.lineup(t, k))), ev.str), dnf = 0.05 * (ev.mins / 60) ** 0.3, g = () => (r() + r() + r() - 1.5) * 0.2;
     const sc = E.map((e, i) => ({ i, mine: e.mine, s: r() < dnf ? -9 : e.rating + g() })).sort((a, b) => b.s - a.s), res = sc.map((c, k) => ({ mine: c.mine, pos: k + 1, done: c.s > -9 })).filter(c => c.mine);
     return { ev, out: this.settle(t, ev, res) };
   },
@@ -83,7 +84,7 @@ const CAREER = {
     const r = this.rng(t, 2), taken = new Set([...t.sponsors.map(s => s.name), ...SERIES.by.map(i => BRANDS[i].name)]), free = BRANDS.filter(b => !taken.has(b.name)), out = [];
     for (let k = 0; k < 2 && free.length; k++) {
       const b = free.splice(Math.floor(r() * free.length), 1)[0], lv = clamp(t.rep / 400, 0, 1), races = 3 + Math.floor(r() * 5), kind = r(), goal = kind < 0.4 ? { k: 'top', pos: lv > 0.6 ? 3 : lv > 0.25 ? 5 : 10, need: 1 + Math.floor(r() * 2) } : kind < 0.75 || lv < 0.5 ? { k: 'both', need: 2 + Math.floor(r() * 2) } : { k: 'win', need: 1 };
-      const per = Math.round((SPONSOR.per + t.rep * SPONSOR.rep) * (0.8 + r() * 0.4) / 100) * 100; out.push({ name: b.name, what: b.what, races, per, goal, bonus: Math.round(per * races * SPONSOR.bonus * SPONSOR.goal[goal.k] / 100) * 100 });
+      const per = Math.round((SPONSOR.per + t.rep * SPONSOR.rep) * (0.8 + r() * 0.4) * PEOPLE.deals(t) / 100) * 100; out.push({ name: b.name, what: b.what, races, per, goal, bonus: Math.round(per * races * SPONSOR.bonus * SPONSOR.goal[goal.k] / 100) * 100 });
     }
     t.pitch = out;
   },

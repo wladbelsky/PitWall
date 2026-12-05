@@ -12,6 +12,9 @@ Object.assign(MAP, {
   shore(x, z, y, keep = 1) { if (!this.sea) return y; const t = this.offshore(x, z), S = this.sea; if (S.quay) return lerp(lerp(y, S.y + 2.3, smoothstep(-105 - Math.max(0, y - S.y - 12) * 2.2 * smoothstep(this.half * 0.96, this.half * 1.25, Math.max(Math.abs(x), Math.abs(z))), -22, t) * keep), S.y - 4 - 16 * smoothstep(0, 320, t), smoothstep(-9, 6, t) * keep);   // a level waterfront and a wall
     const w = smoothstep(-this.sea.w, 30, t) * keep; return w > 0 ? lerp(y, this.sea.y - 3 - 22 * smoothstep(0, 500, t), w) : y; },
   /* before the track is laid: the sea on one side, lakes sunk into the land where there is room */
+  /* m from the outer edge of the run-off nearest (x, z): a lake keeps its distance from a gravel trap too, not only from the road (the user's
+     gentler chicanes put one 9 m from the run-off of a corner) */
+  offRun(T, x, z) { let m = 1e9; for (let i = 0; i < T.N; i += 2) m = Math.min(m, Math.hypot(T.x[i] - x, T.z[i] - z) - T.w[i] / 2 - Math.max(T.runL[i], T.runR[i])); return m; },   // over all samples, never the nearest one's: a wide trap a little further on counts
   waters(T, p, B) {
     const rng = mulberry32(p.seed ^ 0x3a7e), H = this.half, V = this.v, h = this.h; this.lakes = []; this.sea = null;
     if (B.sea) {
@@ -21,7 +24,7 @@ Object.assign(MAP, {
     }
     const want = Math.round(lerp(B.lakes[0], B.lakes[1], rng()));   // a lake lies on the map whole
     for (let t = 0; t < 260 && this.lakes.length < want; t++) {
-      const x = (rng() * 2 - 1) * (H - 70), z = (rng() * 2 - 1) * (H - 70), room = this.distAt(x, z) - (B.city ? 30 : 46), r = Math.min(lerp(60, 260, rng()), room / 1.5, (H - Math.max(Math.abs(x), Math.abs(z)) - 12) / 1.55), tr = mulberry32(Math.floor(rng() * 1e9)); if (r < (B.city ? 26 : 42) || (B.city && !this.within(T, x, z)) || (this.sea && this.offshore(x, z) > -this.sea.w - r - 60) || this.lakes.some(q => Math.hypot(q.x - x, q.z - z) < (q.r + r) * 1.6)) continue;
+      const x = (rng() * 2 - 1) * (H - 70), z = (rng() * 2 - 1) * (H - 70), room = Math.min(this.distAt(x, z) - (B.city ? 30 : 46), this.offRun(T, x, z) - 24), r = Math.min(lerp(60, 260, rng()), room / 1.5, (H - Math.max(Math.abs(x), Math.abs(z)) - 12) / 1.55), tr = mulberry32(Math.floor(rng() * 1e9)); if (r < (B.city ? 26 : 42) || (B.city && !this.within(T, x, z)) || (this.sea && this.offshore(x, z) > -this.sea.w - r - 60) || this.lakes.some(q => Math.hypot(q.x - x, q.z - z) < (q.r + r) * 1.6)) continue;
       const M = 48, R = smoothLoop(Float64Array.from({ length: M }, () => r * lerp(0.05, 1.95, tr())), 2.1).map(q => clamp(q, r * 0.5, r * 1.5)), ring = []; for (let i = 0; i < M; i++) ring.push(this.sample(h, x + Math.cos(i / M * TAU) * R[i] * 1.12, z + Math.sin(i / M * TAU) * R[i] * 1.12));
       ring.sort((a, b) => a - b); if (ring[M - 1] - ring[0] > 7 + r * 0.16) continue; const L = { x, z, r, R, y: ring[4] - 0.6, deep: lerp(3, 7, rng()) }; this.lakes.push(L);
       const e = Math.ceil(r * 2.3 / MAP_CELL), ci = Math.round((x + H) / MAP_CELL), cj = Math.round((z + H) / MAP_CELL);

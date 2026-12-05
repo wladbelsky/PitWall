@@ -1,0 +1,47 @@
+'use strict';
+/* ===== The welcome (the user, 2026-12-06) =====
+   Once, on the first start: what the game is and how it behaves (a race goes on while the wallpaper is closed, …). In Wallpaper Engine a
+   question comes first — what do you want from it: to play, something in between, to watch — each answered with what to set in the
+   wallpaper's properties, then DONE and the welcome. In a browser only the welcome (its settings can show it again). Kept in localStorage
+   (`pw.hello`). In Wallpaper Engine, untouched for two minutes, it goes by itself for good (the mouse may never reach a wallpaper). Left out under automation unless the address asks (?hello; ?hello=we: the Wallpaper Engine's way in a browser). */
+const HELLO = {
+  KEY: 'pw.hello', el: null, t: 0, state: null, idle: 0, IDLE: 120,
+  seen() { try { return localStorage.getItem(this.KEY) === '1'; } catch (e) { return true; } },
+  we() { return QS.get('hello') === 'we' || !!(CFG.we || window.wallpaperRegisterAudioListener); },
+  /* from the frame loop: a moment after the picture is up, once a page */
+  tick(dt) {
+    if (this.el && !this.el.hidden) { if (this.we() && (this.idle += dt) > this.IDLE) this.act('go'); return; }   // in Wallpaper Engine the mouse may never reach it: it goes by itself, for good
+    if (this.state || (this.t += dt) < 2.5) return; this.state = 'checked';
+    if (this.seen() || navigator.webdriver && !QS.has('hello') || GAME.leaving) return; this.open(this.we() ? 'ask' : 'hello');
+  },
+  CHOICE: {
+    play: { t: 'TO PLAY', rows: [['When you are not looking', 'The team waits for you', 'the default: nothing is decided without you'], ['Race graphics', 'on'], ["Drivers' labels", 'on'], ['Camera in a race', 'Broadcast, or Behind your car']],
+      note: 'Between races the strip at the top of the screen is yours: click it to enter a race, hire people, buy and paint cars, build.' },
+    mid: { t: 'SOMEWHERE IN BETWEEN', rows: [['When you are not looking', 'The manager only picks the next race', 'the races go on by themselves; the people, the cars and the base stay yours'], ['The manager waits for you, s', 'how long you have to pick a race before he does'], ['Race graphics', 'on']],
+      note: 'Look in now and then to hire, upgrade and build: the calendar never stops.' },
+    watch: { t: 'TO WATCH', rows: [['When you are not looking', 'The team manager runs the team', 'races, people, sponsors, licences: all by itself'], ['Camera in a race', 'Broadcast, or Helicopter'], ['Race graphics', 'off for a clean picture, on to follow the race'], ["Drivers' labels", 'as you like']],
+      note: 'The team grows by itself, and you can take over any time.' }
+  },
+  open(what) {
+    if (!this.el) { const e = this.el = document.createElement('div'); e.id = 'hello'; e.hidden = true; document.body.appendChild(e); e.addEventListener('click', ev => { const b = ev.target.closest('[data-h]'); if (b) this.act(b.dataset.h); }); for (const k of ['pointermove', 'pointerdown', 'keydown']) addEventListener(k, () => { this.idle = 0; }, { passive: true }); }
+    const we = this.we(), set = we ? 'the wallpaper’s properties in Wallpaper Engine' : 'the settings (the gear at the top right)';
+    let h;
+    if (what === 'ask') h = '<div class="t">WHAT DO YOU WANT FROM THIS WALLPAPER?</div><div class="sub">Pit Wall can be a game, a race to look at, or a little of both. Pick one, and we say what to set.</div>'
+      + '<div class="pick"><button data-h="play">I WANT TO PLAY</button><button data-h="mid">SOMEWHERE IN BETWEEN</button><button data-h="watch">I WANT TO WATCH</button></div>';
+    else if (this.CHOICE[what]) { const C = this.CHOICE[what]; h = `<div class="t">${C.t}</div><div class="sub">In Wallpaper Engine select this wallpaper, and in its properties on the right set:</div><div class="rows">`
+      + C.rows.map(([k, v, w]) => `<div class="kv"><span>${k}</span><b>${v}</b>${w ? `<i>${w}</i>` : ''}</div>`).join('') + `</div><div class="sub">${C.note}</div><div class="two"><button data-h="done">DONE</button><button data-h="ask" class="ghost">BACK</button></div>`; }
+    else h = '<div class="t">WELCOME TO THE PIT WALL</div><div class="sub">You run a GT team. The races drive themselves; your part is the team — which race to enter, who drives, the cars, their paint, the base.</div><ul>'
+      + '<li><b>The race goes on without you.</b> Close the wallpaper, turn the computer off: when it is back, what happened meanwhile is worked out — laps, stops, the result. A 24-hour race takes 24 hours.</li>'
+      + '<li><b>Between races</b>, the strip at the top: NEXT RACE (enter an event), TEAM (drivers, pit crew, engineers, the manager), CARS (models, upgrades, paint), BASE (buildings), SERIES (the table, your save).</li>'
+      + '<li><b>Licences</b> open longer races; money and reputation buy them. The short races stay.</li>'
+      + '<li><b>In a race</b> your two cars are red in the order and have their cards at the bottom; the radio says what the pit wall decides.</li>'
+      + `<li><b>While you are away</b> the team waits for you, or its manager runs it: <i>When you are not looking</i>, in ${set}.</li>`
+      + `<li><b>Your career</b> is kept on this computer (${we ? 'in Wallpaper Engine' : 'in this browser'}); SERIES → the save code or its QR code moves it.</li></ul>`
+      + '<div class="two"><button data-h="go">LET’S GO</button></div>';
+    this.state = what; this.el.innerHTML = `<div class="box">${h}</div>`; this.el.hidden = false;
+  },
+  act(a) {
+    if (a === 'go') { this.el.hidden = true; this.state = 'closed'; try { localStorage.setItem(this.KEY, '1'); } catch (e) { /* storage unavailable: it shows again */ } return; }
+    this.open(a === 'done' ? 'hello' : a);
+  }
+};

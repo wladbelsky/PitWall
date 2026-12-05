@@ -113,7 +113,7 @@ const HUD = {
     const ids = [...show].sort((a, b) => a - b); let h = '', last = -1;
     for (const i of ids) {
       const c = A[i], was = this.prev.get(c.i); if (was !== undefined && was !== c.pos && R.flag !== 'grid') this.arrow.set(c.i, { d: was > c.pos ? 1 : -1, t: R.t }); this.prev.set(c.i, c.pos); if (last >= 0 && i > last + 1) h += '<div class="gapr">···</div>'; last = i;
-      const ar = this.arrow.get(c.i), up = ar && R.t - ar.t < 5 ? ar.d : 0, st = !this.live(c) ? '<span class="x out">OUT</span>' : c.mode === 'pit' && !c.done ? '<span class="x pit">PIT</span>' : up ? `<span class="x ${up > 0 ? 'up' : 'dn'}">${up > 0 ? '▲' : '▼'}</span>` : '<span class="x"></span>';
+      const ar = this.arrow.get(c.i), up = ar && R.t - ar.t < 5 ? ar.d : 0, st = !this.live(c) ? '<span class="x out">OUT</span>' : c.done ? '<span class="x fin" title="Took the flag"></span>' : c.mode === 'pit' ? '<span class="x pit">PIT</span>' : up ? `<span class="x ${up > 0 ? 'up' : 'dn'}">${up > 0 ? '▲' : '▼'}</span>` : '<span class="x"></span>';
       h += `<div class="r${c.mine ? ' me' : ''}${this.live(c) ? '' : ' dead'}"><b class="p">${c.pos}</b><i style="background:${this.hue(c)}"></i><span class="n">${c.no}</span><span class="tg">${this.tag(c)}</span><span class="g">${i ? this.behind(R, c) : 'LEADER'}</span><span class="ty" style="color:${this.TC[c.tyre]}">${c.tyre}</span>${st}</div>`;
     }
     for (const c of A) this.prev.set(c.i, c.pos); this.morph(this.q('.tower'), h);

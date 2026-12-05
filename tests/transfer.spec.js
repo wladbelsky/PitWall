@@ -75,8 +75,8 @@ test('no settings drawer inside Wallpaper Engine', async ({ wp }) => { await wp.
 test('at night the lamps glow where they are: two at the front, two at the back', async ({ wp }) => {
   await wp.boot({ query: '?seed=5&len=3&hour=23&cam=tv&mins=10&t=60' }); await wp.sim(0.5);
   const r = await wp.run(() => { const v = CARS.list[0]; camera.position.set(v.x, 1e6, v.z); ACTION.lamps(); const A = FX.G.A.array, P = ACTION.lampAt(v.type), ca = Math.cos(v.a), sa = Math.sin(v.a), at = j => { const x = A[j * 4] - v.x, z = A[j * 4 + 2] - v.z; return [+(x * ca + z * sa).toFixed(2), +(-x * sa + z * ca).toFixed(2)]; };
-    return { pts: [0, 1, 2, 3].map(at), P, n: FX.G.n >= CARS.list.length * 4 }; });
-  expect(r.n).toBe(true); const [f1, f2, b1, b2] = r.pts;
+    return { pts: [0, 1, 2, 3].map(at), P, n: FX.G.n >= CARS.list.length * 4, sh: CARS.sh.count === CARS.list.filter(c => !c.gone).length && CARS.shadeK.value > 0.9 }; });
+  expect(r.n).toBe(true); expect(r.sh, 'a shadow under every car, darker at night').toBe(true); const [f1, f2, b1, b2] = r.pts;
   expect(f1[0]).toBeCloseTo(r.P.f[0], 0); expect(f2[0]).toBeCloseTo(r.P.f[0], 0); expect(Math.abs(f1[1] - f2[1])).toBeCloseTo(2 * r.P.f[2], 0); expect(Math.abs(f1[1] + f2[1])).toBeLessThan(0.2);   // (the body's own matrix: it leans and pitches a little)
   expect(b1[0]).toBeLessThan(-1.5); expect(Math.abs(b1[1] - b2[1])).toBeGreaterThan(0.6); expect(r.P.f[2]).toBeGreaterThan(0.5);
 });

@@ -114,7 +114,7 @@ const ACTION = {
   dark(len) { const t0 = getNow().getTime(), out = []; for (let s = 0; s <= len + 1800; s += 600) out.push(+smoothstep(3, -6, sunPosition(new Date(t0 + s * 1000), CFG.lat, CFG.lon).elev).toFixed(2)); return out; },
   /* how high the surface is s along and o across; x z the same place in the world */
   high(T, s, o, x, z) {
-    const i = MAP.si(T, s), f = s / T.ds, a = Math.floor(f), u = f - a, n = T.N, i0 = ((a % n) + n) % n, i1 = (i0 + 1) % n, y = lerp(MAP.road(T, i0, o), MAP.road(T, i1, o), u), e = Math.abs(o) - T.w[i] / 2; if (e < 0.3) return y; const P = T.pit, ss = s > T.L / 2 ? s - T.L : s; if (Math.sign(o) === P.side && ss > P.a0 && ss < P.a1 && e < TRACKGEN.pitOut(T, ss)) return y + 0.014; return lerp(y, groundH(x, z), smoothstep(0.3, 1.5, e));
+    const i = MAP.si(T, s), f = s / T.ds, a = Math.floor(f), u = f - a, n = T.N, i0 = ((a % n) + n) % n, i1 = (i0 + 1) % n, y = lerp(MAP.road(T, i0, o), MAP.road(T, i1, o), u), e = Math.abs(o) - T.w[i] / 2, kw = T.kroom ? T.kroom[o > 0 ? 1 : 0][i] / 0.85 : 0; if (e < kw) return y + 0.03 + 0.05 * smoothstep(0, kw * 0.75, e); if (e < 0.3 + kw) return y; const P = T.pit, ss = s > T.L / 2 ? s - T.L : s; if (Math.sign(o) === P.side && ss > P.a0 && ss < P.a1 && e < TRACKGEN.pitOut(T, ss)) return y + 0.014; return lerp(y, groundH(x, z), smoothstep(0.3 + kw, 1.5 + kw, e));   // (a wheel on a kerb stands on it: the cars run over them now)
   },
   pose(dt) {
     const R = this.R, T = R.T, X = this._x || (this._x = new V3()), Y = this._y || (this._y = new V3()), Z = this._z || (this._z = new V3()), Q = this._q || (this._q = new THREE.Matrix4()), E = this._e || (this._e = new THREE.Euler()), P = [0, 0, 0, 0];

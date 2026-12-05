@@ -20,14 +20,14 @@ const TERRAIN = {
     const { Fn, texture, positionWorld, normalWorld, vec2, vec3, vec4, float, mix, smoothstep: ss, sin, attribute, fract, floor, abs, min, step, fwidth, cameraPosition } = THREE.TSL, B = MAP.B, P = B.pal, nz = (d, o = 0) => texture(TEX.noise, positionWorld.xz.div(d).add(o)), one = x => float(1).sub(x);
     return Fn(() => {
       const n0 = nz(37), n1 = nz(141), n2 = nz(19, 0.3), n3 = nz(611), n4 = nz(5.3), uv = this.uv(), F = far ? vec4(60, -6, -6, -12) : texture(this.field, uv), K = far ? attribute('far', 'vec4') : texture(this.mask, uv), edge = F.x;
-      const g = mix(col3(P.a), col3(P.b), ss(0.36, 0.64, n1.g.mul(0.6).add(n3.g.mul(0.4)))).toVar();
+      const g = mix(col3(P.a), col3(P.b), ss(0.36, 0.64, n1.g.mul(0.6).add(n3.g.mul(0.4)))).toVar(), gm = float(B.tuft).toVar();   // gm: how much of it is grass (not sand, a field, the city, a paved verge)
       g.assign(mix(g, col3(P.dry), K.r.mul(ss(0.3, 0.75, n1.r.mul(0.5).add(n0.g.mul(0.5)))).mul(0.75)));
       g.assign(mix(g, col3(P.dry).mul(1.08), ss(0.58, 0.95, K.b).mul(0.55))); g.mulAssign(mix(float(0.66), float(1), ss(0.1, 0.5, K.b)));   // ridges dry out, hollows are lush and dark: the land reads from above
       if (B.farm) {   // fields: the same grid as MAP.fieldAt; each its crop, its rows one way or the other, a path between
         const p = positionWorld.xz, f = MAP.fld, x = p.x.mul(f.c).add(p.y.mul(f.s)), z = p.y.mul(f.c).sub(p.x.mul(f.s)), u = x.div(FIELD.w), c = floor(u), v = z.div(FIELD.h).add(fract(c.mul(0.618034))), r = floor(v), fu = fract(u), fv = fract(v), e = min(min(fu, one(fu)).mul(FIELD.w), min(fv, one(fv)).mul(FIELD.h)), id = fract(c.mul(0.7548777).add(r.mul(0.5698403))), m = B.crops.length;
         const crop = col3(B.crops[0]).toVar(); for (let i = 1; i < m; i++) crop.assign(mix(crop, col3(B.crops[i]), step(i / m, id)));
         const w = mix(x, z, step(0.5, fract(id.mul(7.31)))).div(mix(float(2.6), float(5.2), fract(id.mul(3.7)))), rows = sin(w.mul(TAU)).mul(one(ss(0.2, 0.6, fwidth(w)))).mul(0.1);
-        g.assign(mix(g, mix(col3(P.soil).mul(0.9), crop.mul(rows.add(1)).mul(n3.r.mul(0.2).add(0.9)), ss(1.1, 1.9, e)), ss(0.34, 0.56, K.a.add(n1.r.sub(0.5).mul(0.12)))));
+        const fd = ss(0.34, 0.56, K.a.add(n1.r.sub(0.5).mul(0.12))); g.assign(mix(g, mix(col3(P.soil).mul(0.9), crop.mul(rows.add(1)).mul(n3.r.mul(0.2).add(0.9)), ss(1.1, 1.9, e)), fd)); gm.mulAssign(one(fd));
       }
       const pave = vec3(0).toVar();
       if (MAP.city) {   // the streets of js/city.js, the same formula: asphalt, pavements, yards; traffic drawn on them, with its lights at night
@@ -43,13 +43,22 @@ const TERRAIN = {
           gl.addAssign(mix(vec3(1.6, 0.06, 0.03), vec3(1.7, 1.5, 1.2), step(0, a)).mul(aaEdge(float(1.1).sub(abs(abs(a).sub(2.6)))).mul(aaEdge(float(0.9).sub(abs(b)))).mul(step(0.46, h)).mul(free).mul(away)));
         };
         road(du, v, CITY.st, i, aaEdge(su).mul(one(aaEdge(sv)))); road(dv, u, CITY.st, j.add(37), aaEdge(sv).mul(one(aaEdge(su))));
-        const M = ss(0.42, 0.5, K.a); const slab = (w, k) => aaLine(fract(w.div(k)).sub(0.5).mul(k), 0.09); if (B.street && !far) { pave.assign(col3(P.mown).mul(n2.b.mul(0.1).add(n1.r.mul(0.14)).add(0.86)).mul(one(slab(u, 2.4).max(slab(v, 2.4)).mul(0.3)))); g.assign(mix(g, pave, one(ss(8.5, 9, edge)))); } g.assign(mix(g, c, M)); this.shine.assign(gl.add(far ? vec3(1, 0.6, 0.27).mul(ss(-9, 2, st)).mul(0.1) : vec3(0)).mul(M).mul(U.lamp));
+        const M = ss(0.42, 0.5, K.a); const slab = (w, k) => aaLine(fract(w.div(k)).sub(0.5).mul(k), 0.09); if (B.street && !far) { pave.assign(col3(P.mown).mul(n2.b.mul(0.1).add(n1.r.mul(0.14)).add(0.86)).mul(one(slab(u, 2.4).max(slab(v, 2.4)).mul(0.3)))); g.assign(mix(g, pave, one(ss(8.5, 9, edge)))); gm.mulAssign(ss(8.5, 9, edge)); } g.assign(mix(g, c, M)); gm.mulAssign(one(M)); this.shine.assign(gl.add(far ? vec3(1, 0.6, 0.27).mul(ss(-9, 2, st)).mul(0.1) : vec3(0)).mul(M).mul(U.lamp));
       }
       // the mown strip beside the track, its passes just visible
       const mown = one(ss(12.5, 17, edge.add(n0.g.sub(0.5).mul(3)))), pass = B.street ? n2.b : ss(0.35, 0.65, abs(fract(edge.div(5.2)).sub(0.5)).mul(2));
       if (!B.street) g.assign(mix(g, col3(P.mown).mul(mix(float(0.9), float(1.08), pass)), mown.mul(B.mow)));
       g.assign(mix(g, col3(P.wood), K.g.mul(B.street && !far ? ss(9, 11, edge) : 1).mul(0.9)));
       g.mulAssign(n0.r.mul(0.32).add(n2.r.mul(0.3)).add(n4.r.mul(0.3)).add(0.54));
+      if (!far && !CFG.low && B.tuft > 0) {
+        // grass in tufts (the user: the green looked flat): heights of tufts (~0.5–0.9 m) and clumps (~1–5 m), each slope lit by the sun as
+        // Lambert would light it against flat ground, the hollows darker, what catches the sun a little warmer; each goes as a pixel grows past
+        // its size. Seen along the ground the blades show their sides: lighter and warmer than seen from above
+        const p = positionWorld.xz, fw = fwidth(p.x).add(fwidth(p.y)), L = U.sunDir, up = ss(0.02, 0.3, L.y), Ly = mix(float(1), L.y.max(0.12), up), Lx = L.x.mul(up), Lz = L.z.mul(up);
+        const lay = (d, ch, A, dl, f) => { const t = q => texture(TEX.noise, p.add(q).div(d))[ch], h0 = t(vec2(0, 0)), gx = t(vec2(dl, 0)).sub(h0).mul(A / dl), gz = t(vec2(0, dl)).sub(h0).mul(A / dl), lit = Ly.sub(gx.mul(Lx)).sub(gz.mul(Lz)).div(Ly.mul(gx.mul(gx).add(gz.mul(gz)).add(1).sqrt())).clamp(0.45, 1.5); return { k: mix(float(1), lit.mul(h0.mul(0.34).add(0.83)), f.mul(gm)), lit }; };
+        const fa = one(ss(0.06, 0.32, fw)), a = lay(60, 'r', 0.25, 0.1, fa), b = lay(40, 'g', 1.6, 0.6, one(ss(0.3, 2.2, fw))), side = one(cameraPosition.sub(positionWorld).normalize().y.abs()).pow(3).mul(gm);
+        g.mulAssign(a.k.mul(b.k)); g.assign(mix(g, g.mul(vec3(1.1, 1.07, 0.86)), ss(1.08, 1.35, a.lit).mul(fa).mul(gm).mul(0.6))); g.assign(mix(g, g.mul(vec3(1.16, 1.14, 0.94)), side.mul(0.6)));
+      }
       const steep = one(ss(0.72, 0.86, normalWorld.y)), w = positionWorld, rk = far ? texture(TEX.noise, vec2(w.x.add(w.z), w.y.mul(1.4)).div(230)).r.mul(0.6).add(texture(TEX.noise, vec2(w.x.sub(w.z), w.y.mul(1.4)).div(71)).r.mul(0.4)) : n2.r;   // rock by its height too: a cliff seen from above has no width
       g.assign(mix(g, mix(col3(P.soil), col3(P.rock), far ? rk : n0.g).mul(rk.mul(far ? 0.9 : 0.5).add(far ? 0.5 : 0.7)), steep.mul(B.mesa || far ? 0.95 : 0.75)));
       if (B.mesa) g.mulAssign(mix(float(1), sin(positionWorld.y.mul(0.55).add(n1.r.mul(3))).mul(0.1).add(1), steep));   // layers in the rock

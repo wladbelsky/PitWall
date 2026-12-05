@@ -63,6 +63,8 @@
   function app() { const show = APP.on && !APP.installed; for (const e of [appSec, appBtn, appNote]) e.style.display = show ? '' : 'none'; appBtn.disabled = !APP.ask; appBtn.textContent = APP.ask ? 'INSTALL AS AN APP' : 'INSTALL: IN THE BROWSER’S MENU'; }
   app();
 
+  /* the welcome again (js/hello.js) */
+  const hello = el('button', 'cfg-btn', 'SHOW THE WELCOME'); hello.onclick = () => { drawer.classList.remove('open'); HELLO.open('hello'); }; body.append(el('div', 'cfg-sec', 'Help'), hello);
   const reset = el('button', 'cfg-btn cfg-reset', 'RESET THE SETTINGS'); reset.onclick = () => { store.clear(); location.reload(); }; body.append(reset, el('div', 'cfg-note', 'The settings only: the career stays.'));
   function refresh() { for (const r of rows) r.row.style.display = !r.cond || r.cond(vals) ? '' : 'none'; }
   refresh();

@@ -1,6 +1,6 @@
 'use strict';
 /* ===== Scene, camera, light, main loop, Wallpaper Engine properties ===== */
-let scene, camera, renderer, sun, hemi, csm, TRACK, T = 0, paused = false, fpsLimit = 0, lastMs = 0, ready = false, shadersReady = false;
+let scene, camera, renderer, sun, hemi, csm, TRACK, T = 0, paused = false, fpsLimit = QS.has('fps') ? +QS.get('fps') || 0 : 60, lastMs = 0, ready = false, shadersReady = false;
 const PIPE = { rp: null, scene: null, bloom: null }, ENV = { elev: 30, night: 0 };
 
 window.wallpaperPropertyListener = {
@@ -111,8 +111,20 @@ function updateEnvironment() {
 }
 
 /* ---- main loop ---- */
-let frameDue = 0, envT = 0, splash = document.getElementById('splash');
-function step(dt) { T += dt; U.T.value = T; if (splash && shadersReady && T > 0.4) { const s = splash; splash = null; s.classList.add('off'); setTimeout(() => s.remove(), 700); WIPE.open(); } if (!splash) SAVEIO.tick(); WEATHER.update(dt); BOATS.update(dt); ACTION.step(dt); if ((envT -= dt) <= 0 || WEATHER.flash > 0.02) { envT = 0.5; updateEnvironment(); } }
+let envT = 0, splash = document.getElementById('splash');
+/* the frame limit: Wallpaper Engine's own (applyGeneralProperties), else 60 (a browser drew 158 a second on a 165 Hz screen: nearly three
+   times the work for nothing), ?fps= to measure (0: none). On a clock of its own: a step of n of the screen's frames when that is within
+   5 % over the limit and 25 % under it — the frames stay even (60 out of 165 Hz would come 2 and 3 apart and judder; it gives 55; 120 and 240
+   give 60), else the limit's own step, never over it. A frame that comes late is drawn at once: a card that is slow loses nothing waiting */
+const VSYNC = {
+  last: 0, d: [], hz: 60, due: 0,
+  tick(ms) { const d = ms - this.last; this.last = ms; if (d > 2 && d < 50) { this.d.push(d); if (this.d.length >= 90) { const s = this.d.sort((a, b) => a - b); this.hz = 1000 / s[s.length >> 1]; this.d = []; } } },
+  skip(ms) {
+    if (!(fpsLimit > 0)) return false; const vs = 1000 / this.hz, want = 1000 / fpsLimit, snap = Math.max(1, Math.round(want / vs)) * vs, step = snap >= want * 0.95 && snap <= want * 1.25 ? snap : want;
+    if (ms < this.due - vs * 0.5) return true; this.due += step; if (this.due <= ms) this.due = ms + step; return false;
+  }
+};
+function step(dt) { T += dt; U.T.value = T; if (splash && shadersReady && T > 0.4) { const s = splash; splash = null; s.classList.add('off'); setTimeout(() => s.remove(), 700); WIPE.open(); } if (!splash) { SAVEIO.tick(); HELLO.tick(dt); } WEATHER.update(dt); BOATS.update(dt); ACTION.step(dt); if ((envT -= dt) <= 0 || WEATHER.flash > 0.02) { envT = 0.5; updateEnvironment(); } }
 function paint() { ACTION.beams(); PIPE.rp.render(); }
 /* The picture's resolution follows the frame rate. A frame is spent on pixels (measured: half the resolution halves it; the blur of
    the lens costs nothing to speak of), and the long lens beside the track fills them with layer on layer of trees and stands — on a
@@ -151,7 +163,7 @@ function perfReport(sec = 30) {
 function frame(ms) {
   if (paused) return;   // the race does not stop: the time is made up when the frames come back
   if (lastMs && ms - lastMs > 3000) { const gap = (ms - lastMs) / 1000 - 0.25; lastMs = ms - 250; try { GAME.catchUp(gap); } catch (e) { console.warn('time away', e); } }
-  if (fpsLimit > 0) { if (ms < frameDue - 2) return; frameDue += 1000 / fpsLimit; if (frameDue <= ms) frameDue = ms + 1000 / fpsLimit; }
+  VSYNC.tick(ms); if (VSYNC.skip(ms)) return;
   const el = clamp((ms - lastMs) / 1000, 0, 0.25), n = Math.max(1, Math.ceil(el / 0.05)), t0 = performance.now(); lastMs = ms; for (let i = 0; i < n; i++) step(el / n);
   const t1 = performance.now(); RES.tick(el); placeCamera(el); SOUND.update(el); paint(); if (PERF.recs.length) PERF.sample(ms, t1 - t0, performance.now() - t1);
 }

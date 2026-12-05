@@ -86,7 +86,15 @@ const CARS = {
   repaint() { const t = GAME.team; if (!t || !this.paint || this.paint.length > 4) return false; this.paint.forEach((L, i) => { if (this.list[i].mine) Object.assign(L, GARAGE.livery(t)); }); LIVERY.remake(this.paint); return true; },
   field(scene, list) {
     LIVERY.make(this.paint = list.map(c => Object.assign(c.livery ? Object.assign({}, c.livery) : LIVERY.roll(c.paint), { no: c.no, type: c.type }, c.sc ? LIVERY.SAFETY : null))); const mat = this.mat(), pool = (g, n) => { const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(g.index); const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); o.setAttribute('car', a); const im = new THREE.InstancedMesh(o, mat, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.count = 0; im.visible = false; scene.add(im); this.pools.push(im); return im; };
-    this.list = list.map((c, i) => Object.assign({ i, m: new THREE.Matrix4(), b: new THREE.Matrix4(), steer: 0, spin: 0, lights: 0, brake: 0, off: 0 }, c)); const T = {}, W = {}; for (const c of this.list) { T[c.type] = (T[c.type] || 0) + 1; W[c.rim] = (W[c.rim] || 0) + 4; } for (const k in T) T[k] = this.type(k).parts.map(p => p.map(g => pool(g, T[k] + 4))); for (const k in W) W[k] = this.rim(+k).map(g => pool(g, W[k] + 6)); this.T = T; this.W = W;
+    this.list = list.map((c, i) => Object.assign({ i, m: new THREE.Matrix4(), b: new THREE.Matrix4(), steer: 0, spin: 0, lights: 0, brake: 0, off: 0 }, c)); const T = {}, W = {}; for (const c of this.list) { T[c.type] = (T[c.type] || 0) + 1; W[c.rim] = (W[c.rim] || 0) + 4; } for (const k in T) T[k] = this.type(k).parts.map(p => p.map(g => pool(g, T[k] + 4))); for (const k in W) W[k] = this.rim(+k).map(g => pool(g, W[k] + 6)); this.T = T; this.W = W; this.shade(scene);
+  },
+  /* a soft shadow on the road under each car (the user: they looked flat, at night above all): by day it adds to the sun's, at night it is
+     the only one. A dark quad in the car's own frame (v.m: on the road, as the road leans), 0.8 m longer and 0.7 m wider than the body each way:
+     full under the body, fading out from its edge (the dark part all under the car showed nothing) */
+  shade(scene) {
+    const { uv, vec3, smoothstep: ss, uniform } = THREE.TSL, q = uv().sub(0.5).abs().mul(2), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    this.shadeK = uniform(0.5); m.colorNode = vec3(0); m.opacityNode = ss(0.7, 1, q.x).oneMinus().mul(ss(0.55, 1, q.y).oneMinus()).pow(0.8).mul(this.shadeK);   // (in the fog like the cars: far off it goes with them)
+    const im = this.sh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m, this.list.length); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.count = 0; im.renderOrder = -1; scene.add(im);
   },
   /* every frame: each car in the grain its size on the screen asks for; k: pixels a metre takes 1 m away */
   update(cam, k) {
@@ -101,5 +109,10 @@ const CARS = {
       E.set(w ? (flat ? Math.PI / 2 : 0) : 0, -b.a, w ? 0 : b.b * (b.rest ? 0 : 1)); R.makeRotationFromEuler(E); A.makeTranslation(...(w ? [0, 0, flat ? -0.12 : 0] : b.at.map((v, i) => i === 1 && b.rest ? -(b.bit === 3 ? 1.05 : 0.12) : -v))); R.setPosition(b.x, e + b.h + (w ? (flat ? 0.16 : 0.33) : b.rest ? 0.02 : 0.25), b.z); put(pool, A.premultiply(R), c);
     }
     for (const p of this.pools) { p.visible = p.count > 0; if (p.visible) p.instanceMatrix.needsUpdate = p.geometry.attributes.car.needsUpdate = true; }
+    const sh = this.sh; if (sh) {   // the shadows: 3 cm over the road (a car up on its jacks: still on the road), darker at night
+      const M = this._sm || (this._sm = new THREE.Matrix4()), Q = this._sq || (this._sq = new THREE.Matrix4()); let n = 0;
+      for (const c of this.list) { if (c.gone || c.x === undefined) continue; const D = CARS_OF[c.type]; Q.makeScale(D.nose - D.tail + 1.6, 1, 3.4).setPosition((D.nose + D.tail) / 2, 0.03 - (c.lift || 0), 0); M.multiplyMatrices(c.m, Q).toArray(sh.instanceMatrix.array, n++ * 16); }
+      sh.count = n; sh.visible = n > 0; if (n) sh.instanceMatrix.needsUpdate = true; this.shadeK.value = lerp(0.85, 0.95, U.lamp.value);
+    }
   }
 };

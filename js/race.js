@@ -75,7 +75,7 @@ const RACE = {
     // how fast: the profile, the driver, the day; off the line the corner is tighter
     c.form += ((this.rnd(R) - 0.5) * 0.006 - c.form * 0.02) * dt; const skill = SIM.pace(R, c) + clamp(c.form * 6, -0.004, 0.004) - c.hurt * 0.07, dev = Math.abs(c.o - line); let vt = vp * skill * (1 - Math.min(0.13, dev / (2 * w) * Math.min(1, Math.abs(K) * 60) * 0.2)), vmax = 1e9;
     // who is near
-    let lo = -w + 1.02, hi = w - 1.02, front = null, fg = 1e9, beside = false, chase = null, cg = 1e9, wreck = null, wg = 140;
+    const KR = T.kroom, kl = KR ? KR[0][i] : 0, kr = KR ? KR[1][i] : 0; let lo = -w + 1.02 - kl, hi = w - 1.02 + kr, front = null, fg = 1e9, beside = false, chase = null, cg = 1e9, wreck = null, wg = 140;
     for (const e of R.all) {
       if (e === c || e.mode === 'gone' || e.mode === 'grid' && e.v === 0 && R.t > R.go + 8) continue; let g = this.apart(T, c.s, e.s); if (g > 190 || g < -60) continue; const q = e.o - c.o, m = Math.abs(q); if (Math.abs(e.o) > w + 3.4) continue; if (g > 4 && g < wg && e.v < 9 && Math.abs(e.o) < w + 1 && (e.mode === 'out' || e.mode === 'free' || e.mode === 'back')) { wg = g; wreck = e; }
       if (Math.abs(g) < 5.4) { if (m < 3.8 && (m > 1 || g > 0)) { beside = true; if (q > 0) hi = Math.min(hi, e.o - 2.5); else lo = Math.max(lo, e.o + 2.5); } if (m < 2.15 && g > 0) vmax = Math.min(vmax, e.v - 1.2); }
@@ -93,9 +93,9 @@ const RACE = {
     const V = Math.max(c.v, 1), g = lerp(1, 0.72, R.wet), acc = Math.min(CAR.acc, CAR.pow / V) * (c.v < 12 ? g : 1) - CAR.drag * V * V * (1 - 0.45 * tow), brake = (CAR.brake + CAR.brakeAero * V * V) * 1.12 * g, tgt = Math.min(vt, vmax), v0 = c.v; c.v = tgt > c.v ? Math.min(tgt, c.v + Math.max(0.2, acc) * dt) : Math.max(tgt, c.v - brake * dt); c.v = Math.max(0, c.v); c.ax = (c.v - v0) / dt; c.brk = c.ax < -2.5 ? 1 : 0;
     // across the road: the racing line or what the plan says, as far as the cars beside leave room
     // ride: on the line a car moves as the line does
-    const free = c.to === null ? line + c.D : c.to, w2 = Math.min(w, this.at(T, T.w, c.s + c.v * 0.5) / 2) - 0.98; let want = free; if (!c.err) { lo = Math.max(lo, -w2); hi = Math.min(hi, w2); want = lo < hi ? clamp(want, lo, hi) : (lo + hi) / 2; } const ride = c.to === null && want === free; if (c.wait > 0) c.wait -= dt;
+    const free = c.to === null ? line + c.D : c.to, w2 = Math.min(w, this.at(T, T.w, c.s + c.v * 0.5) / 2) - 0.98; let want = free; if (!c.err) { lo = Math.max(lo, -w2 - kl); hi = Math.min(hi, w2 + kr); want = lo < hi ? clamp(want, lo, hi) : (lo + hi) / 2; } const ride = c.to === null && want === free; if (c.wait > 0) c.wait -= dt;
     const was = c.p; c.p += c.v * dt / Math.max(0.5, 1 - T.k[i] * c.o); this.fix(R, c); this.steer(c, dt, want, ride ? this.at(T, Q.slope, c.s) * c.v : 0, ride ? this.at(T, Q.bend, c.s) * c.v * c.v : 0, (beside ? 11 : 7.5) * g, beside ? 2.8 : 2.1); this.lapped(R, c, was); if (c.mode !== 'race') return;
-    c.st = lerp(c.st, clamp(T.K[c.k] * 2.8 + (c.v > 3 ? clamp(want - c.o, -1, 1) * 0.02 : 0), -0.5, 0.5), 0.35); c.ay = c.v * c.v * T.K[c.k]; this.pose(R, c); c.surf = Math.abs(c.o) > w + 0.6 ? 1 : 0;
+    c.st = lerp(c.st, clamp(T.K[c.k] * 2.8 + (c.v > 3 ? clamp(want - c.o, -1, 1) * 0.02 : 0), -0.5, 0.5), 0.35); c.ay = c.v * c.v * T.K[c.k]; this.pose(R, c); c.surf = Math.abs(c.o) > w + 0.6 + (c.o > 0 ? kr : kl) ? 1 : 0;
     const P = T.pit; if (pits) { c.att = -1; if (c.ss > P.a0 - 2) { c.mode = 'pit'; c.pit = 0; c.hold = c.sc ? 1e9 : c.call ? c.call.hold : 12; this.slot(R, c); if (!c.sc) this.say(R, 'pit', c); } }
   },
   /* what the driver is up to: attack, yield, avoid, or just the line */
@@ -140,7 +140,7 @@ const RACE = {
   loose(R, c, w, k) { this.pose(R, c); c.vx = Math.cos(c.a) * c.v; c.vz = Math.sin(c.a) * c.v; c.w = 0; c.ws = w; c.wt = 0.6; c.mode = 'free'; c.att = -1; c.err = null; c.D = 0; c.wait = 0; this.say(R, k, c); },
   /* makes a driver err at the next corner: spin off lock wide (for trying things out) */
   trip(R, c, k) { const T = R.T, C = T.corners[T.race.corner[c.k]], out = -Math.sign(C.ang); c.seen = T.race.corner[c.k]; c.err = { k, ia: k === 'off' ? C.i0 : C.ia, i1: (C.i0 + C.n + 20) % T.N, t: R.t + 30, out, q: 0.6, far: Math.min(T.w[C.ia] / 2 + 2.5, 9) }; },
-  ground(T, c) { const i = c.k, h = T.w[i] / 2, e = Math.abs(c.o) - h, P = T.pit; if (e < 0.6) return 0; if (Math.sign(c.o) === P.side && c.ss > P.a0 && c.ss < P.a1 && e < TRACKGEN.pitOut(T, c.ss)) return 0; const trap = c.o > 0 ? T.trapR[i] : T.trapL[i], tar = c.o > 0 ? T.tarR[i] : T.tarL[i]; return e < tar ? 0 : e < trap + 2 && trap > 3 ? 2 : 1; },   // 0 asphalt, 1 grass, 2 gravel
+  ground(T, c) { const i = c.k, h = T.w[i] / 2, e = Math.abs(c.o) - h, P = T.pit; if (e < 0.6 + (T.kroom ? T.kroom[c.o > 0 ? 1 : 0][i] / 0.85 : 0)) return 0; if (Math.sign(c.o) === P.side && c.ss > P.a0 && c.ss < P.a1 && e < TRACKGEN.pitOut(T, c.ss)) return 0; const trap = c.o > 0 ? T.trapR[i] : T.trapL[i], tar = c.o > 0 ? T.tarR[i] : T.tarL[i]; return e < tar ? 0 : e < trap + 2 && trap > 3 ? 2 : 1; },   // 0 asphalt, 1 grass, 2 gravel
   free(R, c, dt) {
     const T = R.T, C = Math.cos(c.a), S = Math.sin(c.a), G = c.surf = this.ground(T, c), wet = 1 - 0.22 * R.wet; let vf = c.vx * C + c.vz * S, vs = c.vz * C - c.vx * S;   // along the car, across it
     // tyres: locked they brake it, sideways they hold it more; both together no more than they can

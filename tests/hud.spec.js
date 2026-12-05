@@ -43,6 +43,9 @@ test('drivers’ labels: over the cars in the picture, off when asked, the playe
   const at = () => wp.run(() => [...document.querySelectorAll('#tags .dl:not(.off)')].map(e => [e.querySelector('.bx').style.transform, e.querySelector('.ln').style.transform]));
   await wp.run(() => { CAMS.shot.T = 999; }); const b0 = await at(); await wp.sim(0.5); const b1 = await at();   // one shot: the box stands, the line follows its car
   expect(b1.length).toBeGreaterThan(0); expect(b1.some(([bx], i) => b0[i] && bx === b0[i][0])).toBe(true); expect(b1.some(([, ln], i) => b0[i] && ln !== b0[i][1])).toBe(true);
+  // a car hidden behind something has none (the user: cars behind trees and houses were labelled): a crown of 40 m round a labelled car
+  const behind = await wp.run(() => { const o = LABELS.items.find(q => q.car >= 0 && !q.off), v = CARS.list[o.car], O = LABELS.occ || LABELS.occluders(), r = 40; for (let i = Math.floor((v.x - r) / O.C); i <= Math.floor((v.x + r) / O.C); i++) for (let j = Math.floor((v.z - r) / O.C); j <= Math.floor((v.z + r) / O.C); j++) { const k = O.key(i, j); if (!O.G.get(k)) O.G.set(k, []); O.G.get(k).push({ b: 0, x: v.x, y: v.y + 1, z: v.z, iw: 1 / (r * r), ih: 1 / (r * r) }); } CAMS.shot.T = 999; return [o.car, LABELS.hidden(v.x, v.y + 0.9, v.z)]; });
+  expect(behind[1], 'seen as hidden').toBe(true); await wp.sim(0.6); expect(await wp.run(i => LABELS.items.some(q => q.car === i && !q.off), behind[0]), 'its label gone').toBe(false); await wp.run(() => { LABELS.occ = null; }); await wp.sim(0.8);   // (back again)
   // never under a panel (the user: one went under the timing table): the table made as wide as half the screen, the boxes keep out of it
   const under = () => wp.run(() => { const t = document.querySelector('#hud .tower').getBoundingClientRect(), B = [...document.querySelectorAll('#tags .dl:not(.off) .bx')].map(b => b.getBoundingClientRect()); return [B.length, B.filter(r => r.left < t.right && t.left < r.right && r.top < t.bottom && t.top < r.bottom).length]; });
   const cover = () => wp.run(() => { const b = document.querySelector('#tags .dl:not(.off) .bx').getBoundingClientRect(), t = document.querySelector('#hud .tower'); CAMS.shot.T = 999; Object.assign(t.style, { left: b.left - 20 + 'px', top: b.top - 16 + 'px', width: b.width + 40 + 'px', height: b.height + 26 + 'px', overflow: 'hidden' }); });   // the table moved over a box, not over its car
@@ -75,4 +78,12 @@ test('radio messages fade and go; the team waits by default', async ({ wp }) => 
   await wp.sim(await wp.run(() => RADIO_SHOW + RADIO_FADE + 1)); expect(await wp.run(() => HUD.radio.some(m => m.text === 'A test message'))).toBe(false);
   expect(await wp.run(() => [...document.querySelectorAll('#hud .radio .m')].every(e => parseFloat(e.style.opacity) > 0))).toBe(true);
   expect(await wp.run(() => [CFG.manager, WE_PROPERTIES.manager.value])).toEqual(['off', 'off']);
+});
+
+/* the order shows a chequered flag where PIT stands for a car that has taken the flag (the user, 2026-12-05) */
+test('a car that has finished has the chequered flag in the order', async ({ wp }) => {
+  test.setTimeout(300000); await wp.boot({ query: '?seed=5&len=3&mins=4&cam=over&hud=1&hour=14' });
+  await wp.run(() => { const R = ACTION.R; for (let i = 0; i < 200000 && !R.cars.some(c => c.done); i++) RACE.step(R); }); await wp.sim(0.6);
+  const r = await wp.run(() => { const done = ACTION.R.cars.filter(c => c.done).length, rows = [...document.querySelectorAll('#hud .tower .r')]; return { done, flags: document.querySelectorAll('#hud .tower .x.fin').length, pit: rows.filter(e => e.querySelector('.x.fin') && e.querySelector('.x.pit')).length }; });
+  expect(r.done).toBeGreaterThan(0); expect(r.flags).toBeGreaterThan(0); expect(r.flags).toBeLessThanOrEqual(r.done); expect(r.pit).toBe(0);
 });

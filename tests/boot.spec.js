@@ -77,3 +77,19 @@ test('cameras: the broadcast mixes its kinds (no chase), the helicopter only its
   await wp.run(() => { CFG.cam = 'heli'; CFG.follow = 'all'; CAMS.shot = null; }); await wp.sim(2); expect(await wp.run(() => [CAMS.shot.k, camera.position.y - CAMS.shot.v.y > 5])).toEqual(['heli', true]);
   await wp.run(() => wallpaperPropertyListener.applyUserProperties({ camera: { value: 'car' } })); await wp.sim(2); expect(await wp.run(() => [CFG.cam, CAMS.shot.k, CAMS.shot.v.c.mine, camera.position.distanceTo(CAMS.shot.v.b.elements.length ? new THREE.Vector3().setFromMatrixPosition(CAMS.shot.v.b) : camera.position) < 12])).toEqual(['car', 'own', true, true]);
 });
+
+/* the frame limit (VSYNC, js/main.js; the review of 2026-12-06): never over it, even frames where the screen allows, and a frame that comes
+   late (a slow card) drawn at once */
+test('the frame limit: never over it, even where it can be, nothing lost on a slow card', async ({ wp }) => {
+  await wp.boot({ query: '?cam=over&hour=12' });
+  const r = await wp.run(() => {
+    const run = (hz, lim, cost = 0) => { const was = fpsLimit; fpsLimit = lim; VSYNC.hz = hz; VSYNC.due = 0; let t = 0, n = 0, gaps = new Set(), last = -1; const vs = 1000 / hz;
+      while (t < 10000) { if (!VSYNC.skip(t)) { n++; if (last >= 0) gaps.add(Math.round((t - last) / vs)); last = t; t += Math.max(vs, Math.ceil(cost / vs) * vs); } else t += vs; }
+      fpsLimit = was; return { fps: +(n / 10).toFixed(1), gaps: [...gaps].sort() }; };
+    return { 60: run(60, 60), 75: run(75, 60), 90: run(90, 60), 120: run(120, 60), 144: run(144, 60), 165: run(165, 60), 240: run(240, 60), slow: run(60, 30, 35), none: run(165, 0) };
+  });
+  for (const k of ['60', '75', '90', '120', '144', '165', '240']) expect(r[k].fps, k + ' Hz').toBeLessThanOrEqual(60.2);
+  for (const k of ['60', '120', '240']) { expect(r[k].fps, k + ' Hz').toBeGreaterThan(59.8); expect(r[k].gaps.length, k + ' Hz: even').toBe(1); }
+  expect(r['165'].gaps).toEqual([3]); expect(r['165'].fps).toBeCloseTo(55, 0);   // 165 Hz: every third, 55 even rather than 60 uneven
+  expect(r.slow.fps, 'a frame of 35 ms at 60 Hz and a limit of 30: every third frame of the screen, not every fourth').toBeGreaterThanOrEqual(19.9); expect(r.none.fps).toBeGreaterThan(164.8);
+});

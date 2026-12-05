@@ -44,8 +44,8 @@ const PEOPLE = {
   of(t, role) { return t.staff.filter(p => p.role === role); },
   best(t, role, k) { const A = this.of(t, role); return A.length ? Math.max(...A.map(p => p.s[k])) : NONE[k] || 0.1; },
   wages(t) { return t.staff.reduce((a, p) => a + p.wage, 0); },
-  slots(t) { return 2 + (this.best(t, 'mgr', 'deals') >= 0.7 ? 1 : 0); },
-  deals(t) { return 0.8 + 0.45 * this.best(t, 'mgr', 'deals'); },
+  slots(t) { return 2 + (this.best(t, 'mgr', 'deals') >= 0.7 ? 1 : 0) + BASE.slots(t); },
+  deals(t) { return 0.8 + 0.45 * this.best(t, 'mgr', 'deals') + BASE.deals(t); },
   logis(t) { return 1.15 - 0.35 * this.best(t, 'mgr', 'logis'); },
 
   /* ---- a car's line-up for a race: its drivers, the freshest first; the crew and its engineer ---- */
@@ -55,7 +55,7 @@ const PEOPLE = {
   lineup(t, k) {
     this.seats(t); const D = this.of(t, 'driver').filter(p => p.seat === k).sort((a, b) => a.fat - b.fat), C = this.of(t, 'crew')[0], E = this.of(t, 'eng'), e = E[k] || E[0], sk = (p, x) => p ? p.s[x] : NONE[x];
     const dv = D.map(p => ({ id: p.id, n: p.n, pace: p.s.pace, cons: p.s.cons, rain: p.s.rain, night: p.s.night, stam: p.s.stam, fat: +p.fat.toFixed(3) }));
-    return { rating: dv.length ? dv[0].pace : 0.1, dv, kit: { speed: sk(C, 'speed'), care: sk(C, 'care'), setup: sk(e, 'setup'), tyres: sk(e, 'tyres'), strat: sk(e, 'strat') } };
+    return { rating: dv.length ? dv[0].pace : 0.1, dv, kit: BASE.kit(t, { speed: sk(C, 'speed'), care: sk(C, 'care'), setup: sk(e, 'setup'), tyres: sk(e, 'tyres'), strat: sk(e, 'strat') }) };
   },
   /* how good a car of the team is, all told: for the team manager's guesses and the races worked out without the screen */
   score(L) { const d = L.dv[0] || { pace: 0.1, cons: 0.1, fat: 0 }; return d.pace * 0.75 + d.cons * 0.12 + L.kit.setup * 0.13 - d.fat * 0.15; },
@@ -68,17 +68,17 @@ const PEOPLE = {
   canTrain(t, p) { return p.tr <= 0 && t.money >= this.cost(p) && ROLE[p.role].stats.some(k => p.s[k] < p.pot - 0.005); },
   train(t, id) {
     const p = t.staff.find(q => q.id === id); if (!p || !this.canTrain(t, p)) return null; const r = CAREER.rng(t, 5), K = ROLE[p.role].stats.filter(k => p.s[k] < p.pot - 0.005), k = K.reduce((a, b) => p.s[b] < p.s[a] ? b : a);
-    const g = Math.min(p.pot - p.s[k], lerp(STAFF.train.gain[0], STAFF.train.gain[1], r())); t.money -= this.cost(p); p.s[k] = +(p.s[k] + g).toFixed(3); p.tr = STAFF.train.cool; if (p.role === 'driver') p.fat = Math.min(1, p.fat + STAFF.train.tire); p.wage = this.pay(p.role, this.ov(p)); return { k, g };
+    const B = BASE.train(t), g = Math.min(p.pot - p.s[k], lerp(STAFF.train.gain[0], STAFF.train.gain[1], r()) * B.gain); t.money -= this.cost(p); p.s[k] = +(p.s[k] + g).toFixed(3); p.tr = STAFF.train.cool; if (p.role === 'driver') p.fat = Math.min(1, p.fat + STAFF.train.tire * B.tire); p.wage = this.pay(p.role, this.ov(p)); return { k, g };
   },
   seat(t, id) { const p = t.staff.find(q => q.id === id); if (!p || p.role !== 'driver') return; p.seat = p.seat === 0 ? 1 : p.seat === 1 ? -1 : 0; this.seats(t); },
 
   /* ---- after a race of mins minutes: wages paid, fatigue, a little experience ---- */
   after(t, ev) {
-    const m = ev.mins + 10, h = ev.mins / 60, rest = Math.exp(-m * Math.LN2 / (STAFF.rest * (0.8 + 0.5 * this.best(t, 'mgr', 'logis')))), wages = Math.round(this.wages(t) * m / 1440);
+    const m = ev.mins + 10, h = ev.mins / 60, H = BASE.rest(t), X = BASE.train(t), rest = Math.exp(-m * Math.LN2 / (STAFF.rest * (0.8 + 0.5 * this.best(t, 'mgr', 'logis')) / H.rest)), wages = Math.round(this.wages(t) * m / 1440);
     for (const p of t.staff) {
       p.tr = Math.max(0, p.tr - 1); p.races++; const R = ROLE[p.role], on = p.role !== 'driver' || p.seat >= 0;
-      if (p.role === 'driver') { const share = p.seat < 0 ? 0 : h / Math.max(1, Math.min(this.of(t, 'driver').filter(q => q.seat === p.seat).length, ev.mins > 360 ? 3 : ev.mins > 120 ? 2 : 1)); p.fat = clamp(p.fat * rest + share * STAFF.drive * (1.4 - p.s.stam), 0, 1); }
-      if (on) for (const k of R.stats) p.s[k] = +Math.min(Math.max(p.s[k], p.pot), p.s[k] + STAFF.xp * Math.sqrt(h) * 0.5 * (p.s[k] < p.pot ? 1 : 0)).toFixed(3);
+      if (p.role === 'driver') { const share = p.seat < 0 ? 0 : h / Math.max(1, Math.min(this.of(t, 'driver').filter(q => q.seat === p.seat).length, ev.mins > 360 ? 3 : ev.mins > 120 ? 2 : 1)); p.fat = clamp(p.fat * rest + share * STAFF.drive * H.drive * (1.4 - p.s.stam), 0, 1); }
+      if (on) for (const k of R.stats) p.s[k] = +Math.min(Math.max(p.s[k], p.pot), p.s[k] + STAFF.xp * X.xp * Math.sqrt(h) * 0.5 * (p.s[k] < p.pot ? 1 : 0)).toFixed(3);
     }
     t.money -= wages; this.market(t); return wages;
   },

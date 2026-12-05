@@ -18,7 +18,7 @@ const SPONSOR = { per: 1500, rep: 14, bonus: 0.8, goal: { both: 0.6, top: 1.3, w
 const PADDOCK_T = 90;   // seconds the paddock waits for the player before the team manager picks
 const CAREER = {
   /* a team that has just begun */
-  team(seed) { const t = { seed: seed | 0, roll: 0, money: TEAM0.money, rep: 0, lic: 0, slots: 2, sponsors: [], pitch: [], hist: [], races: 0, earned: 0, staff: [], market: [], pid: 0 }; PEOPLE.start(t); return t; },
+  team(seed) { const t = { seed: seed | 0, roll: 0, money: TEAM0.money, rep: 0, lic: 0, slots: 2, sponsors: [], pitch: [], hist: [], races: 0, earned: 0, staff: [], market: [], pid: 0 }; BASE.start(t); PEOPLE.start(t); return t; },
   rng(t, k) { t.roll++; return mulberry32((t.seed * 7919 + t.roll * 104729 + k * 131) | 0); },
   mins(t) { const o = []; for (let i = 0; i <= t.lic; i++) o.push(...LICENCE[i].mins); return o; },
   purse(mins, str) { return Math.round(PURSE.base * (mins / PURSE.mins) ** PURSE.pow * (0.7 + 0.8 * str) / 100) * 100; },
@@ -34,9 +34,9 @@ const CAREER = {
   event(t, club) {
     const r = this.rng(t, 1), ts = 1 + Math.floor(r() * 99998), track = TRACKGEN.roll(ts), M = club ? LICENCE[0].mins : this.mins(t), mins = club ? M[Math.floor(r() * 2)] : M[Math.floor((1 - r() ** 1.6) * M.length)];
     const str = club ? lerp(0.05, 0.3, r()) : clamp(0.2 + t.lic * 0.12 + (r() - 0.5) * 0.5, 0.05, 1), n = club ? 20 + 2 * Math.floor(r() * 3) : 22 + 2 * Math.floor(r() * 5), purse = this.purse(mins, str) * (club ? 0.6 : 1);
-    return { seed: 1 + Math.floor(r() * 999999), es: 0, track, name: this.name(ts, track.biome), mins, str: +str.toFixed(2), n, purse, fee: club ? 0 : Math.round(purse * PURSE.fee * PEOPLE.logis(t) / 100) * 200, club: !!club };
+    return { seed: 1 + Math.floor(r() * 999999), es: 0, track, name: this.name(ts, track.biome), mins, str: +str.toFixed(2), n, purse, fee: club ? 0 : Math.round(purse * PURSE.fee * PEOPLE.logis(t) * BASE.fee(t) / 100) * 200, club: !!club };
   },
-  offers(t) { const o = [this.event(t, true)]; while (o.length < TEAM0.offers) o.push(this.event(t)); return o; },
+  offers(t) { const o = [this.event(t, true)], n = BASE.offers(t); while (o.length < n) o.push(this.event(t)); return o; },
   /* the sky an event will have: the same roll SIM.setup makes */
   forecast(ev) { const R = { len: ev.mins * 60 }; return SIM.sky(R, { wx: BIOMES[ev.track.biome].wx, seed: ev.seed }, mulberry32(ev.seed * 977 + 5)).plan.filter(p => p[0] < R.len); },
   field(str) { return str < 0.3 ? 'club field' : str < 0.6 ? 'national field' : str < 0.85 ? 'strong field' : 'the best there is'; },
@@ -46,8 +46,8 @@ const CAREER = {
     for (const e of O) { if (e.fee > t.money) continue; const pos = Math.max(1, Math.round(e.n * clamp(0.5 + (lerp(0.2, 0.8, e.str) - d) * 1.6, 0.04, 1))), v = (this.paid(e, pos) * 2 - e.fee) / (e.mins + 10); if (v > bv) { bv = v; b = e; } } return b;
   },
   /* what the team manager does when nobody else does: fills the sponsors' slots, buys the next licence when it leaves money to race */
-  manage(t) {
-    PEOPLE.manage(t); t.slots = PEOPLE.slots(t);
+  manage(t, now) {
+    PEOPLE.manage(t); t.slots = PEOPLE.slots(t); if (now) BASE.manage(t, now);
     while (t.sponsors.length < t.slots && t.pitch.length) { let b = 0, bv = -1; t.pitch.forEach((p, i) => { const v = p.per * p.races + p.bonus * (p.goal.k === 'win' ? 0.15 : 0.5); if (v > bv) { bv = v; b = i; } }); this.sign(t, b); }
     const L = this.next(t); if (L && this.can(t) && t.money - L.fee >= 20000) this.upgrade(t);
   },

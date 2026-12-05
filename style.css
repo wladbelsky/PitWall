@@ -140,3 +140,31 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 #paddock button.seat { margin: 0; height: 24px; padding: 0 8px; font-size: 11px; background: #eef1f4; color: #111; } #paddock button.seat.s1 { background: #f4c534; } #paddock button.seat.s-1 { background: rgba(255,255,255,.1); color: var(--dim); }
 #paddock .foot { padding: 0 18px 14px; color: var(--dim); } #paddock .foot b { color: var(--ink); }
 #paddock .sub.no { color: #ef4a3c; }
+#hud .panel button.go { display: block; width: 100%; margin-top: 10px; height: 32px; border: 0; background: var(--acc); color: #fff; font: inherit; font-weight: 800; letter-spacing: .1em; cursor: pointer; }
+
+/* ---- the base (js/paddock.js): the strip, the panel, the labels over the buildings ---- */
+#paddock { display: block; background: none; pointer-events: none; }
+#paddock .wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding-top: 54px; box-sizing: border-box; }
+#paddock.open .wrap { background: radial-gradient(ellipse at center, rgba(6,8,12,.3), rgba(6,8,12,.62)); }
+#paddock .wrap:empty { display: none; }
+#paddock .pad { pointer-events: auto; max-height: calc(100vh - 76px); }
+#paddock .strip { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 22px; padding: 8px 10px 8px 18px; background: var(--slab); border-top: 3px solid var(--acc); box-shadow: 0 4px 20px rgba(0,0,0,.45); pointer-events: auto; white-space: nowrap; z-index: 2; }
+#paddock .strip .t { font-size: 17px; font-weight: 800; font-style: italic; letter-spacing: .12em; }
+#paddock .strip > span { display: flex; flex-direction: column; font-size: 15px; font-weight: 700; }
+#paddock .strip .tabs, #paddock .strip .clock { flex-direction: row; } #paddock .strip .clock { gap: 6px; font-size: 12px; color: var(--dim); font-weight: 500; } #paddock .strip .clock b { color: var(--ink); }
+#paddock .tabs button { height: 32px; }
+#paddock .bar .x { margin: 0 0 0 auto; width: 30px; height: 30px; padding: 0; background: rgba(255,255,255,.08); }
+#paddock .bar .aw { flex-direction: row; font-size: 12px; font-weight: 500; color: var(--dim); display: block; } #paddock .bar .aw b { font-size: 12px; }
+#paddock .tags { position: fixed; inset: 0; pointer-events: none; }
+#paddock .tag { position: absolute; left: 0; top: 0; pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 9px 5px; margin: 0; height: auto; background: rgba(14,17,22,.82); border: 0; border-bottom: 2px solid var(--acc); color: var(--ink); font: inherit; letter-spacing: .06em; cursor: pointer; }
+#paddock .tag b { font-size: 11px; font-weight: 800; } #paddock .tag span { font-size: 10px; color: var(--dim); font-weight: 600; }
+#paddock .tag i { display: block; width: 70px; height: 3px; background: rgba(255,255,255,.12); margin-top: 2px; } #paddock .tag u { display: block; height: 100%; background: #f4c534; }
+#paddock .tag.on, #paddock .tag:hover { background: var(--acc); filter: none; } #paddock .tag.on span, #paddock .tag:hover span { color: #fff; }
+#paddock .body.hq { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+#paddock .bc { background: var(--slab2); padding: 12px; display: flex; flex-direction: column; gap: 5px; border-top: 2px solid transparent; }
+#paddock .bc.sel { border-top-color: var(--acc); } #paddock .bc .top { display: flex; justify-content: space-between; align-items: center; } #paddock .bc .sub { min-height: 30px; }
+#paddock .pips { display: flex; gap: 3px; } #paddock .pips i { width: 14px; height: 6px; background: rgba(255,255,255,.12); } #paddock .pips i.on { background: #f4c534; }
+#paddock .bc button { margin-top: auto; height: 30px; } #paddock .prog { height: 6px; background: rgba(255,255,255,.1); margin-top: auto; } #paddock .prog i { display: block; height: 100%; background: #f4c534; }
+#paddock.open .tags { display: none; }
+#hud .panel .two { display: flex; gap: 8px; } #hud .panel .two .go { flex: 1; } #hud .panel .go.ghost { background: rgba(255,255,255,.1); }
+#paddock .strip .home { margin: 0 0 0 8px; height: 32px; padding: 0 12px; background: rgba(255,255,255,.1); font-size: 12px; }

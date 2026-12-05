@@ -16,7 +16,7 @@ const HUD = {
     const e = this.el = document.createElement('div'); e.id = 'hud';
     e.innerHTML = '<div class="top"></div><div class="tower"></div><canvas class="map"></canvas><div class="side"><div class="radio"></div><div class="mine"></div></div><div class="pop"></div>';
     document.body.appendChild(e); this.q = s => e.querySelector(s); this.mapC = this.q('.map');
-    e.addEventListener('click', ev => { const b = ev.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'close') { this.res = this.away = null; this.draw(ACTION.R); } });
+    e.addEventListener('click', ev => { const b = ev.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'close') { this.res = this.away = null; this.draw(ACTION.R); } if (b.dataset.act === 'home') GAME.home(); if (b.dataset.act === 'pad') GAME.paddock(); });
   },
   hue(c) { if (c.sc) return '#ff9a1a'; if (!this.col) this.col = ACTION.hue.map(h => '#' + new THREE.Color().fromArray(h).getHexString()); return this.col[c.i] || '#888'; },
   tm(s, d = 0) { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60, ss = d ? x.toFixed(d).padStart(3 + d, '0') : String(Math.floor(x)).padStart(2, '0'); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + ss; },
@@ -123,7 +123,7 @@ const HUD = {
     return A.map((c, i) => ({ pos: i + 1, no: c.no, mine: c.mine, col: this.hue(c), best: c.best, stops: c.stops, gap: !c.done && !this.live(c) ? 'DNF' : i === 0 ? this.tm(c.endT - R.go, 1) : c.lap < L ? '+' + (L - c.lap) + (L - c.lap > 1 ? ' LAPS' : ' LAP') : '+' + (c.endT - w.endT).toFixed(1) + 's' }));
   },
   /* a race has ended: ACTION calls this before the next one starts */
-  finish(R, away) { if (!this.on) return; const rows = this.result(R); if (away) { this.awayRes = rows; return; } this.res = { rows, mins: Math.round(R.len / 60) }; this.resT = 45; },
+  finish(R, away) { if (!this.on) return; const rows = this.result(R); if (away) { this.awayRes = rows; return; } this.res = { rows, mins: Math.round(R.len / 60) }; this.resT = GAME.free ? 45 : 1e9; },
   /* GAME.catchUp: what the player's cars were before and are after */
   /* GAME.catchUp: the time away (all of it, over a reload), the races worked out in it (career), the player's cars before and after */
   missed(s, was, R, races = []) {
@@ -133,12 +133,13 @@ const HUD = {
   popup(R) {
     const e = this.q('.pop'); this.resT -= 0.25; this.awayT -= 0.25; if (this.resT <= 0) this.res = null; if (this.awayT <= 0) this.away = null; let h = '';
     const x = '<button class="x" data-act="close">✕</button>', head = '<div class="r hd"><b class="p">P</b><i></i><span class="n">#</span><span class="g">TIME / GAP</span><span class="b">BEST</span><span class="s">ST</span></div>';
-    if (this.away) { const a = this.away, h0 = Math.floor(a.s / 3600), m0 = Math.floor(a.s / 60) % 60;
+    if (this.away && !this.res) { const a = this.away, h0 = Math.floor(a.s / 3600), m0 = Math.floor(a.s / 60) % 60;
       h = `<div class="panel away">${x}<div class="t">WHILE YOU WERE AWAY</div><div class="sub">${h0 ? h0 + ' h ' : ''}${m0} min of racing</div>`
         + (a.rows ? `<div class="sub">The last race finished — here is how</div>${head.replace('class="r hd"', 'class="r hd"')}${this.table(a.rows.filter(r => r.pos <= 5 || r.mine))}<div class="sub">A new race has started</div>` : '')
         + (a.races.length ? `<div class="sub">The team raced ${a.races.length === 1 ? 'one event' : a.races.length + ' events'}</div>` + a.races.slice(-6).map(r => `<div class="race"><span class="nm">${r.name}</span><span>${CAREER.len(r.mins).toLowerCase()}</span><span>${r.res.map(p => p ? 'P' + p : 'DNF').join(' · ')}</span><b class="${r.sum >= 0 ? 'ok' : 'no'}">${CAREER.money(r.sum)}</b></div>`).join('') + (a.races.length > 6 ? `<div class="sub">… and ${a.races.length - 6} before</div>` : '') + `<div class="tot"><span>Funds <b class="${a.races.reduce((x, r) => x + r.sum, 0) >= 0 ? 'ok' : 'no'}">${CAREER.money(a.races.reduce((x, r) => x + r.sum, 0))}</b></span><span>Reputation <b>+${a.races.reduce((x, r) => x + r.rep, 0)}</b></span></div><div class="sub">Now: ${GAME.event ? GAME.event.name + ' · ' + CAREER.len(GAME.event.mins).toLowerCase() : ''}</div>` : '')
         + a.cars.map(c => `<div class="car"><i style="background:${c.col}"></i><b>#${c.no}</b><span>${c.out ? 'out of the race' : c.from ? `P${c.from} → P${c.to}` : 'P' + c.to}</span><span>${c.laps} laps</span><span>${c.stops} ${c.stops === 1 ? 'stop' : 'stops'}</span></div>`).join('') + '</div>'; }
-    else if (this.res) h = `<div class="panel result">${x}<div class="t">RACE RESULT</div><div class="sub">${this.res.mins} min · ${SERIES.name}</div>${head}${this.table(this.res.rows.filter(r => r.pos <= 10 || r.mine))}</div>`;
+    else if (this.res) { const S = !GAME.free && GAME.sum; h = `<div class="panel result">${GAME.free ? x : ''}<div class="t">RACE RESULT</div><div class="sub">${GAME.event && !GAME.free ? GAME.event.name + ' · ' : ''}${this.res.mins} min · ${SERIES.name}</div>${head}${this.table(this.res.rows.filter(r => r.pos <= 10 || r.mine))}`
+      + (S ? `<div class="tot"><span>Prize money <b>${CAREER.money(S.prize)}</b></span><span>Sponsors <b>${CAREER.money(S.pay + S.bonus.reduce((a, b) => a + b.sum, 0))}</b></span><span>Reputation <b>+${S.rep}</b></span></div><div class="two"><button class="go" data-act="pad">NEXT RACE · ${this.tm(GAME.homeT)}</button><button class="go ghost" data-act="home">BACK TO BASE</button></div>` : '') + '</div>'; }
     this.morph(e, h);
   },
 

@@ -1,22 +1,23 @@
 'use strict';
-/* ===== The paddock: between two races (until the base, stage 10, is built) =====
-   What the last race brought, the events on offer (track, length, forecast, field, purse), the licence, the sponsors. Nobody clicks:
-   the team manager picks when the clock runs out (PADDOCK_T). DOM like the HUD (HUD.morph), clicks by data-act.                  */
+/* ===== At the base: what the player sees and does between two races =====
+   A strip on top (funds, reputation, the clock, the three doors); a panel when one is open: the next race (what the last one brought,
+   the events on offer, the licence, the sponsors), the team (js/people.js), the base (js/base.js); a label over every building.
+   Nobody clicks: the team manager picks when the clock runs out (PADDOCK_T). DOM like the HUD (HUD.morph), clicks by data-act.   */
 const PADDOCK = {
-  on: false, el: null, t: 0, tab: 'race', sure: 0, sureT: 0,
+  on: false, el: null, t: 0, tab: null, sel: '', sure: 0, sureT: 0, tags: null,
   WC: { clear: '#f2cf55', fair: '#a9cbe6', overcast: '#7f8b98', rain: '#3b7fd2', storm: '#26457f', fog: '#c9ced3', drying: '#9fb4c4' },
-  open() { if (!this.el) this.build(); this.on = true; this.el.hidden = false; if (HUD.el) HUD.el.style.display = 'none'; this.draw(); },
+  open() { if (!this.el) this.build(); this.on = true; this.el.hidden = false; if (HUD.el) HUD.el.style.display = 'none'; if (GAME.log && GAME.log.races.length) this.tab = 'race'; this.draw(); },
   close() { this.on = false; if (this.el) this.el.hidden = true; if (HUD.el) HUD.el.style.display = ''; },
   build() {
-    const e = this.el = document.createElement('div'); e.id = 'paddock'; e.hidden = true; document.body.appendChild(e);
+    const e = this.el = document.createElement('div'); e.id = 'paddock'; e.hidden = true; document.body.appendChild(e); e.innerHTML = '<div class="strip"></div><div class="wrap"></div><div class="tags"></div>'; this.tags = e.querySelector('.tags');
     e.addEventListener('click', ev => { const b = ev.target.closest('[data-act]'); if (!b || b.disabled) return; const i = +b.dataset.i, t = GAME.team; GAME.waitT = Math.max(GAME.waitT, 60);
       if (b.dataset.act === 'enter') { if (GAME.pick(i)) { b.textContent = 'LOADING…'; this.el.classList.add('going'); } }
-      else if (b.dataset.act === 'upgrade') CAREER.upgrade(t); else if (b.dataset.act === 'sign') CAREER.sign(t, i); else if (b.dataset.act === 'tab') this.tab = b.dataset.tab;
+      else if (b.dataset.act === 'upgrade') CAREER.upgrade(t); else if (b.dataset.act === 'sign') CAREER.sign(t, i); else if (b.dataset.act === 'tab') this.tab = this.tab === b.dataset.tab ? null : b.dataset.tab; else if (b.dataset.act === 'shut') this.tab = null; else if (b.dataset.act === 'bld') { this.tab = 'base'; this.sel = b.dataset.k; } else if (b.dataset.act === 'build') BASE.build(t, b.dataset.k, Date.now()); else if (b.dataset.act === 'home') { GAME.home(); return; }
       else if (b.dataset.act === 'hire') PEOPLE.hire(t, i); else if (b.dataset.act === 'train') PEOPLE.train(t, +b.dataset.id); else if (b.dataset.act === 'seat') PEOPLE.seat(t, +b.dataset.id);
       else if (b.dataset.act === 'fire') { const id = +b.dataset.id; if (this.sure === id) { PEOPLE.fire(t, id); this.sure = 0; } else { this.sure = id; this.sureT = 4; } }   // twice: letting someone go is not undone
       t.slots = PEOPLE.slots(t); GAME.save(); this.draw(); });
   },
-  update(dt) { if (!this.on || GAME.leaving) return; GAME.waitT -= dt; if (GAME.waitT <= 0) { const O = GAME.offer; CAREER.manage(GAME.team); GAME.pick(O.indexOf(CAREER.pick(GAME.team, O))); return; } if ((this.sureT -= dt) <= 0) this.sure = 0; if ((this.t -= dt) <= 0) { this.t = 0.5; this.draw(); } },
+  update(dt) { if (!this.on || GAME.leaving) return; this.place(); GAME.waitT -= dt; if (GAME.waitT <= 0) { const O = GAME.offer; CAREER.manage(GAME.team, Date.now()); GAME.pick(O.indexOf(CAREER.pick(GAME.team, O))); return; } if ((this.sureT -= dt) <= 0) this.sure = 0; if ((this.t -= dt) <= 0) { this.t = 0.5; this.draw(); } },
 
   /* the lap of an event, small: its track is laid out once (a tenth of a second), not saved */
   lap(ev) {
@@ -32,19 +33,22 @@ const PADDOCK = {
   },
   draw() {
     const G = GAME, t = G.team, s = G.sum, M = CAREER.money, L = CAREER.next(t); if (!t || !G.offer) return;
-    const head = `<div class="bar"><span class="t">PADDOCK</span><span class="tabs"><button data-act="tab" data-tab="race" class="${this.tab === 'race' ? 'on' : ''}">NEXT RACE</button><button data-act="tab" data-tab="team" class="${this.tab === 'team' ? 'on' : ''}">TEAM</button></span><span><small>FUNDS</small>${M(t.money)}</span><span><small>REPUTATION</small>${t.rep}</span><span><small>LICENCE</small>${LICENCE[t.lic].name}</span><span><small>RACES</small>${t.races}</span><span class="clock">Team manager decides in <b>${HUD.tm(Math.max(0, G.waitT))}</b></span></div>`;
+    const tab = (k, n) => `<button data-act="tab" data-tab="${k}" class="${this.tab === k ? 'on' : ''}">${n}</button>`, res = s ? s.res.map(p => p ? 'P' + p : 'DNF').join(' · ') : '';
+    const base = GAME.mode === 'base'; HUD.morph(this.el.querySelector('.strip'), `<span class="t">${base ? 'HEADQUARTERS' : 'PADDOCK'}</span><span><small>FUNDS</small>${M(t.money)}</span><span><small>REPUTATION</small>${t.rep}</span><span><small>LICENCE</small>${LICENCE[t.lic].name}</span>${s ? `<span><small>LAST RACE</small>${res}</span>` : ''}<span class="tabs">${tab('race', 'NEXT RACE')}${tab('team', 'TEAM')}${tab('base', 'BASE')}${base ? '' : '<button class="home" data-act="home">GO TO BASE</button>'}</span><span class="clock">Next race picked in <b>${HUD.tm(Math.max(0, G.waitT))}</b></span>`);
+    this.labels(t); this.el.classList.toggle('open', !!this.tab); const W = this.el.querySelector('.wrap'); if (!this.tab) { HUD.morph(W, ''); return; }
+    const head = `<div class="bar"><span class="t">${{ race: 'NEXT RACE', team: 'TEAM', base: 'BASE' }[this.tab]}</span>${this.away()}<button class="x" data-act="shut">✕</button></div>`;
     const last = !s ? '' : `<div class="col last"><div class="h">LAST RACE</div><div class="nm">${G.event.name}</div><div class="sub">${CAREER.len(G.event.mins)} · ${G.event.n} cars</div>${HUD.table(s.rows || [])}`
       + `<div class="money"><div><span>Prize money</span><b>${M(s.prize)}</b></div><div><span>Sponsors</span><b>${M(s.pay)}</b></div>${s.bonus.map(b => `<div class="good"><span>${b.name} bonus</span><b>${M(b.sum)}</b></div>`).join('')}<div><span>Wages</span><b>${M(-(s.wages || 0))}</b></div><div><span>Entry fee</span><b>${M(-(G.event.paid || 0))}</b></div><div class="rep"><span>Reputation</span><b>+${s.rep}</b></div></div>`
       + (s.ended.length ? `<div class="sub">Contract over: ${s.ended.join(', ')}</div>` : '') + '</div>';
     const cards = G.offer.map((e, i) => { const T = this.lap(e), poor = e.fee > t.money;
       return `<div class="ev${e.club ? ' club' : ''}"><div class="len">${CAREER.len(e.mins)}</div><svg viewBox="0 0 170 96"><path d="${T.d}"/><circle cx="${T.sx.toFixed(1)}" cy="${T.sz.toFixed(1)}" r="3.2"/></svg>`
-        + `<div class="nm">${e.name}</div><div class="sub">${BIOMES[e.track.biome].name} · ${T.km.toFixed(2)} km · ${T.turns} turns</div>${this.sky(e)}`
-        + `<div class="kv"><span>Field</span><b>${e.n} cars · ${CAREER.field(e.str)}</b></div><div class="kv"><span>Purse</span><b>${M(e.purse)}</b></div><div class="kv"><span>Win</span><b>${M(CAREER.paid(e, 1))}</b></div><div class="kv"><span>Entry</span><b>${e.fee ? M(e.fee) : 'free'}</b></div>`
+        + `<div class="nm">${e.name}</div><div class="sub">${BIOMES[e.track.biome].name} · ${T.km.toFixed(2)} km · ${T.turns} turns · ${CAREER.field(e.str)}</div>${this.sky(e)}`
+        + `<div class="kv"><span>Field</span><b>${e.n} cars</b></div><div class="kv"><span>Purse</span><b>${M(e.purse)}</b></div><div class="kv"><span>Win</span><b>${M(CAREER.paid(e, 1))}</b></div><div class="kv"><span>Entry</span><b>${e.fee ? M(e.fee) : 'free'}</b></div>`
         + `<button data-act="enter" data-i="${i}"${poor ? ' disabled' : ''}>${poor ? 'CANNOT AFFORD' : 'ENTER'}</button></div>`; }).join('');
     const lic = `<div class="box"><div class="h">LICENCE ${LICENCE[t.lic].name}</div><div class="sub">Races up to ${CAREER.len(Math.max(...CAREER.mins(t))).toLowerCase()}</div>` + (L ? `<div class="kv"><span>Next: ${L.name}</span><b>${CAREER.len(L.mins[0])} races</b></div><div class="kv"><span>Reputation</span><b class="${t.rep >= L.rep ? 'ok' : 'no'}">${t.rep} / ${L.rep}</b></div><div class="kv"><span>Fee</span><b class="${t.money >= L.fee ? 'ok' : 'no'}">${M(L.fee)}</b></div><button data-act="upgrade"${CAREER.can(t) ? '' : ' disabled'}>UPGRADE</button>` : '<div class="sub">The highest there is</div>') + '</div>';
     const spo = `<div class="box"><div class="h">SPONSORS <small>${t.sponsors.length} / ${t.slots}</small></div>` + t.sponsors.map(c => `<div class="sp on"><b>${c.name}</b><span>${M(c.per)} a race · ${c.left} left</span><span class="${c.got ? 'ok' : ''}">${c.got ? 'Bonus won: ' + M(c.bonus) : `Bonus ${M(c.bonus)} for ${CAREER.goal(c.goal)} · ${c.have} of ${c.goal.need}`}</span></div>`).join('')
       + t.pitch.map((c, i) => `<div class="sp"><b>${c.name} <small>${c.what}</small></b><span>${M(c.per)} a race · ${c.races} races</span><span>Bonus ${M(c.bonus)} for ${CAREER.goal(c.goal)}</span><button data-act="sign" data-i="${i}"${t.sponsors.length >= t.slots ? ' disabled' : ''}>SIGN</button></div>`).join('') + '</div>';
-    HUD.morph(this.el, this.tab === 'team' ? `<div class="pad">${head}${this.team(t)}</div>` : `<div class="pad">${head}<div class="body">${last}<div class="col next"><div class="h">NEXT EVENT</div><div class="evs">${cards}</div></div><div class="col side">${lic}${spo}</div></div></div>`);
+    HUD.morph(W, this.tab === 'team' ? `<div class="pad">${head}${this.team(t)}</div>` : this.tab === 'base' ? `<div class="pad">${head}${this.base(t)}</div>` : `<div class="pad">${head}<div class="body">${last}<div class="col next"><div class="h">NEXT EVENT</div><div class="evs">${cards}</div></div><div class="col side">${lic}${spo}</div></div></div>`);
   },
 
   /* ---- the team: the people, who drives which car, who could be hired ---- */
@@ -62,5 +66,28 @@ const PADDOCK = {
     return `<div class="body team"><div class="col"><div class="h">DRIVERS <small>${D.length} / ${ROLE.driver.max}</small></div><div class="sub">Races over 2 hours take two drivers a car, over 6 hours three. A resting driver gets fresh.</div><div class="grid">${D.map(p => this.person(t, p)).join('')}</div></div>`
       + `<div class="col"><div class="h">PIT CREW · ENGINEERS · MANAGER</div>${miss.length ? `<div class="sub no">Nobody as ${miss.map(r => ROLE[r].label.toLowerCase()).join(', ')}: the team makes do</div>` : ''}<div class="grid">${O.map(p => this.person(t, p)).join('')}</div></div>`
       + `<div class="col mk"><div class="h">AVAILABLE</div><div class="sub">New faces after every race</div>${t.market.map((p, i) => this.person(t, p, i)).join('')}</div></div><div class="foot">Wages <b>${CAREER.money(PEOPLE.wages(t))}</b> a day · paid race by race</div>`;
+  },
+
+  /* what happened while the wallpaper was off, in a line */
+  away() { const L = GAME.log; if (!L || !L.races.length) return ''; const m = L.races.reduce((a, r) => a + r.sum, 0), p = L.races.reduce((a, r) => a + r.rep, 0); return `<span class="aw">While you were away (${CAREER.when(L.s)}): ${L.races.length} ${L.races.length === 1 ? 'event' : 'events'} · <b class="${m >= 0 ? 'ok' : 'no'}">${CAREER.money(m)}</b> · reputation +${p}</span>`; },
+
+  /* ---- the base: a label over every building, a card for each ---- */
+  labels(t) {
+    if (!MAP.hq.length) return; HUD.morph(this.tags, MAP.hq.map(P => { const l = BASE.lv(t, P.k), b = t.build && t.build.k === P.k;
+      return `<button class="tag${this.sel === P.k && this.tab === 'base' ? ' on' : ''}" data-act="bld" data-k="${P.k}"><b>${HQ[P.k].label.toUpperCase()}</b><span>${l ? 'LEVEL ' + l : 'PLOT'}</span>${b ? `<i><u style="width:${(BASE.done(t, Date.now()) * 100).toFixed(1)}%"></u></i>` : ''}</button>`; }).join('')); this.place();
+  },
+  /* the labels follow the buildings on the screen */
+  place() {
+    if (!this.tags || !MAP.hq.length || typeof camera === 'undefined') return; const v = this._v || (this._v = new V3()), W = innerWidth, H = innerHeight, t = GAME.team, B = this.tags.children;
+    MAP.hq.forEach((P, i) => { const e = B[i]; if (!e) return; const lv = BASE.lv(t, P.k), h = P.k === 'offices' ? 3.4 * [2, 2, 4, 6][lv] + 4 : P.k === 'tunnel' ? 10 : 11; v.set(P.x + P.vx * P.D / 2, P.y + h, P.z + P.vz * P.D / 2).project(camera); const on = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1; e.style.display = on ? '' : 'none'; if (on) e.style.transform = `translate(${((v.x + 1) / 2 * W).toFixed(0)}px, ${((1 - v.y) / 2 * H).toFixed(0)}px) translate(-50%, -100%)`; });
+  },
+  base(t) {
+    const M = CAREER.money, now = Date.now(), pip = l => [1, 2, 3].map(i => `<i class="${i <= l ? 'on' : ''}"></i>`).join('');
+    const fx = { workshop: l => `Setup +${2 * l} · repairs −${12 * l}%`, offices: l => `Deals +${5 * l}%` + (l >= 2 ? ' · a third sponsor' : ''), sim: l => `Training ×${(1 + 0.25 * l).toFixed(2)} · tires ${25 * l}% less`, tyres: l => `Tyre care +${5 * l}`, tunnel: l => `Setup +${(3.5 * l).toFixed(1)}`, transport: l => `Entry fees −${8 * l}%` + (l >= 2 ? ` · ${BASE.offers({ hq: { transport: l } })} events` : ''), motorhome: l => `Rest ×${(1 + 0.25 * l).toFixed(2)} · tire ${10 * l}% less` };
+    return '<div class="body hq">' + HQ_KEYS.map(k => { const H = HQ[k], l = BASE.lv(t, k), n = BASE.next(t, k), b = t.build && t.build.k === k, busy = t.build && !b;
+      return `<div class="bc${this.sel === k ? ' sel' : ''}"><div class="top"><div class="nm">${H.label}</div><span class="pips">${pip(l)}</span></div><div class="sub">${H.what}</div><div class="kv"><span>Now</span><b>${l ? fx[k](l) : 'nothing yet'}</b></div>`
+        + (n ? `<div class="kv"><span>Level ${n.lv}</span><b>${fx[k](n.lv)}</b></div><div class="kv"><span>Cost · time</span><b>${M(n.cost)} · ${CAREER.when(n.hours * 3600)}</b></div>` : '<div class="kv"><span>Built to the top</span><b></b></div>')
+        + (b ? `<div class="prog"><i style="width:${(BASE.done(t, now) * 100).toFixed(1)}%"></i></div><div class="sub">Level ${t.build.lv} ready in ${CAREER.when(Math.max(60, (t.build.end - now) / 1000))}</div>`
+          : n ? `<button data-act="build" data-k="${k}"${BASE.can(t, k) ? '' : ' disabled'}>${busy ? 'ONE PROJECT AT A TIME' : t.money < n.cost ? 'CANNOT AFFORD' : l ? 'UPGRADE' : 'BUILD'}</button>` : '') + '</div>'; }).join('') + '</div>';
   }
 };

@@ -27,8 +27,8 @@ test('cars do not jump, and the camera holds on to its car — in a crash too', 
   expect(r.jump, 'm a car moved further than its speed').toBeLessThan(1.2); expect(r.jerk, 'how the car jumps in the picture').toBeLessThan(0.07);
 });
 test('the race is kept: after a reload it goes on, and the half hour the wallpaper was off is worked out', async ({ wp }) => {
-  await wp.boot({ query: '?len=3&elev=0.3&cx=0.4&hour=14&cam=over&mins=90' }); await wp.sim(2);
+  await wp.boot({ query: '?len=3&elev=0.3&cx=0.4&hour=14&cam=over&mins=90&race=1' }); await wp.sim(2);
   const a = await wp.run(() => { for (let i = 0; i < 1200; i++) RACE.step(ACTION.R); const S = GAME.state(); S.at -= 1800 * 1000; SAVE.use(localStorage); SAVE.write(S, Date.now(), true); GAME.save = () => {}; return { seed: TRACK.seed, t: ACTION.R.t, lap: ACTION.R.first.lap }; });
-  await wp.boot({ query: '?len=3&elev=0.3&cx=0.4&hour=14&cam=over&mins=90' }); const b = await wp.run(() => ({ seed: TRACK.seed, t: ACTION.R.t, lap: ACTION.R.first.lap, away: GAME.away, on: ACTION.R.cars.filter(c => c.mode === 'race' || c.mode === 'pit').length }));
+  await wp.boot({ query: '?len=3&elev=0.3&cx=0.4&hour=14&cam=over&mins=90&race=1' }); const b = await wp.run(() => ({ seed: TRACK.seed, t: ACTION.R.t, lap: ACTION.R.first.lap, away: GAME.away, on: ACTION.R.cars.filter(c => c.mode === 'race' || c.mode === 'pit').length }));
   expect(b.seed).toBe(a.seed); expect(b.t).toBeGreaterThan(a.t + 1790); expect(b.lap).toBeGreaterThan(a.lap + 5); expect(b.on).toBeGreaterThan(16);
 });

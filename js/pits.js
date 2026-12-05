@@ -14,7 +14,7 @@ const PITS = {
     const S = this.look = { wall: [0xe9e6de, 0xd8d4ca, 0xc9ccd0, 0xb8a890][Math.floor(rng() * 4)], mark: TEAMS_HUE[Math.floor(rng() * 5)], two: rng() < 0.82, roof: Math.floor(rng() * 3), hue: Math.floor(rng() * 15) };
     this.along(T, P.side); KIT.open(); const dp = Math.min(PIT.deep, P.D - 18.5); for (let i = 0; i < P.n; i++) this.garage(P.s0 + i * PIT.box, i, dp, S, rng); this.roof(P, dp, S); KIT.mesh(g);
     KIT.open(); this.tower(P, dp, S, P.s1 + 6.4 < P.a1 - P.t * 0.4 ? P.s1 + 5.6 : P.s0 - 5.6); this.wall(T, P, S, rng); KIT.mesh(g); KIT.open(); this.netting(P); KIT.mesh(g, { mat: KIT.net(), shadow: false });
-    if (P.D > 46) { KIT.open(); this.paddock(P, dp, rng); KIT.mesh(g); } KIT.open(); this.gantry(T, P, S, rng); KIT.mesh(g);
+    if (P.D > 46 && !MAP.hq.length) { KIT.open(); this.paddock(P, dp, rng); KIT.mesh(g); } KIT.open(); this.gantry(T, P, S, rng); KIT.mesh(g);
   },
   /* the asphalt from the track's edge to the back of the paddock */
   slab(root, T) {

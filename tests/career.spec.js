@@ -1,12 +1,19 @@
 const { test, expect } = require('./support/harness');
-/* the career on the screen: a race ends, the paddock offers the next events, the one picked is raced on its own track after a reload */
-test('a race ends, the paddock opens, the event picked comes next', async ({ wp }) => {
-  test.setTimeout(400000); const errs = []; wp.page.on('pageerror', e => errs.push(e.message)); await wp.boot({ query: '?mins=4&cars=20&len=3&cam=over&hour=12' });
+/* the career on the screen: the game starts at the base; the event picked is raced on its own track; its result, then back to the base */
+const ready = wp => wp.page.waitForFunction(() => typeof shadersReady !== 'undefined' && shadersReady, null, { timeout: 180000, polling: 100 });
+test('the base, the race picked there, its result, the base again', async ({ wp }) => {
+  test.setTimeout(600000); const errs = []; wp.page.on('pageerror', e => errs.push(e.message)); await wp.boot({ query: '?cam=over&hour=12&hud=1' });
+  const a = await wp.run(() => { const e = GAME.offer[1]; e.mins = 4; return { mode: GAME.mode, hq: MAP.hq.length, cars: ACTION.R.cars.length, seed: e.track.seed, money: GAME.team.money - e.fee, n: e.n, tags: document.querySelectorAll('#paddock .tag').length }; });
+  expect(a.mode).toBe('base'); expect(a.hq).toBe(7); expect(a.tags).toBe(7); expect(a.cars).toBe(2);
+  // a building begins: money goes, a crane goes up
+  const b0 = await wp.run(() => { const t = GAME.team; t.money += 50000; const m = t.money; document.querySelector('#paddock [data-act=tab][data-tab=base]').click(); document.querySelector('#paddock [data-act=build][data-k=sim]').click(); return { spent: m - t.money, build: t.build && t.build.k }; });
+  expect(b0.spent).toBe(50000); expect(b0.build).toBe('sim');
+  let nav = wp.page.waitForNavigation({ timeout: 120000 }); await wp.run(() => { document.querySelector('#paddock [data-act=tab][data-tab=race]').click(); document.querySelector('#paddock [data-act=enter][data-i="1"]').click(); }); await nav; await ready(wp);
+  const b = await wp.run(() => ({ mode: GAME.mode, seed: TRACK.seed, len: ACTION.R.len, n: ACTION.R.cars.length, money: GAME.team.money, build: GAME.team.build && GAME.team.build.k }));
+  expect(b.mode).toBe('race'); expect(b.seed).toBe(a.seed); expect(b.len).toBe(240); expect(b.n).toBe(a.n); expect(b.money).toBe(a.money);   // +50000 given, 50000 spent on the simulator expect(b.build).toBe('sim');
   await wp.run(() => { const R = ACTION.R; for (let i = 0; i < 60000 && !R.over; i++) RACE.step(R); }); await wp.sim(1);
-  expect(await wp.run(() => PADDOCK.on && document.querySelectorAll('#paddock .ev').length)).toBe(3);
-  const a = await wp.run(() => { const e = GAME.offer[1]; return { seed: e.track.seed, mins: e.mins, money: GAME.team.money - e.fee, n: e.n }; });
-  const nav = wp.page.waitForNavigation({ timeout: 120000 }); await wp.run(() => document.querySelector('#paddock [data-act=enter][data-i="1"]').click()); await nav;
-  await wp.page.waitForFunction(() => typeof shadersReady !== 'undefined' && shadersReady, null, { timeout: 180000, polling: 100 });
-  const b = await wp.run(() => ({ seed: TRACK.seed, len: ACTION.R.len, n: ACTION.R.cars.length, races: GAME.team.races, money: GAME.team.money, pad: PADDOCK.on }));
-  expect(b.seed).toBe(a.seed); expect(b.len).toBe(a.mins * 60); expect(b.n).toBe(a.n); expect(b.races).toBe(1); expect(b.money).toBe(a.money); expect(b.pad).toBe(false); expect(errs).toEqual([]);
+  expect(await wp.run(() => !!document.querySelector('#hud .panel.result [data-act=home]'))).toBe(true);
+  nav = wp.page.waitForNavigation({ timeout: 120000 }); await wp.run(() => document.querySelector('#hud [data-act=home]').click()); await nav; await ready(wp);
+  const c = await wp.run(() => ({ mode: GAME.mode, races: GAME.team.races, hq: MAP.hq.length, offers: GAME.offer.length, open: PADDOCK.on }));
+  expect(c.mode).toBe('base'); expect(c.races).toBe(1); expect(c.hq).toBe(7); expect(c.offers).toBeGreaterThanOrEqual(3); expect(c.open).toBe(true); expect(errs).toEqual([]);
 });

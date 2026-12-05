@@ -8,7 +8,7 @@ const STAND = { tread: 0.82, rise: 0.44, front: 1.5, back: 2.2 };
 Object.assign(MAP, {
   stands: [], walls: [], posts: [], spans: [], screens: [], marks: [], parks: [], wallRoom: null,
   venue(T, p) {
-    const rng = mulberry32(p.seed ^ 0x57a4d); this.wallRoom = Float32Array.from(this.room); this.stands = []; this.parks = []; this.pitPad(T); this.seats(T, mulberry32(p.seed ^ 0x5ea75)); this.trace(T); this.bridges(T, rng); this.posted(T, rng); this.boards(T, rng);
+    const rng = mulberry32(p.seed ^ 0x57a4d); this.wallRoom = Float32Array.from(this.room); this.stands = []; this.parks = []; this.pitPad(T); this.screens = []; this.spans = []; if (!p.base) this.seats(T, mulberry32(p.seed ^ 0x5ea75)); this.trace(T); if (!p.base) this.bridges(T, rng); this.posted(T, rng); if (!p.base) this.boards(T, rng); this.hq = []; if (p.base) this.plots(T, p);   // the team's base: its buildings instead of stands
   },
   si: (T, s) => ((Math.round(s / T.ds) % T.N) + T.N) % T.N,
   run: (T, i, sg) => sg > 0 ? T.runR[i] : T.runL[i],
@@ -123,7 +123,7 @@ Object.assign(MAP, {
 
   /* where the visitors leave their cars and pitch their tents: level open ground not far from the stands (after the woods are known) */
   parking(T, p) {
-    if (this.B.city) return; const rng = mulberry32(p.seed ^ 0xca25), want = 2 + Math.floor(rng() * 3), H = this.half;
+    if (this.B.city || p.base) return; const rng = mulberry32(p.seed ^ 0xca25), want = 2 + Math.floor(rng() * 3), H = this.half;
     for (let t = 0; t < 700 && this.parks.length < want; t++) {
       const S = this.stands[Math.floor(rng() * this.stands.length)]; if (!S) return; const L = lerp(56, 104, rng()), D = lerp(34, 64, rng()), q = S.D + lerp(22, 130, rng()), u = (rng() - 0.5) * 150, x = S.x + S.vx * q + S.ux * u, z = S.z + S.vz * q + S.uz * u, g = this.clearFor(x, z, S.ux, S.uz, S.vx, S.vz, L, D, 9); if (!g || g.hi - g.lo > 3.6) continue;
       let f = 0, n = 0; for (let a = -L / 2; a <= L / 2; a += 8) for (let b = 0; b <= D; b += 8) { f += this.sample(this.forest, x + S.ux * a + S.vx * b, z + S.uz * a + S.vz * b); n++; } if (f / n > 0.12) continue;

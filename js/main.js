@@ -23,7 +23,7 @@ function init() {
   const B = GAME.boot(), S = B.S, p = B.p; CFG.cars = B.ev.n;   // a race that was on goes on, on its own track; else the event picked, or a first one
   const t0 = performance.now(); TRACK = TRACKGEN.build(p); const t1 = performance.now(); MAP.build(TRACK, p); const t2 = performance.now();
   if (!QS.has('az')) { if (MAP.sea) VIEW.az = MAP.sea.quay ? MAP.sea.a + 0.36 : MAP.sea.a + Math.PI + 0.45; if (MAP.city && !MAP.sea) VIEW.az = MAP.city.dir + Math.PI + 0.12; }   // the sea, the towers: behind the track
-  U.low.value = MAP.lowY; SKY.init(scene, sun); TERRAIN.build(scene); TRACKMESH.build(scene, TRACK); WATER.build(scene); TOWN.build(scene); BOATS.build(scene); PITS.build(scene, TRACK); STANDS.build(scene); FENCES.build(scene, TRACK); LIGHTS.build(scene, TRACK); WEATHER.init(scene); ACTION.begin(scene, TRACK, B.ev); if (S) GAME.resume(S); CAMS.build(TRACK);
+  U.low.value = MAP.lowY; SKY.init(scene, sun); TERRAIN.build(scene); TRACKMESH.build(scene, TRACK); WATER.build(scene); TOWN.build(scene); BOATS.build(scene); PITS.build(scene, TRACK); STANDS.build(scene); FENCES.build(scene, TRACK); LIGHTS.build(scene, TRACK); WEATHER.init(scene); if (B.base) { HQV.build(scene); HUD.on = false; if (!QS.has('cam')) CFG.cam = 'base'; } ACTION.begin(scene, TRACK, B.ev); if (S) GAME.resume(S); if (B.base) PADDOCK.open(); CAMS.build(TRACK);
   console.log(`track ${JSON.stringify(p)}: plan ${(t1 - t0).toFixed(0)} ms, land ${(t2 - t1).toFixed(0)} ms, meshes ${(performance.now() - t2).toFixed(0)} ms, ${MAP.trees.length / 5} trees, ${(MAP.houses.length + MAP.blocks.length + MAP.farBlocks.length) / 8} houses, ${LIGHTS.masts.length} masts, weather ${WEATHER.kind}`);
   PIPE.scene = THREE.TSL.pass(scene, camera); PIPE.rp = new THREE.RenderPipeline(renderer); PIPE.bloom = THREE.bloom(PIPE.scene, 0.16, 0.5, 1.4); const pic = CFG.dof ? LENS.build(PIPE.scene) : PIPE.scene; PIPE.rp.outputNode = CFG.bloom ? pic.add(PIPE.bloom) : pic;
   ready = true; addEventListener('resize', resize); WEATHER.update(0); updateEnvironment(); resize(); step(0);
@@ -63,6 +63,8 @@ function placeCamera(dt) {
   } else if (CFG.cam === 'fly') {
     camera.fov = 48; VIEW.s += dt * 42; pt(VIEW.s, 4, 15, VIEW.pos); pt(VIEW.s + 85, 0, 1, VIEW.tgt); VIEW.pos.y = Math.max(VIEW.pos.y, groundH(VIEW.pos.x, VIEW.pos.z) + 5); near = 0.8; sh = 750;
     const k = dt ? 1 - Math.exp(-dt * 2.4) : 1; camera.position.lerp(VIEW.pos, k); VIEW.look.lerp(VIEW.tgt, k); camera.lookAt(VIEW.look);
+  } else if (CFG.cam === 'base') {   // the team's base, slowly round it
+    camera.fov = 32; VIEW.az += dt * 0.018; const [cx, cz] = MAP.hqC || [0, 0], D = QS.has('dist') ? parseFloat(QS.get('dist')) : 250, e = 0.36; VIEW.tgt.set(cx, groundH(cx, cz) + 6, cz); camera.position.set(cx + Math.cos(e) * Math.cos(VIEW.az) * D, VIEW.tgt.y + Math.sin(e) * D, cz + Math.cos(e) * Math.sin(VIEW.az) * D); camera.position.y = Math.max(camera.position.y, groundH(camera.position.x, camera.position.z) + 20); camera.lookAt(VIEW.tgt); near = 2; sh = 700; focus = D;
   } else if (CFG.cam === 'tv' || CFG.cam === 'car') { CAMS.update(dt); near = CAMS.near; sh = CAMS.sh; focus = CAMS.far; long = CAMS.long; }
   else {   // round the point s of the track; az 0: from ahead of it, looking back
     camera.fov = 34; pt(CFG.s, 0, 1, VIEW.tgt); if (QS.has('on')) spot(VIEW.tgt); const i = MAP.si(TRACK, CFG.s), a = VIEW.az + Math.atan2(TRACK.tz[i], TRACK.tx[i]), D = CFG.dist;

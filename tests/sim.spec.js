@@ -1,7 +1,7 @@
 // The race as a model, in Node: js/sim.js is pure
 const fs = require('fs'), path = require('path'); const { test, expect } = require('@playwright/test');
-const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue', 'brands', 'bodywork', 'entry', 'race', 'sim', 'save', 'people', 'career'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join(String.fromCharCode(10)), M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in the model'); };
-const { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE };')(M);
+const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue', 'brands', 'bodywork', 'entry', 'race', 'sim', 'save', 'people', 'career', 'base'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join(String.fromCharCode(10)), M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in the model'); };
+const { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ };')(M);
 const track = seed => { const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); return T; }, race = (T, seed, o) => RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), Object.assign({ seed, mins: 60, weather: 'clear' }, o));
 test('a long race: everybody stops for fuel and tyres, never runs dry, hands the car over to the next driver', () => {
   test.setTimeout(60000); const T = track(5), R = race(T, 5, { mins: 180 }); SIM.ahead(R, 3 * 3600 + 600);
@@ -36,7 +36,7 @@ test('the career: licences widen the offers, races pay, sponsors sign, the forec
   expect(R.w.plan.filter(p => p[0] < R.len)).toEqual(CAREER.forecast(e));
   SAVE.use({ m: new Map(), getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }, setItem(k, v) { this.m.set(k, String(v)); }, removeItem(k) { this.m.delete(k); }, key(i) { return [...this.m.keys()][i]; }, get length() { return this.m.size; } });
   const R1 = RACE.start(T, ENTRY.roll(5, 26, [0.4, 0.4]), { seed: 5, mins: 30 }); SAVE.write({ v: 1, at: 0, track: { seed: 5, biome: 'woods' }, cars: 26, rating: 0.4, next: 6, race: SIM.save(R1) }, 1000);
-  const L = SAVE.load(2000, SIM.valid); expect(L.migrated).toBe(true); expect(L.state.v).toBe(3); expect(L.state.team.money).toBeGreaterThan(0); expect(L.state.team.staff.filter(p => p.role === 'driver').map(p => p.s.pace)).toEqual([0.4, 0.4]); expect(L.state.event.mins).toBe(30);
+  const L = SAVE.load(2000, SIM.valid); expect(L.migrated).toBe(true); expect(L.state.v).toBe(4); expect(L.state.mode).toBe('race'); expect(L.state.team.hq.workshop).toBe(1); expect(L.state.team.money).toBeGreaterThan(0); expect(L.state.team.staff.filter(p => p.role === 'driver').map(p => p.s.pace)).toEqual([0.4, 0.4]); expect(L.state.event.mins).toBe(30);
 });
 
 /* the people: hired, trained, tired by racing, rested; how they make a car faster */
@@ -51,4 +51,14 @@ test('people: hiring, training, fatigue, and what they do in a race', () => {
   // a strong line-up beats a weak one in the same field
   const T = track(5), race2 = (q) => { const E = ENTRY.roll(5, 24, [0.5, 0.5]); for (const e of E) if (e.mine) Object.assign(e, { dv: [{ pace: 0.5, cons: q, rain: q, night: q, stam: q, fat: 0 }], kit: { speed: q, care: q, setup: q, tyres: q, strat: q } }); const R = RACE.start(T, E, { seed: 5, mins: 40, weather: 'clear' }); SIM.ahead(R, 2700); return R.cars.filter(c => c.mine).reduce((a, c) => a + c.pos, 0); };
   expect(race2(0.95)).toBeLessThan(race2(0.05));
+});
+
+/* the base: a building costs, takes its hours, and gives what it says */
+test('the base: building takes money and time; the levels count', () => {
+  const t = CAREER.team(2); t.money = 1e6; expect(BASE.lv(t, 'workshop')).toBe(1); expect(BASE.lv(t, 'sim')).toBe(0);
+  const k0 = PEOPLE.lineup(t, 0).kit; expect(BASE.build(t, 'sim', 0)).toBe(true); expect(t.money).toBe(1e6 - HQ.sim.cost[1]); expect(BASE.build(t, 'tyres', 0)).toBe(false);   // one at a time
+  expect(BASE.tick(t, HQ.sim.hours[1] * 3600e3 - 1)).toBe(null); expect(BASE.tick(t, HQ.sim.hours[1] * 3600e3)).toBe('sim'); expect(BASE.lv(t, 'sim')).toBe(1); expect(t.build).toBe(null);
+  Object.assign(t.hq, { workshop: 3, tunnel: 2, tyres: 3, transport: 3 }); const k1 = PEOPLE.lineup(t, 0).kit; expect(k1.setup).toBeGreaterThan(k0.setup + 0.1); expect(k1.tyres).toBeGreaterThan(k0.tyres + 0.1); expect(k1.fix).toBeLessThan(0.7);
+  expect(CAREER.offers(t).length).toBe(5); const p = BASE.track(t); expect(p.base).toBe(true); expect(BIOMES[p.biome].city).toBeFalsy();
+  const u = CAREER.team(3); u.money = 5e6; BASE.manage(u, 0); expect(u.build).not.toBe(null);   // the team manager builds when there is plenty
 });

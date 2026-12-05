@@ -22,7 +22,7 @@ const TYRE = {   // grip, km before they go off; W: rain tyres
 const FUEL = { tank: 110, burn: 0.00058, kg: 0.00027, rate: 2.6 };   // kg; kg a metre; of the pace a kg costs; kg a second at the pump
 const STINT = 70 * 60;   // s a driver may stay in the car
 const SIM = {
-  v: 3,
+  v: 4,
   /* what a race is given at the start: a crew for every car, tyres and fuel, the sky's plan */
   setup(R, list, opt) {
     const r = mulberry32((opt.seed || 1) * 977 + 5), long = R.len > 2.5 * 3600; R.must = R.len >= 25 * 60 ? 1 : 0; R.w = this.sky(R, opt, r); R.darkT = opt.dark || null; R.dark = R.darkT ? R.darkT[0] : 0;
@@ -66,7 +66,7 @@ const SIM = {
     const dry = wet < 0.25 && R.w.rain < 0.1, tyres = why.includes('tyres') || why.includes('weather') || why.includes('cheap') || c.wear > 0.45 || (c.tyre === 'W') === dry, t = !tyres ? null : dry ? (left > 3600 ? 'M' : left > 1500 ? 'S' : 'S') : 'W';
     const kg = clamp(this.need(R, c, Math.min(left + lap, STINT * 1.15)) * 1.04 + 2 - c.fuel, 0, FUEL.tank - c.fuel), swap = c.crew.length > 1 && (c.stint > STINT * 0.55 || why.includes('driver'));
     const slip = RACE.rnd(R) < 0.12 * (1 - sp.care);   // a wheel nut that sticks: the crew's care
-    return { why, tyre: t, fuel: kg, swap, slip, hold: 3 + Math.max(kg / (FUEL.rate * lerp(0.9, 1.1, sp.speed)), t ? 15 * lerp(1.3, 0.8, sp.speed) : 0, swap ? 10 : 0, c.hurt > 0.3 ? 12 + c.hurt * 14 : 0) + (slip ? 3 + RACE.rnd(R) * 9 : 0) };
+    return { why, tyre: t, fuel: kg, swap, slip, hold: 3 + Math.max(kg / (FUEL.rate * lerp(0.9, 1.1, sp.speed)), t ? 15 * lerp(1.3, 0.8, sp.speed) : 0, swap ? 10 : 0, c.hurt > 0.3 ? (12 + c.hurt * 14) * (sp.fix || 1) : 0) + (slip ? 3 + RACE.rnd(R) * 9 : 0) };
   },
   /* the stop is over: what was done is done */
   serve(R, c) { const q = c.call; if (!q) return; if (q.tyre) { c.tyre = q.tyre; c.wear = 0; } c.fuel = Math.min(FUEL.tank, c.fuel + q.fuel); if (q.swap) { c.dr = (c.dr + 1) % c.crew.length; c.rating = c.crew[c.dr]; c.stint = 0; } c.stops++; c.off = 0; c.hurt = 0; c.call = null; },
@@ -117,6 +117,8 @@ const SIM = {
   valid: S => !!(S && S.v && S.track && S.event && S.team && (S.race ? Array.isArray(S.race.cars) : true)),
   /* 1 → 2: the career — a race of before goes on as the team's first event */
   MIGRATE: {
+    /* 3 → 4: the base — the team's buildings as a new team has them; the player goes on with the race on */
+    3: S => { if (!S.team.hq) BASE.start(S.team); S.mode = S.mode || 'race'; S.v = 4; return S; },
     /* 2 → 3: people — the two ratings become two drivers (and a crew, an engineer, a manager) */
     2: S => { const t = S.team, r = t.drivers || [0.3, 0.26]; delete t.drivers; t.staff = []; t.market = []; PEOPLE.start(t); PEOPLE.of(t, 'driver').forEach((p, k) => { p.s.pace = r[k] || p.s.pace; p.wage = PEOPLE.pay('driver', PEOPLE.ov(p)); }); S.v = 3; return S; },
     1: S => Object.assign(S, { v: 2, team: Object.assign(CAREER.team(S.track.seed), { pitch: [], drivers: [S.rating, S.rating] }), event: { seed: S.track.seed, es: S.track.seed, track: S.track, name: CAREER.name(S.track.seed, S.track.biome), mins: Math.round(S.race.len / 60), str: 0.2, n: S.cars, drivers: [S.rating, S.rating], purse: 0, fee: 0, club: true }, offer: null }) }

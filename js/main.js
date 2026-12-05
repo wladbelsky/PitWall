@@ -17,13 +17,13 @@ function init() {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(30, 1, 1, 12000);
   hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1); scene.add(hemi);
-  sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = CFG.shadows; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.near = 1; sun.shadow.camera.far = 9000; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.35; scene.add(sun, sun.target);
+  sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = CFG.shadows; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.near = 1; sun.shadow.camera.far = 9000; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
   csm = new THREE.CSMShadowNode(sun, { cascades: 3, maxFar: 4000, mode: 'practical', lightMargin: 900 }); csm.fade = true; sun.shadow.shadowNode = csm;
 
-  const seed = CFG.seed || 1 + Math.floor(Math.random() * 99999), p = TRACKGEN.roll(seed); if (BIOMES[CFG.biome]) p.biome = CFG.biome; if (CFG.len) p.len = CFG.len; if (CFG.elev >= 0) p.elev = CFG.elev; if (CFG.cx >= 0) p.cx = CFG.cx; if (CFG.vary >= 0) p.vary = CFG.vary;
+  const S = GAME.load(), seed = S ? S.track.seed : CFG.seed || 1 + Math.floor(Math.random() * 99999), p = S ? S.track : TRACKGEN.roll(seed); if (S) { CFG.cars = S.cars; CFG.rating = S.rating; } GAME.p = p; if (!S) { if (BIOMES[CFG.biome]) p.biome = CFG.biome; if (CFG.len) p.len = CFG.len; if (CFG.elev >= 0) p.elev = CFG.elev; if (CFG.cx >= 0) p.cx = CFG.cx; if (CFG.vary >= 0) p.vary = CFG.vary; }   // a race that was on goes on, on its own track
   const t0 = performance.now(); TRACK = TRACKGEN.build(p); const t1 = performance.now(); MAP.build(TRACK, p); const t2 = performance.now();
   if (!QS.has('az')) { if (MAP.sea) VIEW.az = MAP.sea.quay ? MAP.sea.a + 0.36 : MAP.sea.a + Math.PI + 0.45; if (MAP.city && !MAP.sea) VIEW.az = MAP.city.dir + Math.PI + 0.12; }   // the sea, the towers: behind the track
-  U.low.value = MAP.lowY; SKY.init(scene, sun); TERRAIN.build(scene); TRACKMESH.build(scene, TRACK); WATER.build(scene); TOWN.build(scene); BOATS.build(scene); PITS.build(scene, TRACK); STANDS.build(scene); FENCES.build(scene, TRACK); LIGHTS.build(scene, TRACK); WEATHER.init(scene); ACTION.begin(scene, TRACK, seed); CAMS.build(TRACK);
+  U.low.value = MAP.lowY; SKY.init(scene, sun); TERRAIN.build(scene); TRACKMESH.build(scene, TRACK); WATER.build(scene); TOWN.build(scene); BOATS.build(scene); PITS.build(scene, TRACK); STANDS.build(scene); FENCES.build(scene, TRACK); LIGHTS.build(scene, TRACK); WEATHER.init(scene); ACTION.begin(scene, TRACK, seed); if (S) GAME.resume(S); CAMS.build(TRACK);
   console.log(`track ${JSON.stringify(p)}: plan ${(t1 - t0).toFixed(0)} ms, land ${(t2 - t1).toFixed(0)} ms, meshes ${(performance.now() - t2).toFixed(0)} ms, ${MAP.trees.length / 5} trees, ${(MAP.houses.length + MAP.blocks.length + MAP.farBlocks.length) / 8} houses, ${LIGHTS.masts.length} masts, weather ${WEATHER.kind}`);
   PIPE.scene = THREE.TSL.pass(scene, camera); PIPE.rp = new THREE.RenderPipeline(renderer); PIPE.bloom = THREE.bloom(PIPE.scene, 0.16, 0.5, 1.4); const pic = CFG.dof ? LENS.build(PIPE.scene) : PIPE.scene; PIPE.rp.outputNode = CFG.bloom ? pic.add(PIPE.bloom) : pic;
   ready = true; addEventListener('resize', resize); WEATHER.update(0); updateEnvironment(); resize(); step(0);
@@ -94,7 +94,8 @@ let frameDue = 0, envT = 0, splash = document.getElementById('splash');
 function step(dt) { T += dt; U.T.value = T; if (splash && shadersReady && T > 0.4) { const s = splash; splash = null; s.classList.add('off'); setTimeout(() => s.remove(), 700); } WEATHER.update(dt); BOATS.update(dt); ACTION.step(dt); if ((envT -= dt) <= 0 || WEATHER.flash > 0.02) { envT = 0.5; updateEnvironment(); } }
 function paint() { ACTION.beams(); PIPE.rp.render(); }
 function frame(ms) {
-  if (paused) { lastMs = ms; return; }
+  if (paused) return;   // the race does not stop: the time is made up when the frames come back
+  if (lastMs && ms - lastMs > 3000) { GAME.catchUp((ms - lastMs) / 1000 - 0.25); lastMs = ms - 250; }
   if (fpsLimit > 0) { if (ms < frameDue - 2) return; frameDue += 1000 / fpsLimit; if (frameDue <= ms) frameDue = ms + 1000 / fpsLimit; }
   const el = clamp((ms - lastMs) / 1000, 0, 0.25), n = Math.max(1, Math.ceil(el / 0.05)); lastMs = ms; for (let i = 0; i < n; i++) step(el / n);
   placeCamera(el); paint();

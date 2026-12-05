@@ -35,16 +35,6 @@ const SKY = {
   }
 };
 
-/* cloud: how much of the sky; over: 1 a closed grey sky; sun: what is left of the sun; rain 0..1; mist in the valleys; haze ×; wind × */
-const WX = {
-  clear:    { cloud: 0.12, over: 0,    sun: 1,    rain: 0,    mist: 0,    haze: 1,   wind: 0.7 },
-  fair:     { cloud: 0.5,  over: 0.05, sun: 0.97, rain: 0,    mist: 0,    haze: 1.1, wind: 1 },
-  overcast: { cloud: 1,    over: 0.8,  sun: 0.3,  rain: 0,    mist: 0.1,  haze: 1.8, wind: 1.2 },
-  rain:     { cloud: 1,    over: 0.92, sun: 0.17, rain: 0.6,  mist: 0.3,  haze: 3.4, wind: 1.6 },
-  storm:    { cloud: 1,    over: 1,    sun: 0.08, rain: 1,    mist: 0.3,  haze: 4.6, wind: 3 },
-  fog:      { cloud: 0.8,  over: 0.6,  sun: 0.42, rain: 0,    mist: 1.15, haze: 3.6, wind: 0.4 }
-};
-const WET_T = 110, DRY_T = 480, LINE_T = 190;   // s: a dry track soaked in full rain; dry again; the racing line alone
 const WEATHER = {
   kind: 'clear', auto: true, left: 0, cur: Object.assign({}, WX.clear), tgt: WX.clear, wet: 0, line: 0, flash: 0, mesh: null, off: null, box: [44, 26, 44],
   set(kind, now) { this.kind = kind; this.tgt = WX[kind]; if (now) { Object.assign(this.cur, this.tgt); if (this.cur.rain) { this.wet = 1; this.line = 0; } } },
@@ -55,9 +45,10 @@ const WEATHER = {
     if (QS.has('wet')) this.wet = parseFloat(QS.get('wet'));
   },
   update(dt) {
+    const R = typeof ACTION !== 'undefined' && ACTION.R; if (R) { if (R.w.kind !== this.kind) this.set(R.w.kind); this.wet = R.w.wet; this.line = R.w.line; this.auto = false; }   // the race has its own sky
     if (this.auto && (this.left -= dt) <= 0) { this.set(this.pick()); this.left = lerp(300, 840, Math.random()); }
     const c = this.cur, k = 1 - Math.exp(-dt / 14); for (const i in c) c[i] += (this.tgt[i] - c[i]) * k;
-    const r = c.rain > 0.05; this.wet = clamp(this.wet + dt * (r ? c.rain / WET_T : -(0.4 + c.sun) / DRY_T), 0, 1); this.line = clamp(this.line + dt * (r ? -c.rain / 60 : (0.4 + c.sun) / LINE_T), 0, 1);
+    const r = c.rain > 0.05; if (!R) { this.wet = clamp(this.wet + dt * (r ? c.rain / WET_T : -(0.4 + c.sun) / DRY_T), 0, 1); this.line = clamp(this.line + dt * (r ? -c.rain / 60 : (0.4 + c.sun) / LINE_T), 0, 1); }
     if (this.kind === 'storm' && c.rain > 0.6 && Math.random() < dt / 9) this.flash = 1; this.flash *= Math.exp(-dt * 7); const f = this.flash * (Math.random() < 0.8 ? 1 : 0.3);
     U.cloud.value = c.cloud; U.over.value = c.over; U.mist.value = c.mist; U.wet.value = smoothstep(0, 0.6, this.wet); U.line.value = this.line; U.flash.value = f * 0.5; U.wind.value = c.wind; U.road.value = (U.road.value + dt * 11) % (26 * 64);
     // the rain falls in a box that goes with the camera

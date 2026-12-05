@@ -25,10 +25,10 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 5. **Driving and cameras** — done: `RACE` drives the field (line, tow, attacks, yielding, mistakes, spins, gravel, barriers, contacts), parts come off and lie about, damage costs pace,
    is repaired in the pits or ends the race; pit stops with their crews; a full-course yellow, the safety car; headlights light the road (asked for by the user), smoke, dust, spray; start lights;
    cameras: the director, the whole track with the cars as dots, behind the player's car.
-6. **The race in `SIM`**: deterministic, by sectors: pace from track, car and driver; tyres, fuel, driver changes, strategy,
+6. **The race in `SIM`** — done: tyres (S M H W, wear by km), fuel, drivers' stints and changes, a pit plan (fuel / tyres / weather / repairs / the rule / cheap under yellow), weather owned by the race, time away worked out coarsely (`SIM.ahead`), saves (`SAVE`, `GAME`). The plan was: deterministic, by sectors: pace from track, car and driver; tyres, fuel, driver changes, strategy,
    weather, incidents and damage, yellow flags and the safety car (gaps shrink, stops are cheap), retirements. The screen only
    shows it; time away runs the same model. Saves and migrations.
-7. **HUD**: positions, mini-map, gaps, the car's tyres and fuel, the pit wall's radio, results, "while you were away".
+7. **HUD** — done, waiting for the user's word: the clock, lap, flag and weather on top; the order (top ten and the player's cars with their neighbours), gaps in seconds; the mini-map; the player's two cars (position, intervals, tyres and fuel in laps, driver, laps, stops, the pit call); the radio (race control, the pit wall); the result; "while you were away".
 8. **Choosing a race**: at the base a button (or a click on a building) offers N random events (track, length, forecast,
    prize, rivals); the one picked starts, and the base is back when it is over. Licences, prizes, reputation, sponsors.
 9. **People**: drivers, pit crew, engineers, managers: hiring, training, fatigue, wages.
@@ -57,7 +57,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   `THREE.TSL` and the add-ons in `tools/three-entry.js`, rebuilt by `tools/build_three.ps1`; never edit it.
 - `WebGPURenderer`, node materials only; WebGL 2 is the fallback (`?gl=webgl2`, what the tests run on).
 - **Colour management is on** (unlike Motherbase): colours in sRGB hex, lit in linear light, ACES at the end of `PIPE`.
-- 1 unit = 1 m, y up. Load order: `noise → biomes → trackgen → mapgen → places → city → venue → brands → bodywork → entry → race → core → sky → plants → terrain → trackmesh → town → boats → kit → pits → stands → fences → livery → cars → beams → lights → fx → crew → action → cams → lens → main`.
+- 1 unit = 1 m, y up. Load order: `noise → biomes → trackgen → mapgen → places → city → venue → brands → bodywork → entry → race → sim → save → core → sky → plants → terrain → trackmesh → town → boats → kit → pits → stands → fences → livery → cars → beams → lights → fx → crew → action → cams → board → hud → lens → main`.
 
 | File | Contents |
 |---|---|
@@ -72,6 +72,8 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 | `js/bodywork.js` | `BODY`, `CARS_OF`: the cars' bodies as formulas, and the mesher that turns them into triangles — **pure** |
 | `js/entry.js` | `ENTRY`: who races — teams, drivers' ratings, the numbers on the cars, the order on the grid — **pure** |
 | `js/race.js` | `RACE`: how the cars drive, step by step; flags, pits, damage — **pure** |
+| `js/sim.js` | `SIM`: the race as a model — tyres, fuel, drivers, strategy, the race's own sky (`WX`); time away lap by lap (`ahead`); the race as data — **pure** |
+| `js/save.js` | `SAVE`: two slots, checksums, snapshots, migrations, a code to move a save (from Motherbase) — **pure** |
 | `js/core.js` | `CFG`, URL parameters, the sun, `SKY_KEYS`, generated textures `TEX`, shared uniforms `U`, `aaLine` / `aaEdge` |
 | `js/sky.js` | `SKY` (`SKY.at(direction)`: background, air, what water and wet asphalt mirror; haze, mist, clouds' shadows), `WEATHER` and `WX`, the rain |
 | `js/plants.js` | `PLANTS` / `PLANT`: every species in three or four grains of detail, their materials |
@@ -91,6 +93,8 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 | `js/crew.js` | `CREW`: the people in the pits |
 | `js/action.js` | `ACTION`: runs `RACE` and puts it on the screen |
 | `js/cams.js` | `CAMS`: the director's cameras, the player's car |
+| `js/board.js` | `BOARD`: a plain table of the race (`?board=1`), for looking into the model |
+| `js/hud.js` | `HUD`: the television graphic over the picture — DOM, rewritten 4× a second by `morph` (only what differs); `?hud=0` hides it, the tests hide it unless they ask |
 | `js/lens.js` | `LENS`: what lies far behind the subject is out of focus |
 | `js/main.js` | scene, cameras, time of day, the loop |
 | `models.html`, `js/show.js` | the showroom: every model on its own, built by the same code |
@@ -133,6 +137,12 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 - A car in the field (`CARS.list`): `m` its place, `steer`, `spin`, `lights`, `brake`, `off` (bits: the parts it has lost: shell, front, rear, wing, then wheels). `CARS.update` picks the grain by size on the screen.
 - No real marques: shapes, lamps and names are invented; keep them so.
 
+### The HUD
+- Gaps are times: `HUD.stamp` notes when the leader passed every 20 m, the others are timed against that; a car not timed yet (after time away) is timed from the car ahead. Nothing of it is saved.
+- The radio reads `R.ev` (each event once, `HUD.seen`) and watches the player's cars (`HUD.watch`: a pit call, a stop done, a best lap, a part lost); after a jump in time it says nothing of what it missed.
+- `ACTION.restart` hands a finished race to `HUD.finish` (the result, 45 s); `GAME.catchUp` to `HUD.missed` ("while you were away", from a minute away).
+- Text is English, the font Bahnschrift (Windows) with fallbacks; clicks by `data-act`, the HUD itself lets the pointer through.
+
 ### The race
 - `RACE.step(R)` every `RACE.dt` (0.04 s), all random numbers from `R.r`: the same seed is the same race, so stage 6 can work races out without a screen (18 minutes take 2 s). The screen shows the moment between two steps.
 - A car lives in the track's coordinates: `p` m driven, `o` m right of the middle, `u` how fast it crosses the road; `D` off the racing line or `to`, a place on the road, is where it wants to be. `mode`: grid race pit free back out gone — each a method. A sliding car (`free`) is a body in the world, until it stands.
@@ -142,6 +152,8 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 - Mistakes are rolled on the way into a corner (`dare`), so the director (`CAMS.worth`) knows of a spin before it happens. `RACE.K` makes a race livelier or calmer.
 - **Accidents**: `hit` takes parts off (bits of `off`), `alarm` decides: marshals fetch it, a full-course yellow, or the safety car. It waits for the leader, comes in after one lap with the field behind it.
 - Tune it without a screen: run races in Node as `tests/race.spec.js` does and count `R.ev`.
+- **`SIM` (js/sim.js)** is the strategy over `RACE`: `TYRE`, `FUEL`, `STINT` are its tables; `SIM.pace`/`risk` feed the driving, `SIM.plan` decides a stop 300 m before the pit entry (`c.call`), `SIM.serve` does it. The weather belongs to the race (`R.w`, `SIM.weather`); `WEATHER` in sky.js only follows it.
+- **Time away**: `GAME` (action.js) saves every 15 s and on hiding the page; on load it resumes and `catchUp(s)` — under 90 s fine steps, else `SIM.ahead` in 2 s steps, then `SIM.settle` puts the cars back on the road. A frame gap over 3 s is time away too. A new field in a car = a line in `KEEP`; a new version of the state = a migration in `MIGRATE`.
 
 ### The land, the weather, the night
 - **A new biome is a row in `BIOMES`** (relief, woods, crops, houses, plants, weather, palette, how the whole-track view frames it). A seed
@@ -163,14 +175,14 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 ## Running & testing
 - Browser preview: `python -m http.server 8771` here → `/`, `/models.html` (`?m=` `&seed=`) and `/tracks.html` (`?set=seeds&from=1&n=16`). URL parameters:
   `?seed= ?len= ?elev= ?cx= ?vary= ?cars=` (what is left out is rolled from the seed), `?rating=` (0…1, the player's drivers), `?hour=`, `?biome=` (woods autumn alpine desert med coast north city riviera marina), `?weather=` (clear fair overcast rain storm fog drying), `?cam=tv|car|over|fly|at` (`?t=` seconds into the race, `?mins=` its length; `?s=` metres along the lap, `?d=`
-  distance; `?on=boat2:3` the fourth nearest great yacht to `s`, also `boat0 boat1 house block5 tree0 mast post mark screen park0 park1 span0 span1 stand0…3 tyres`), `?az= ?el= ?zoom=`, `?gl=webgl2`, `?exp=`.
+  distance; `?on=boat2:3` the fourth nearest great yacht to `s`, also `boat0 boat1 house block5 tree0 mast post mark screen park0 park1 span0 span1 stand0…3 tyres`), `?az= ?el= ?zoom=`, `?gl=webgl2`, `?exp=`, `?board=1` (a table of the race), `?fresh` (ignore the save; `?seed`/`?t` also start fresh). A race lasts `?mins=` (30 by default).
 - Tests: `powershell -ExecutionPolicy Bypass -File tools/test.ps1 [file / -g pattern]` (Playwright in Docker, SwiftShader; no local Node).
 - Review sheets: `tools/test.ps1 -c tools/preview.config.js [-g "biome|weather|night|close|model|venue|cars|sheet|film"]` → `review/*.jpg`; any one view:
   `$env:SHOT = '?seed=3&cam=fly&s=400'` with `-g quick`.
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=44`.
+  (WE's CEF caches aggressively). Current: `v=49`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

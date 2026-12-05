@@ -48,7 +48,7 @@ class Wallpaper {
       await this.page.addInitScript(initScript, { seed, we, keep });
       this.installed = true;
     }
-    if (!/[?&]gl=/.test(query)) query += (query ? '&' : '?') + 'gl=webgl2';
+    if (!/[?&]gl=/.test(query)) query += (query ? '&' : '?') + 'gl=webgl2'; if (!/[?&]hud=/.test(query)) query += '&hud=0';   // the HUD only where a test asks for it
     await this.page.goto('/index.html' + query, { timeout: 120000 });
     if (!await this.page.evaluate(() => typeof ready !== 'undefined' && ready)) throw new Error('wallpaper did not initialise');
     await this.page.waitForFunction(() => shadersReady, null, { timeout: 120000, polling: 50 });   // the shader warm-up

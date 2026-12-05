@@ -1,0 +1,166 @@
+'use strict';
+/* ===== The HUD: what a television graphic of the race shows, over the picture =====
+   DOM over the canvas: the race's clock and flag on top, the order on the left, the mini-map, the pit wall's radio and the player's two
+   cars on the right; the result when a race ends, and what happened while the wallpaper was off. Rewritten four times a second by changing
+   only what differs (`morph`, from Motherbase: a rewritten button blinks under the pointer). Clicks by data-act; no keyboard, no scrolling.
+   ?hud=0 hides it (the review sheets do).                                                                                                  */
+const HUD = {
+  on: QS.get('hud') !== '0', el: null, t: 0, mt: 0, R: null, lastT: 0, st: new Map(), fb: -1, seen: new WeakSet(), radio: [], prev: new Map(), arrow: new Map(), mine: new Map(), quiet: new Map(),
+  res: null, resT: 0, away: null, awayT: 0, best: 0, kind: '', bit: 20, col: null, mapC: null, five: false,
+  TC: { S: '#ef4a3c', M: '#f4c534', H: '#eceef0', W: '#3d93ee' }, TN: { S: 'soft', M: 'medium', H: 'hard', W: 'wet' },
+  WX: { clear: 'CLEAR', fair: 'FAIR', overcast: 'OVERCAST', rain: 'RAIN', storm: 'STORM', fog: 'FOG', drying: 'DRYING' },
+  WHY: { fuel: 'fuel', tyres: 'tyres', weather: 'the weather', repair: 'repairs', driver: 'driver change', rule: 'the mandatory stop', cheap: 'a cheap stop under yellow' },
+  PART: ['front bumper', 'rear bumper', 'rear wing'],
+
+  build() {
+    const e = this.el = document.createElement('div'); e.id = 'hud';
+    e.innerHTML = '<div class="top"></div><div class="tower"></div><canvas class="map"></canvas><div class="side"><div class="radio"></div><div class="mine"></div></div><div class="pop"></div>';
+    document.body.appendChild(e); this.q = s => e.querySelector(s); this.mapC = this.q('.map');
+    e.addEventListener('click', ev => { const b = ev.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'close') { this.res = this.away = null; this.draw(ACTION.R); } });
+  },
+  hue(c) { if (c.sc) return '#ff9a1a'; if (!this.col) this.col = ACTION.hue.map(h => '#' + new THREE.Color().fromArray(h).getHexString()); return this.col[c.i] || '#888'; },
+  tm(s, d = 0) { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60, ss = d ? x.toFixed(d).padStart(3 + d, '0') : String(Math.floor(x)).padStart(2, '0'); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + ss; },
+  live: c => c.mode !== 'gone' && c.mode !== 'out',
+
+  update(dt) {
+    if (!this.on) return; const R = ACTION.R; if (!R) return; if (!this.el) this.build();
+    const fresh = R !== this.R, jump = Math.abs(R.t - this.lastT) > 1.5; this.lastT = R.t;
+    if (fresh || jump) { this.st.clear(); this.fb = -1; this.prev.clear(); this.arrow.clear(); this.events(R, true); this.watch(R, true); }
+    if (fresh) { this.R = R; this.prev.clear(); this.arrow.clear(); this.best = 0; this.kind = R.w.kind; this.five = false; this.radio = []; }
+    this.stamp(R); if ((this.mt -= dt) <= 0) { this.mt = 1 / 20; this.map(R); }
+    if ((this.t -= dt) > 0) return; this.t = 0.25; this.events(R); this.watch(R); this.draw(R);
+  },
+
+  /* ---- gaps in seconds: when the leader passed each 20 m, the others are timed against it ---- */
+  stamp(R) {
+    const f = R.first; if (!f || f.p < 0) return; const nb = Math.floor(f.p / this.bit); for (let b = Math.max(this.fb + 1, nb - 4); b <= nb; b++) if (!this.st.has(b)) this.st.set(b, R.t); this.fb = Math.max(this.fb, nb);
+    if (this.st.size > 4000) { let lo = 1e12; for (const c of R.cars) if (this.live(c)) lo = Math.min(lo, c.p); lo = Math.floor(lo / this.bit) - 2; for (const k of this.st.keys()) { if (k >= lo) break; this.st.delete(k); } }
+  },
+  /* everybody's gap at once, in the order: a car not timed yet (after time away) is timed from the car ahead; never less than it */
+  gaps(R) { const G = this.G || (this.G = new Map()), v = R.T.L / R.T.lap; G.clear(); let pg = 0, pp = null; for (const c of R.rank || R.cars) { let g = this.gap(R, c); if (g === null) g = pp ? pg + Math.max(0, pp.p - c.p) / v : 0; if (this.live(c) && pp) g = Math.max(g, pg); G.set(c.i, g); if (this.live(c)) { pg = g; pp = c; } } },
+  gap(R, c) {
+    const f = R.first; if (!f || c === f) return 0; if (c.done && f.done) return c.endT - f.endT; const x = Math.max(0, c.p) / this.bit, b = Math.floor(x), a = this.st.get(b), n = this.st.get(b + 1);
+    if (a !== undefined) return R.t - (n !== undefined ? a + (n - a) * (x - b) : a + (x - b) * this.bit / Math.max(10, f.v)); return null;
+  },
+  behind(R, c) { const f = R.first, L = R.T.L; if (!f || c === f) return 'LEADER'; const n = Math.floor((f.p - c.p) / L); return R.flag === 'grid' ? '' : n >= 1 ? '+' + n + (n > 1 ? ' LAPS' : ' LAP') : '+' + (this.G.get(c.i) || 0).toFixed(1); },
+
+  /* ---- the radio: race control for everybody, the pit wall for the player's cars ---- */
+  say(R, who, text, c) { this.radio.push({ t: R.t, who, text, col: c ? this.hue(c) : null }); if (this.radio.length > 5) this.radio.shift(); },
+  hush(key, R, s) { const t = this.quiet.get(key); if (t !== undefined && R.t - t < s && R.t >= t) return true; this.quiet.set(key, R.t); return false; },
+  events(R, skip) {
+    for (const e of R.ev) {
+      if (this.seen.has(e)) continue; this.seen.add(e); if (skip) continue; const a = R.all[e.a], b = R.all[e.b], n = c => '#' + c.no;
+      switch (e.k) {
+        case 'start': this.say(R, 'rc', 'Lights out — the race is on'); break;
+        case 'fcy': this.say(R, 'rc', 'Full course yellow' + (a && !a.sc ? ' — ' + n(a) + ' stopped' : '')); break;
+        case 'sc': this.say(R, 'rc', 'Safety car deployed' + (a && !a.sc ? ' — ' + n(a) + ' in the barrier' : '')); break;
+        case 'in': this.say(R, 'rc', 'Safety car in this lap'); break;
+        case 'green': this.say(R, 'rc', 'Green flag — racing resumes'); break;
+        case 'end': this.say(R, 'rc', 'Chequered flag — ' + n(a) + ' wins'); break;
+        case 'out': if (a.mine) this.say(R, 'pw', n(a) + ', we are out. Bring it home safely.', a); else this.say(R, 'rc', n(a) + ' retires'); break;
+        case 'hit': if (a.mine && !this.hush('hit' + a.i, R, 8)) this.say(R, 'pw', n(a) + ', you hit the barrier — check the car', a); break;
+        case 'touch': for (const [m, o] of [[a, b], [b, a]]) if (m && o && m.mine && !this.hush('touch' + m.i, R, 12)) this.say(R, 'pw', 'Contact with ' + n(o) + ', careful', m); break;
+        case 'pass': if (a && a.mine && !this.hush('pass' + a.i, R, 6)) this.say(R, 'pw', 'Good move on ' + n(b) + ' — P' + a.pos, a); else if (b && b.mine && !this.hush('pass' + b.i, R, 6)) this.say(R, 'pw', n(a) + ' is through, P' + b.pos + ' now', b); break;
+      }
+    }
+  },
+  /* what changes in the player's cars, the weather, the fastest lap */
+  watch(R, skip) {
+    for (const c of R.cars) {
+      if (!c.mine) continue; const o = this.mine.get(c.i), s = { call: c.call, q: c.call || (o && o.q), stops: c.stops, best: c.best, off: c.off & 7 }; this.mine.set(c.i, s); if (skip || !o) continue; const n = '#' + c.no;
+      if (c.call && !o.call) this.say(R, 'pw', n + ', box this lap — ' + c.call.why.map(w => this.WHY[w]).join(', '), c);
+      if (c.stops > o.stops && o.q) { const q = o.q, w = [q.tyre && this.TN[q.tyre] + 's', q.fuel > 1 && Math.round(q.fuel) + ' kg', q.swap && 'driver ' + (c.dr + 1)].filter(Boolean); this.say(R, 'pw', n + ' stop done' + (w.length ? ': ' + w.join(', ') : ''), c); s.q = null; }
+      if (c.best && o.best && c.best < o.best - 0.05 && !this.hush('best' + c.i, R, 40)) this.say(R, 'pw', n + ', personal best ' + this.tm(c.best, 1), c);
+      for (let k = 0; k < 3; k++) if ((s.off >> k & 1) && !(o.off >> k & 1)) this.say(R, 'pw', n + ' has lost the ' + this.PART[k], c);
+    }
+    if (skip) { this.kind = R.w.kind; let b = 0; for (const c of R.cars) if (c.best && (!b || c.best < b)) b = c.best; this.best = b; return; }
+    const k = R.w.kind; if (k !== this.kind) { const was = this.kind, wet = x => x === 'rain' || x === 'storm'; this.kind = k;
+      const t = wet(k) && !wet(was) ? 'Rain on the circuit — wets when you need them' : k === 'storm' ? 'It is getting heavier' : k === 'drying' ? 'The track is drying' : k === 'fog' ? 'Fog is coming in' : wet(was) ? 'The rain has stopped' : ''; if (t) this.say(R, 'pw', t); }
+    let fl = null; for (const c of R.cars) if (c.best && (!fl || c.best < fl.best)) fl = c; if (fl && (!this.best || fl.best < this.best - 0.01)) { if (this.best && R.t - R.go > R.T.lap * 3) this.say(R, 'rc', 'Fastest lap: #' + fl.no + ' ' + this.tm(fl.best, 1)); this.best = fl.best; }
+    const left = R.len - (R.t - R.go); if (!this.five && R.flag !== 'grid' && left < 300 && left > 0 && R.len > 900) { this.five = true; this.say(R, 'rc', 'Five minutes to go'); }
+  },
+
+  /* ---- drawing ---- */
+  draw(R) {
+    const f = R.first, left = R.len - (R.t - R.go), fl = R.flag, wx = R.w, q = this.q;
+    const flag = fl === 'grid' ? ['grid', R.lights ? 'LIGHTS' : 'FORMATION'] : fl === 'fcy' ? ['y', 'FULL COURSE YELLOW'] : fl === 'sc' ? ['y', 'SAFETY CAR'] : fl === 'in' ? ['y', 'SC IN THIS LAP'] : fl === 'end' ? ['end', 'FINISH'] : left <= 0 ? ['w', 'FINAL LAP'] : ['g', 'GREEN'];
+    this.morph(q('.top'), `<span class="brand">${SERIES.name}</span><span class="clock">${fl === 'end' ? 'FINISH' : this.tm(fl === 'grid' ? R.len : left)}</span><span class="lap">LAP ${f ? Math.max(1, f.lap + (f.done ? 0 : 1)) : 1}</span><span class="flag ${flag[0]}">${flag[1]}</span><span class="wx">${this.WX[wx.kind] || wx.kind.toUpperCase()}${R.wet > 0.05 ? ' · TRACK WET ' + Math.round(R.wet * 100) + '%' : ''}</span>`);
+    this.gaps(R); this.tower(R); this.cards(R); this.talk(R); this.popup(R);
+    this.mapC.style.display = CFG.cam === 'over' ? 'none' : '';
+  },
+  tower(R) {
+    const A = R.rank || R.cars, show = new Set(); for (let i = 0; i < Math.min(10, A.length); i++) show.add(i); A.forEach((c, i) => { if (c.mine) for (let k = -1; k <= 1; k++) if (A[i + k]) show.add(i + k); });
+    const ids = [...show].sort((a, b) => a - b); let h = '', last = -1;
+    for (const i of ids) {
+      const c = A[i], was = this.prev.get(c.i); if (was !== undefined && was !== c.pos && R.flag !== 'grid') this.arrow.set(c.i, { d: was > c.pos ? 1 : -1, t: R.t }); this.prev.set(c.i, c.pos); if (last >= 0 && i > last + 1) h += '<div class="gapr">···</div>'; last = i;
+      const ar = this.arrow.get(c.i), up = ar && R.t - ar.t < 5 ? ar.d : 0, st = !this.live(c) ? '<span class="x out">OUT</span>' : c.mode === 'pit' ? '<span class="x pit">PIT</span>' : up ? `<span class="x ${up > 0 ? 'up' : 'dn'}">${up > 0 ? '▲' : '▼'}</span>` : '<span class="x"></span>';
+      h += `<div class="r${c.mine ? ' me' : ''}${this.live(c) ? '' : ' dead'}"><b class="p">${c.pos}</b><i style="background:${this.hue(c)}"></i><span class="n">${c.no}</span><span class="g">${i ? this.behind(R, c) : 'LEADER'}</span><span class="ty" style="color:${this.TC[c.tyre]}">${c.tyre}</span>${st}</div>`;
+    }
+    for (const c of A) this.prev.set(c.i, c.pos); this.morph(this.q('.tower'), h);
+  },
+  bar(k, warn) { const p = clamp(k, 0, 1), col = p < warn ? '#ef4a3c' : p < warn * 2 ? '#f4c534' : '#5ed17a'; return `<span class="bar"><i style="width:${(p * 100).toFixed(1)}%;background:${col}"></i></span>`; },
+  cards(R) {
+    const A = R.rank || R.cars, T = R.T, L = T.L; let h = '';
+    for (const c of R.cars) {
+      if (!c.mine) continue; const i = A.indexOf(c), up = A[i - 1], dn = A[i + 1], g = this.G.get(c.i) || 0, live = this.live(c), lapF = c.fuel / (L * FUEL.burn), lapT = (1 - c.wear) * TYRE[c.tyre].km * 1000 / L;
+      const iv = (o, s) => o && this.live(o) && R.flag !== 'grid' && Math.abs(o.p - c.p) < L ? `<span>${s} ${Math.abs((this.G.get(o.i) || 0) - g).toFixed(1)}</span>` : '';
+      const st = !live ? 'OUT OF THE RACE' : c.done ? 'FINISHED P' + c.pos : c.mode === 'pit' ? (c.pit === 1 ? 'IN THE BOX · ' + Math.max(0, c.hold - c.stop).toFixed(0) + ' s' : 'PIT LANE') : c.call ? 'BOX THIS LAP · ' + c.call.why.map(w => this.WHY[w]).join(', ').toUpperCase() : c.mode === 'free' || c.mode === 'back' ? 'OFF THE TRACK' : c.hurt > 0.3 ? 'DAMAGED' : '';
+      h += `<div class="card${live ? '' : ' dead'}"><div class="hd"><i style="background:${this.hue(c)}"></i><b>#${c.no}</b><span class="pos">P${c.pos}</span><span class="iv">${iv(up, '▲')}${iv(dn, '▼')}</span></div>`
+        + `<div class="row"><span class="tyre" style="border-color:${this.TC[c.tyre]};color:${this.TC[c.tyre]}">${c.tyre}</span>${this.bar(1 - c.wear, 0.2)}<span class="v">${Math.round((1 - c.wear) * 100)}% · ${Math.max(0, Math.floor(lapT))} laps</span></div>`
+        + `<div class="row"><span class="lbl">FUEL</span>${this.bar(c.fuel / FUEL.tank, 0.12)}<span class="v">${Math.round(c.fuel)} kg · ${Math.floor(lapF)} laps</span></div>`
+        + `<div class="row sm"><span>DRIVER ${c.dr + 1}${c.crew && c.crew.length > 1 ? ' · ' + this.tm(c.stint) : ''}</span><span>LAST ${c.last ? this.tm(c.last, 1) : '—'}</span><span>BEST ${c.best ? this.tm(c.best, 1) : '—'}</span><span>STOPS ${c.stops}</span></div>`
+        + (st ? `<div class="st${c.call && live ? ' box' : ''}">${st}</div>` : '') + '</div>';
+    }
+    this.morph(this.q('.mine'), h);
+  },
+  talk(R) { const h = this.radio.slice().reverse().map(m => { const age = R.t - m.t, a = clamp(1.25 - age / 40, 0.25, 1); return `<div class="m ${m.who}" style="opacity:${a.toFixed(2)}"><b>${m.who === 'rc' ? 'RACE CONTROL' : 'PIT WALL'}</b>${m.col ? `<i style="background:${m.col}"></i>` : ''}<span>${m.text}</span></div>`; }).join(''); this.morph(this.q('.radio'), h); },
+
+  /* ---- the result, and the time away ---- */
+  table(rows) { let last = 0; return '<div class="res">' + rows.map(r => (r.pos > last + 1 ? '<div class="gapr">···</div>' : '') + (last = r.pos, '') + `<div class="r${r.mine ? ' me' : ''}"><b class="p">${r.pos}</b><i style="background:${r.col}"></i><span class="n">${r.no}</span><span class="g">${r.gap}</span><span class="b">${r.best ? this.tm(r.best, 1) : '—'}</span><span class="s">${r.stops}</span></div>`).join('') + '</div>'; },
+  result(R) {
+    const A = (R.rank || R.cars).slice(), w = A[0], L = w ? w.lap : 0;
+    return A.map((c, i) => ({ pos: i + 1, no: c.no, mine: c.mine, col: this.hue(c), best: c.best, stops: c.stops, gap: !c.done && !this.live(c) ? 'DNF' : i === 0 ? this.tm(c.endT - R.go, 1) : c.lap < L ? '+' + (L - c.lap) + (L - c.lap > 1 ? ' LAPS' : ' LAP') : '+' + (c.endT - w.endT).toFixed(1) + 's' }));
+  },
+  /* a race has ended: ACTION calls this before the next one starts */
+  finish(R, away) { if (!this.on) return; const rows = this.result(R); if (away) { this.awayRes = rows; return; } this.res = { rows, mins: Math.round(R.len / 60) }; this.resT = 45; },
+  /* GAME.catchUp: what the player's cars were before and are after */
+  missed(s, was, R) {
+    if (!this.on || s < 60) { this.awayRes = null; return; } const now = R.cars.filter(c => c.mine), rows = this.awayRes; this.awayRes = null;
+    this.away = { s, rows, cars: now.map(c => { const o = was.find(w => w.i === c.i); return { no: c.no, col: this.hue(c), from: o && !rows ? o.pos : null, to: c.pos, laps: o && !rows ? c.lap - o.lap : c.lap, stops: o && !rows ? c.stops - o.stops : c.stops, out: !this.live(c) }; }) }; this.awayT = 40;
+  },
+  popup(R) {
+    const e = this.q('.pop'); this.resT -= 0.25; this.awayT -= 0.25; if (this.resT <= 0) this.res = null; if (this.awayT <= 0) this.away = null; let h = '';
+    const x = '<button class="x" data-act="close">✕</button>', head = '<div class="r hd"><b class="p">P</b><i></i><span class="n">#</span><span class="g">TIME / GAP</span><span class="b">BEST</span><span class="s">ST</span></div>';
+    if (this.away) { const a = this.away, h0 = Math.floor(a.s / 3600), m0 = Math.floor(a.s / 60) % 60;
+      h = `<div class="panel away">${x}<div class="t">WHILE YOU WERE AWAY</div><div class="sub">${h0 ? h0 + ' h ' : ''}${m0} min of racing</div>`
+        + (a.rows ? `<div class="sub">The last race finished — here is how</div>${head.replace('class="r hd"', 'class="r hd"')}${this.table(a.rows.filter(r => r.pos <= 5 || r.mine))}<div class="sub">A new race has started</div>` : '')
+        + a.cars.map(c => `<div class="car"><i style="background:${c.col}"></i><b>#${c.no}</b><span>${c.out ? 'out of the race' : c.from ? `P${c.from} → P${c.to}` : 'P' + c.to}</span><span>${c.laps} laps</span><span>${c.stops} ${c.stops === 1 ? 'stop' : 'stops'}</span></div>`).join('') + '</div>'; }
+    else if (this.res) h = `<div class="panel result">${x}<div class="t">RACE RESULT</div><div class="sub">${this.res.mins} min · ${SERIES.name}</div>${head}${this.table(this.res.rows.filter(r => r.pos <= 10 || r.mine))}</div>`;
+    this.morph(e, h);
+  },
+
+  /* ---- the mini-map: the lap drawn once, the cars twenty times a second ---- */
+  map(R) {
+    const C = this.mapC; if (CFG.cam === 'over') return; const T = R.T, px = Math.min(2, devicePixelRatio || 1), W = C.clientWidth, H = C.clientHeight; if (!W) return;
+    if (!this.lap || this.lap.T !== T || C.width !== Math.round(W * px)) {
+      C.width = Math.round(W * px); C.height = Math.round(H * px); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.x[i]); x1 = Math.max(x1, T.x[i]); z0 = Math.min(z0, T.z[i]); z1 = Math.max(z1, T.z[i]); }
+      const k = Math.min((W - 24) / (x1 - x0), (H - 24) / (z1 - z0)) * px, ox = (W * px - (x1 - x0) * k) / 2 - x0 * k, oz = (H * px - (z1 - z0) * k) / 2 - z0 * k, P = new Path2D(); for (let i = 0; i <= T.N; i += 2) { const j = i % T.N; P[i ? 'lineTo' : 'moveTo'](T.x[j] * k + ox, T.z[j] * k + oz); } P.closePath();
+      this.lap = { T, k, ox, oz, P };
+    }
+    const g = C.getContext('2d'), M = this.lap, y = R.flag === 'fcy' || R.flag === 'sc' || R.flag === 'in'; g.clearRect(0, 0, C.width, C.height); g.lineJoin = 'round';
+    g.strokeStyle = 'rgba(8,10,14,0.85)'; g.lineWidth = 9 * px; g.stroke(M.P); g.strokeStyle = y ? '#f4c534' : 'rgba(236,240,244,0.9)'; g.lineWidth = 3 * px; g.stroke(M.P);
+    const sx = T.x[0] * M.k + M.ox, sz = T.z[0] * M.k + M.oz; g.save(); g.translate(sx, sz); g.rotate(Math.atan2(T.tz[0], T.tx[0])); g.fillStyle = '#ef4a3c'; g.fillRect(-1.5 * px, -7 * px, 3 * px, 14 * px); g.restore();
+    const L = CARS.list; for (let pass = 0; pass < 2; pass++) for (const v of L) { const c = v.c; if (!c || v.gone || v.x === undefined || (c.sc && c.mode === 'pit') || (pass === 1) !== !!c.mine) continue; const r = (c.mine ? 5.5 : 3.6) * px; g.beginPath(); g.arc(v.x * M.k + M.ox, v.z * M.k + M.oz, r, 0, TAU); g.fillStyle = this.hue(c); g.fill(); g.lineWidth = (c.mine ? 2 : 1.2) * px; g.strokeStyle = c.mine ? '#fff' : 'rgba(0,0,0,0.7)'; g.stroke(); }
+  },
+
+  /* markup put in by changing what differs (Motherbase's UI.morph) */
+  morph(root, html) { if (root._h === html) return; root._h = html; const t = document.createElement('template'); t.innerHTML = html; this.alike(root, t.content); },
+  alike(a, b) {
+    let x = a.firstChild, y = b.firstChild;
+    while (y) { const next = y.nextSibling;
+      if (x && x.nodeType === y.nodeType && x.nodeName === y.nodeName) { if (x.nodeType === 1) { for (const at of [...x.attributes]) if (!y.hasAttribute(at.name)) x.removeAttribute(at.name); for (const at of y.attributes) if (x.getAttribute(at.name) !== at.value) x.setAttribute(at.name, at.value); this.alike(x, y); } else if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; x = x.nextSibling; }
+      else a.insertBefore(y, x);
+      y = next; }
+    while (x) { const n = x.nextSibling; a.removeChild(x); x = n; }
+  }
+};

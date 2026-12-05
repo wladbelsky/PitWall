@@ -1,6 +1,6 @@
 // The race without a screen, in Node: js/race.js is pure
 const fs = require('fs'), path = require('path'); const { test, expect } = require('@playwright/test');
-const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue', 'brands', 'bodywork', 'entry', 'race'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join(String.fromCharCode(10)), M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in a race'); };
+const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue', 'brands', 'bodywork', 'entry', 'race', 'sim'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join(String.fromCharCode(10)), M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in a race'); };
 const { TRACKGEN, MAP, ENTRY, RACE } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE };')(M);
 function run(seed, mins, wet = 0) {
   const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), { seed, mins, wet }), n = {}; let over = 0, still = 0, off = 0, sum = 0; const say = RACE.say; RACE.say = function (R, k, ...a) { n[k] = (n[k] || 0) + 1; return say.call(this, R, k, ...a); };

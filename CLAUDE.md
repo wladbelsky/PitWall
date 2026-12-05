@@ -113,7 +113,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 | `js/main.js` | scene, cameras, time of day, the loop |
 | `models.html`, `js/show.js` | the showroom: every model on its own, built by the same code |
 | `tracks.html`, `js/sheet.js` | many circuits at once, flat, with their height profiles and numbers |
-| `favicon.svg`, `icons/` | the game's mark (the wipe's two corners, the letters in strokes, no font) and the app's icons drawn from it (`tools/preview.spec.js -g icons`) |
+| `favicon.svg`, `icons/` | the game's mark (the wipe's two corners, P and W of Titillium Web Black, SIL Open Font License, as outlines — no font is loaded; the user picked it from twelve after two hand-drawn sets looked badly drawn) and the app's icons drawn from it (`tools/preview.spec.js -g icons`) |
 | `manifest.webmanifest`, `sw.js` | installed as an app in a browser (`appInit` in js/main.js), never in Wallpaper Engine |
 
 ### How a circuit is made

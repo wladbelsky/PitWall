@@ -31,7 +31,7 @@ const HUD = {
   who(c, plain) { const d = c.dv && c.dv[c.dr]; return d && d.n ? (plain ? d.n : d.n.toUpperCase()) : 'DRIVER ' + (c.dr + 1); },
 
   update(dt) {
-    if (!this.on) return; const R = ACTION.R; if (!R) return; if (!this.el) this.build();
+    if (!this.on) return; const R = ACTION.R; if (!R) return; if (!this.el) this.build(); const show = CFG.hud && !PADDOCK.on; if (show !== this.shown) { this.shown = show; this.el.style.display = show ? '' : 'none'; } if (!CFG.hud) return;
     const fresh = R !== this.R, jump = Math.abs(R.t - this.lastT) > 1.5; this.lastT = R.t;
     if (fresh || jump) { this.st.clear(); this.fb = -1; this.prev.clear(); this.arrow.clear(); this.events(R, true); this.watch(R, true); }
     if (fresh) { this.rival = GAME.team && GAME.team.world ? WORLD.rival(GAME.team) : null; this.banner = null; this.R = R; this.prev.clear(); this.arrow.clear(); this.best = 0; this.kind = R.w.kind; this.five = false; this.radio = []; }

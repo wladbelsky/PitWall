@@ -15,14 +15,17 @@ const GAME = {
   load() { if (QS.has('fresh') || QS.has('seed') || QS.has('t')) return null; try { SAVE.use(localStorage); const r = SAVE.load(Date.now(), SIM.valid); return r.state; } catch (e) { return null; } },
   /* what this start shows: the base, the saved race, the event picked, or a first start → { S, p (the track's parameters), ev, base } */
   boot() {
-    const S = this.load(); if (S) { Object.assign(this, { team: S.team, event: S.event, offer: S.offer || null, sum: S.sum || null, waitT: S.waitT === undefined ? PADDOCK_T : S.waitT, homeT: S.homeT === undefined ? HOME_T : S.homeT, mode: S.mode || 'race', p: S.track }); return { S, p: S.track, ev: this.mode === 'base' ? this.test() : S.event, base: this.mode === 'base' }; }
+    const S = this.load(); if (S) { Object.assign(this, { team: S.team, event: S.event, offer: S.offer || null, sum: S.sum || null, waitT: S.waitT === undefined ? this.T() : S.waitT, homeT: S.homeT === undefined ? HOME_T : S.homeT, mode: S.mode || 'race', p: S.track }); return { S, p: S.track, ev: this.mode === 'base' ? this.test() : S.event, base: this.mode === 'base' }; }
     const seed = CFG.seed || 1 + Math.floor(Math.random() * 99999), p = TRACKGEN.roll(seed); if (BIOMES[CFG.biome]) p.biome = CFG.biome; if (CFG.len) p.len = CFG.len; if (CFG.elev >= 0) p.elev = CFG.elev; if (CFG.cx >= 0) p.cx = CFG.cx; if (CFG.vary >= 0) p.vary = CFG.vary;
     this.p = p; const mins = parseFloat(QS.get('mins') || '30');
     if (this.free) return { p, ev: { seed, es: seed, n: CFG.cars, drivers: [CFG.rating, CFG.rating], mins } };
     const t = this.team = CAREER.team(seed), m = QS.has('mins') ? mins : 20; CAREER.pitches(t);
-    if (!QS.has('race')) { this.mode = 'base'; this.offer = CAREER.offers(t); this.waitT = PADDOCK_T; const b = this.p = BASE.track(t); if (BIOMES[CFG.biome]) b.biome = CFG.biome; return { p: b, ev: this.test(), base: true }; }   // the game starts at the base
+    if (!QS.has('race')) { this.mode = 'base'; this.offer = CAREER.offers(t); this.waitT = this.T(); const b = this.p = BASE.track(t); if (BIOMES[CFG.biome]) b.biome = CFG.biome; return { p: b, ev: this.test(), base: true }; }   // the game starts at the base
     this.event = { seed, es: seed, track: p, name: CAREER.name(seed, p.biome), mins: m, str: 0.2, n: QS.has('cars') ? CFG.cars : 22, purse: CAREER.purse(m, 0.2) * 0.6, fee: 0, club: true }; return { p, ev: this.event };
   },
+  /* how long the paddock waits for the player; who decides when it has: the team manager does everything ('all'), only picks the
+     next race ('race'), or nobody does and the paddock waits ('off') — Wallpaper Engine's properties, ?manager= ?wait= */
+  T() { return clamp(CFG.wait || PADDOCK_T, 10, 3600); },
   /* at the base the team's two cars go round its test track */
   test() { const t = this.team; return { seed: t.home, es: t.home, n: 2, mins: 600, str: 0.3, test: true }; },
   state() { const R = ACTION.R; return { v: SIM.v, at: Date.now(), mode: this.mode, track: this.p, cars: CFG.cars, rating: CFG.rating, next: ACTION.seed, team: this.team, event: this.event, offer: this.offer, sum: this.sum, waitT: this.waitT, homeT: this.homeT, race: R && this.mode === 'race' ? SIM.save(R) : null }; },
@@ -35,7 +38,7 @@ const GAME = {
   /* a race of the career is over: what it brought, what comes next; the result, then home */
   over(R) {
     if (this.free || ACTION.ev.test) { ACTION.restart(); return; } if (this.event.done) return; const res = R.cars.filter(c => c.mine).map(c => ({ pos: c.pos, done: c.done }));
-    this.sum = CAREER.settle(this.team, this.event, res); this.sum.series = WORLD.score(this.team, R.cars.map(c => ({ tid: c.tid, pos: c.pos, done: c.done }))); this.sum.rows = HUD.result(R).filter(r => r.pos <= 3 || r.mine); this.event.done = true; this.offer = CAREER.offers(this.team); this.waitT = PADDOCK_T; this.homeT = HOME_T;
+    this.sum = CAREER.settle(this.team, this.event, res); this.sum.series = WORLD.score(this.team, R.cars.map(c => ({ tid: c.tid, pos: c.pos, done: c.done }))); this.sum.rows = HUD.result(R).filter(r => r.pos <= 3 || r.mine); this.event.done = true; this.offer = CAREER.offers(this.team); this.waitT = this.T(); this.homeT = HOME_T;
     if (!this.catching) { this.save(); HUD.finish(R); }
   },
   /* after a race: the paddock over the track it was raced on */
@@ -46,7 +49,7 @@ const GAME = {
   /* the next event: entered, saved with its track, and the page starts again. carry: seconds of it already gone (time away) */
   pick(i, carry = 0, log = null) {
     const ev = this.offer && this.offer[i]; if (!ev || ev.fee > 0 && ev.fee > this.team.money || this.leaving) return false; CAREER.enter(this.team, ev); delete ev.T;
-    this.write(Object.assign(this.state(), { at: Date.now() - carry * 1000, mode: 'race', track: ev.track, event: ev, offer: null, sum: null, race: null, waitT: PADDOCK_T, homeT: HOME_T, log })); return true;
+    this.write(Object.assign(this.state(), { at: Date.now() - carry * 1000, mode: 'race', track: ev.track, event: ev, offer: null, sum: null, race: null, waitT: this.T(), homeT: HOME_T, log })); return true;
   },
   /* s seconds the screen did not see: a minute or so step by step, more lap by lap; past the end of the race, home and event after event */
   catchUp(s, log) {
@@ -59,7 +62,7 @@ const GAME = {
       else if (R.over) {
         const fresh = !this.event.done; this.over(R); if (fresh) races.push(this.line(this.event, this.sum)); r -= this.homeT;
         if (r <= 0) this.homeT = -r;
-        else { this.homeT = 0; r -= this.waitT; if (r <= 0) this.waitT = -r; else { this.catching = false; if (this.chain(r, races, all)) return; this.waitT = PADDOCK_T; } }
+        else { this.homeT = 0; r -= this.waitT; if (r <= 0) this.waitT = -r; else { this.catching = false; if (this.chain(r, races, all)) return; this.waitT = this.T(); } }
       }
       this.catching = false; CAMS.shot = null;
     }
@@ -70,14 +73,14 @@ const GAME = {
   atBase(s, log) {
     s = Math.min(Math.max(0, s), 3 * 86400); this.log = log || null; BASE.tick(this.team, Date.now()); if (s < 1) return; this.away += s;
     const races = log ? log.races.slice() : [], all = (log ? log.s : 0) + s, r = s - this.waitT; if (r <= 0) { this.waitT -= s; return; }
-    if (!this.chain(r, races, all)) { this.waitT = PADDOCK_T; this.log = { s: all, races }; }
+    if (!this.chain(r, races, all)) { this.waitT = this.T(); this.log = { s: all, races }; }
   },
   /* r seconds of events the screen did not see: picked, worked out, until one is under way → it is raced for real (true) */
   chain(r, races, all) {
-    const t = this.team; for (let k = 0; r > 0 && k < 600; k++) {
-      const now = Date.now() - r * 1000; BASE.tick(t, now); CAREER.manage(t, now); const ev = CAREER.pick(t, this.offer);
+    const t = this.team; if (CFG.manager === 'off') return false; for (let k = 0; r > 0 && k < 600; k++) {
+      const now = Date.now() - r * 1000; BASE.tick(t, now); if (CFG.manager === 'all') CAREER.manage(t, now); const ev = CAREER.pick(t, this.offer);
       if (r < ev.mins * 60 + 300) { this.pick(this.offer.indexOf(ev), r, { s: all, races }); return true; }
-      CAREER.enter(t, ev); const q = CAREER.quick(t, ev); races.push(this.line(ev, q.out)); this.event = Object.assign(ev, { done: true }); delete ev.T; this.sum = q.out; this.offer = CAREER.offers(t); r -= ev.mins * 60 + 300 + HOME_T + PADDOCK_T;
+      CAREER.enter(t, ev); const q = CAREER.quick(t, ev); races.push(this.line(ev, q.out)); this.event = Object.assign(ev, { done: true }); delete ev.T; this.sum = q.out; this.offer = CAREER.offers(t); r -= ev.mins * 60 + 300 + HOME_T + this.T();
     }
     BASE.tick(t, Date.now()); return false;
   },

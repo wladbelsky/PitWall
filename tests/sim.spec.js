@@ -105,3 +105,20 @@ test('the series: teams with names, points for the first ten, a season that ends
   const m = t.money; for (let i = 0; i < SEASON.rounds - 1; i++) { const e = CAREER.pick(t, CAREER.offers(t)); CAREER.enter(t, e); const q = CAREER.quick(t, e); if (i === SEASON.rounds - 2) expect(q.out.series.season).not.toBe(null); }
   expect(W.season).toBe(2); expect(W.round).toBe(0); expect(W.champs.length).toBe(1); expect(Object.keys(W.pts).length).toBe(0);
 });
+
+/* a soak: sixty days of a career with nobody at the wheel, and a day-long race */
+test('sixty days of the team manager: nothing breaks, nothing grows without end', () => {
+  test.setTimeout(120000); const t = CAREER.team(21); CAREER.pitches(t); let now = 0, O = CAREER.offers(t), size = 0;
+  for (let day = 0; day < 60; day++) { for (let n = 0; n < 40 && now < (day + 1) * 86400e3; n++) { BASE.tick(t, now); CAREER.manage(t, now); const e = CAREER.pick(t, O); CAREER.enter(t, e); const q = CAREER.quick(t, e); O = CAREER.offers(t); now += (e.mins + 7) * 60e3; expect(Number.isFinite(t.money + t.rep)).toBe(true); expect(q.out.res.length).toBe(2); }
+    if (day === 9) size = JSON.stringify(t).length; }
+  expect(t.races).toBeGreaterThan(300); expect(t.lic).toBeGreaterThanOrEqual(3); expect(t.staff.length).toBeLessThanOrEqual(10); expect(PEOPLE.of(t, 'driver').length).toBeLessThanOrEqual(6); expect(t.hist.length).toBeLessThanOrEqual(30); expect(t.world.season).toBeGreaterThan(20);
+  expect(JSON.stringify(t).length).toBeLessThan(size * 1.5 + 4000);   // the save does not swell
+  expect(t.world.teams.every(q => q.str > 0 && q.str < 1)).toBe(true); expect(PEOPLE.strength(t)).toBeGreaterThan(0.3);
+});
+test('a race of twenty-four hours, worked out while away: it ends, everybody running is classified, the drivers took turns', () => {
+  test.setTimeout(180000); const t = CAREER.team(22); t.lic = 5; t.money = 9e6; for (let i = 0; i < 14; i++) { PEOPLE.market(t); PEOPLE.manage(t); }
+  const ev = Object.assign(CAREER.event(t), { mins: 1440, n: 26 }), T = track(ev.track.seed), L = [0, 1].map(k => PEOPLE.lineup(t, k)), E = ENTRY.roll(ev.seed, ev.n, L.map(l => l.rating), ev.str, WORLD.field(t, ev)); for (const e of E) if (e.mine) Object.assign(e, { dv: L[e.slot].dv, kit: L[e.slot].kit });
+  const R = RACE.start(T, E, { seed: ev.seed, mins: ev.mins, wx: BIOMES[ev.track.biome].wx }); for (let h = 0; h < 26 && !R.over; h++) SIM.ahead(R, 3600);
+  expect(R.over).toBe(true); const mine = R.cars.filter(c => c.mine); for (const c of R.cars) { expect(Number.isFinite(c.p + c.fuel + c.wear)).toBe(true); if (c.mode !== 'out' && c.mode !== 'gone') { expect(c.done).toBe(true); expect(c.stops).toBeGreaterThan(8); } }
+  expect(mine.every(c => c.crew.length >= 2)).toBe(true); expect(R.first.lap).toBeGreaterThan(400);
+});

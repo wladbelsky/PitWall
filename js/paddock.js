@@ -6,8 +6,8 @@
 const PADDOCK = {
   on: false, el: null, t: 0, tab: null, sel: '', sure: 0, sureT: 0, tags: null, shop: -1,
   WC: { clear: '#f2cf55', fair: '#a9cbe6', overcast: '#7f8b98', rain: '#3b7fd2', storm: '#26457f', fog: '#c9ced3', drying: '#9fb4c4' },
-  open() { if (!this.el) this.build(); this.on = true; this.el.hidden = false; if (HUD.el) HUD.el.style.display = 'none'; if (GAME.log && GAME.log.races.length) this.tab = 'race'; this.draw(); },
-  close() { this.on = false; if (this.el) this.el.hidden = true; if (HUD.el) HUD.el.style.display = ''; },
+  open() { if (!this.el) this.build(); this.on = true; this.el.hidden = false; if (GAME.log && GAME.log.races.length) this.tab = 'race'; this.draw(); },
+  close() { this.on = false; if (this.el) this.el.hidden = true; },
   build() {
     const e = this.el = document.createElement('div'); e.id = 'paddock'; e.hidden = true; document.body.appendChild(e); e.innerHTML = '<div class="strip"></div><div class="wrap"></div><div class="tags"></div>'; this.tags = e.querySelector('.tags'); const fit = () => { const z = Math.min(1, innerWidth / 1280); for (const k of ['.strip', '.wrap']) e.querySelector(k).style.zoom = z; }; fit(); addEventListener('resize', fit);
     e.addEventListener('click', ev => { const b = ev.target.closest('[data-act]'); if (!b || b.disabled) return; const i = +b.dataset.i, t = GAME.team; GAME.waitT = Math.max(GAME.waitT, 60);
@@ -19,7 +19,7 @@ const PADDOCK = {
       else if (b.dataset.act === 'fire') { const id = +b.dataset.id; if (this.sure === id) { PEOPLE.fire(t, id); this.sure = 0; } else { this.sure = id; this.sureT = 4; } }   // twice: letting someone go is not undone
       t.slots = PEOPLE.slots(t); GAME.save(); this.draw(); });
   },
-  update(dt) { if ((this.it = (this.it || 0) + dt) > 0.25) { this.it = 0; this.idle(); } if (!this.on || GAME.leaving) return; this.place(); GAME.waitT -= dt; if (GAME.waitT <= 0) { const O = GAME.offer; CAREER.manage(GAME.team, Date.now()); GAME.pick(O.indexOf(CAREER.pick(GAME.team, O))); return; } if ((this.sureT -= dt) <= 0) this.sure = 0; if ((this.t -= dt) <= 0) { this.t = 0.5; this.draw(); } },
+  update(dt) { if ((this.it = (this.it || 0) + dt) > 0.25) { this.it = 0; this.idle(); } if (!this.on || GAME.leaving) return; this.place(); if (CFG.manager !== 'off') GAME.waitT -= dt; if (GAME.waitT <= 0) { const O = GAME.offer; if (CFG.manager === 'all') CAREER.manage(GAME.team, Date.now()); GAME.pick(O.indexOf(CAREER.pick(GAME.team, O))); return; } if ((this.sureT -= dt) <= 0) this.sure = 0; if ((this.t -= dt) <= 0) { this.t = 0.5; this.draw(); } },
 
   /* the lap of an event, small: its track is laid out once (a tenth of a second), not saved */
   lap(ev) { return ev.T || null; },
@@ -39,7 +39,7 @@ const PADDOCK = {
   draw() {
     const G = GAME, t = G.team, s = G.sum, M = CAREER.money, L = CAREER.next(t); if (!t || !G.offer) return;
     const tab = (k, n) => `<button data-act="tab" data-tab="${k}" class="${this.tab === k ? 'on' : ''}">${n}</button>`, res = s ? s.res.map(p => p ? 'P' + p : 'DNF').join(' · ') : '';
-    const base = GAME.mode === 'base'; HUD.morph(this.el.querySelector('.strip'), `<span class="t">${base ? 'HEADQUARTERS' : 'PADDOCK'}</span><span><small>FUNDS</small>${M(t.money)}</span><span><small>REPUTATION</small>${t.rep}</span><span><small>LICENCE</small>${LICENCE[t.lic].name}</span>${s ? `<span><small>LAST RACE</small>${res}</span>` : ''}<span class="tabs">${tab('race', 'NEXT RACE')}${tab('team', 'TEAM')}${tab('cars', 'CARS')}${tab('base', 'BASE')}${tab('series', 'SERIES')}${base ? '' : '<button class="home" data-act="home">GO TO BASE</button>'}</span><span class="clock">Next race picked in <b>${HUD.tm(Math.max(0, G.waitT))}</b></span>`);
+    const base = GAME.mode === 'base'; HUD.morph(this.el.querySelector('.strip'), `<span class="t">${base ? 'HEADQUARTERS' : 'PADDOCK'}</span><span><small>FUNDS</small>${M(t.money)}</span><span><small>REPUTATION</small>${t.rep}</span><span><small>LICENCE</small>${LICENCE[t.lic].name}</span>${s ? `<span><small>LAST RACE</small>${res}</span>` : ''}<span class="tabs">${tab('race', 'NEXT RACE')}${tab('team', 'TEAM')}${tab('cars', 'CARS')}${tab('base', 'BASE')}${tab('series', 'SERIES')}${base ? '' : '<button class="home" data-act="home">GO TO BASE</button>'}</span><span class="clock">${CFG.manager === 'off' ? 'The team waits for your word' : `Next race picked in <b>${HUD.tm(Math.max(0, G.waitT))}</b>`}</span>`);
     this.labels(t); this.el.classList.toggle('open', !!this.tab); this.aside = this.tab === 'cars' && base; this.el.classList.toggle('aside', this.aside); if (base && !QS.has('cam')) { const cam = this.tab === 'cars' ? 'car' : 'base'; if (CFG.cam !== cam) { CFG.cam = cam; CAMS.shot = null; } } const W = this.el.querySelector('.wrap'); if (!this.tab) { HUD.morph(W, ''); return; }
     const head = `<div class="bar"><span class="t">${{ race: 'NEXT RACE', team: 'TEAM', base: 'BASE', cars: 'CARS AND PAINT', series: SERIES.name + ' · SEASON ' + (t.world ? t.world.season : 1) }[this.tab]}</span>${this.away()}<button class="x" data-act="shut">✕</button></div>`;
     const last = !s ? '' : `<div class="col last"><div class="h">LAST RACE</div><div class="nm">${G.event.name}</div><div class="sub">${CAREER.len(G.event.mins)} · ${G.event.n} cars</div>${HUD.table(s.rows || [])}`

@@ -4,7 +4,16 @@ let scene, camera, renderer, sun, hemi, csm, TRACK, T = 0, paused = false, fpsLi
 const PIPE = { rp: null, scene: null, bloom: null }, ENV = { elev: 30, night: 0 };
 
 window.wallpaperPropertyListener = {
-  applyUserProperties(p) { CFG.we = true; if (p && p.camera) CFG.cam = p.camera.value; },
+  /* Wallpaper Engine's properties (project.json). The picture's quality is built into the renderer: a change of it is kept
+     (localStorage — WE passes no URL) and the page starts again with it. */
+  applyUserProperties(p) {
+    CFG.we = true; const has = k => p && p[k] !== undefined && p[k] !== null;
+    if (has('camera')) { CFG.camWant = p.camera.value; if (!(typeof GAME !== 'undefined' && GAME.mode === 'base')) { CFG.cam = p.camera.value; if (typeof CAMS !== 'undefined') CAMS.shot = null; VIEW.fit = 0; } }
+    if (has('hud')) { CFG.hud = !!p.hud.value; if (typeof HUD !== 'undefined' && HUD.el && !(typeof PADDOCK !== 'undefined' && PADDOCK.on)) HUD.el.style.display = CFG.hud ? '' : 'none'; }
+    if (has('timemode')) CFG.timeMode = p.timemode.value; if (has('fixedhour')) CFG.fixedHour = p.fixedhour.value;
+    if (has('manager')) CFG.manager = p.manager.value; if (has('wait')) CFG.wait = p.wait.value; if (has('volume')) { CFG.volume = p.volume.value; if (typeof SOUND !== 'undefined') SOUND.level(); }
+    if (has('quality')) { let was = 'auto'; try { was = localStorage.getItem('pw.quality') || 'auto'; if (was !== p.quality.value) { localStorage.setItem('pw.quality', p.quality.value); if (typeof GAME !== 'undefined' && ready) GAME.save(); location.reload(); } } catch (e) { /* no storage: the quality stays as it is */ } }
+  },
   applyGeneralProperties(p) { if (p.fps !== undefined) fpsLimit = p.fps; },
   setPaused(v) { paused = v; }
 };
@@ -26,7 +35,7 @@ function init() {
   U.low.value = MAP.lowY; SKY.init(scene, sun); TERRAIN.build(scene); TRACKMESH.build(scene, TRACK); WATER.build(scene); TOWN.build(scene); BOATS.build(scene); PITS.build(scene, TRACK); STANDS.build(scene); FENCES.build(scene, TRACK); LIGHTS.build(scene, TRACK); WEATHER.init(scene); if (B.base) { HQV.build(scene); HUD.on = false; if (!QS.has('cam')) CFG.cam = 'base'; } ACTION.begin(scene, TRACK, B.ev); if (S) try { GAME.resume(S); } catch (e) { console.warn('resume', e); try { SAVE.setAside(Date.now()); } catch (q) { } } if (B.base) PADDOCK.open(); CAMS.build(TRACK);
   console.log(`track ${JSON.stringify(p)}: plan ${(t1 - t0).toFixed(0)} ms, land ${(t2 - t1).toFixed(0)} ms, meshes ${(performance.now() - t2).toFixed(0)} ms, ${MAP.trees.length / 5} trees, ${(MAP.houses.length + MAP.blocks.length + MAP.farBlocks.length) / 8} houses, ${LIGHTS.masts.length} masts, weather ${WEATHER.kind}`);
   PIPE.scene = THREE.TSL.pass(scene, camera, { samples: CFG.samples }); PIPE.rp = new THREE.RenderPipeline(renderer); PIPE.bloom = THREE.bloom(PIPE.scene, 0.16, 0.5, 1.4); const pic = CFG.dof ? LENS.build(PIPE.scene) : PIPE.scene; PIPE.rp.outputNode = CFG.bloom ? pic.add(PIPE.bloom) : pic;
-  ready = true; addEventListener('resize', resize); WEATHER.update(0); updateEnvironment(); resize(); step(0);
+  ready = true; SOUND.level(); addEventListener('resize', resize); WEATHER.update(0); updateEnvironment(); resize(); step(0);
   renderer.init().then(warm).catch(e => console.warn('shader warm-up', e)).then(() => { shadersReady = true; renderer.setAnimationLoop(frame); });
 }
 /* every shader is made under the splash, also those of what is not seen yet: a cut must not stutter */
@@ -119,11 +128,26 @@ const RES = {
     else if (fps > want * 0.93 && this.k < 1) { if (++this.calm >= this.wait) { this.set(Math.min(1, this.k + 0.1)); this.up = this.age; this.calm = 0; } } else this.calm = 0;
   }
 };
+/* ---- How fast it runs: for the developer tools (in Wallpaper Engine: Settings → General → CEF devtools port, open it in Chrome) ----
+     perfReport(60)   measures 60 s and logs a summary: frame times (average, 95th percentile, the longest), hitches (frames over two
+                      vsyncs), the processor's part in a frame (the race's steps, the drawing's commands), draw calls, triangles, the
+                      resolution RES settled on, the preset. The card's own time is not measured here: the frame time says it. */
+const PERF = { recs: [], sample(ms, sim, draw) { const I = renderer.info.render; for (const r of this.recs) { if (r.last) r.frame.push(ms - r.last); r.last = ms; r.sim.push(sim); r.draw.push(draw); r.calls.push(I.drawCalls || I.calls || 0); r.tris.push(I.triangles || 0); r.res.push(RES.k); } } };
+function perfReport(sec = 30) {
+  const r = { frame: [], sim: [], draw: [], calls: [], tris: [], res: [], last: 0 }; PERF.recs.push(r); console.log(`perfReport: measuring ${sec} s…`);
+  return new Promise(done => setTimeout(() => {
+    PERF.recs.splice(PERF.recs.indexOf(r), 1); const avg = a => a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2) : null, p95 = a => a.length ? +[...a].sort((x, y) => x - y)[Math.floor(a.length * 0.95)].toFixed(2) : null, top = a => a.length ? +Math.max(...a).toFixed(1) : null;
+    const out = { backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2', preset: CFG.low ? 'low' : 'high', samples: CFG.samples, shadowMap: CFG.shadowMap, size: `${renderer.domElement.width}x${renderer.domElement.height}`, resolution: avg(r.res), fpsLimit, cam: CFG.cam, mode: GAME.mode, cars: ACTION.R.cars.length, weather: WEATHER.cur ? WEATHER.cur.kind : '', night: +ENV.night.toFixed(2),
+      frames: r.frame.length, fps: r.frame.length ? +(1000 / avg(r.frame)).toFixed(1) : 0, frameMs: avg(r.frame), frameMsP95: p95(r.frame), frameMsMax: top(r.frame), hitches: r.frame.filter(t => t > 33.4).length,
+      simMs: avg(r.sim), simMsMax: top(r.sim), drawMs: avg(r.draw), drawMsP95: p95(r.draw), drawMsMax: top(r.draw), drawCalls: avg(r.calls), triangles: avg(r.tris), geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures };
+    console.log('perfReport ' + JSON.stringify(out)); done(out);
+  }, sec * 1000));
+}
 function frame(ms) {
   if (paused) return;   // the race does not stop: the time is made up when the frames come back
   if (lastMs && ms - lastMs > 3000) { const gap = (ms - lastMs) / 1000 - 0.25; lastMs = ms - 250; try { GAME.catchUp(gap); } catch (e) { console.warn('time away', e); } }
   if (fpsLimit > 0) { if (ms < frameDue - 2) return; frameDue += 1000 / fpsLimit; if (frameDue <= ms) frameDue = ms + 1000 / fpsLimit; }
-  const el = clamp((ms - lastMs) / 1000, 0, 0.25), n = Math.max(1, Math.ceil(el / 0.05)); lastMs = ms; for (let i = 0; i < n; i++) step(el / n);
-  RES.tick(el); placeCamera(el); paint();
+  const el = clamp((ms - lastMs) / 1000, 0, 0.25), n = Math.max(1, Math.ceil(el / 0.05)), t0 = performance.now(); lastMs = ms; for (let i = 0; i < n; i++) step(el / n);
+  const t1 = performance.now(); RES.tick(el); placeCamera(el); SOUND.update(el); paint(); if (PERF.recs.length) PERF.sample(ms, t1 - t0, performance.now() - t1);
 }
 init();

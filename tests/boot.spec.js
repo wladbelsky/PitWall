@@ -40,3 +40,16 @@ test('slow frames bring the resolution down, fast ones bring it back', async ({ 
     const a = run(1 / 60, 10), b = run(1 / 28, 12), w1 = renderer.domElement.width, c = run(1 / 60, 90), w2 = renderer.domElement.width; return { a, b, c, w0, w1, w2 }; });
   expect(r.a).toBe(1); expect(r.b).toBeLessThan(0.75); expect(r.b).toBeGreaterThanOrEqual(0.5); expect(r.w1).toBeLessThan(r.w0 * 0.8); expect(r.c).toBe(1); expect(r.w2).toBe(r.w0);
 });
+
+/* stage 13: Wallpaper Engine's properties; ten minutes of a race drawn without anything piling up */
+test("Wallpaper Engine's properties are obeyed", async ({ wp }) => {
+  await wp.boot({ query: '?seed=5&len=3&hour=14&cam=tv&hud=1&mins=10&t=60' }); await wp.sim(1);
+  const r = await wp.run(() => { wallpaperPropertyListener.applyUserProperties({ camera: { value: 'over' }, hud: { value: false }, manager: { value: 'off' }, wait: { value: 200 }, timemode: { value: 'fixed' }, fixedhour: { value: 22 }, volume: { value: 30 } }); for (let i = 0; i < 10; i++) step(0.05); __t.render(); PERF.recs.push({ frame: [], sim: [], draw: [], calls: [], tris: [], res: [], last: 0 }); PERF.sample(100, 1, 2); PERF.sample(116, 1, 2); const p = PERF.recs.pop();
+    return { cam: CFG.cam, hud: HUD.el.style.display, manager: CFG.manager, T: GAME.T(), hour: getNow().getHours(), sound: !!SOUND.ac, perf: p.frame.length === 1 && p.tris[0] > 1000 }; });
+  expect(r).toEqual({ cam: 'over', hud: 'none', manager: 'off', T: 200, hour: 22, sound: true, perf: true });
+});
+test('five minutes of a race, drawn: nothing piles up', async ({ wp }) => {
+  test.setTimeout(300000); const errs = []; wp.page.on('pageerror', e => errs.push(e.message)); await wp.boot({ query: '?seed=5&len=3&hour=14&cam=tv&hud=1&mins=30&t=30' });
+  const r = await wp.run(() => { const mem = () => ({ g: renderer.info.memory.geometries, t: renderer.info.memory.textures, n: document.querySelectorAll('*').length }); const lap = n => { for (let s = 0; s < n; s++) { for (let i = 0; i < 200; i++) step(0.05); __t.render(); } }; lap(20); const a = mem(); lap(10); return { a, b: mem(), t: ACTION.R.t }; });   // time for the director to have shown the track round once (geometries are counted when first drawn), then as much again
+  expect(r.t).toBeGreaterThan(300); expect(r.b.g).toBeLessThanOrEqual(r.a.g + 12); expect(r.b.t).toBeLessThanOrEqual(r.a.t + 6); expect(r.b.n).toBeLessThan(r.a.n + 150); expect(errs).toEqual([]);
+});

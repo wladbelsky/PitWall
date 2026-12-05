@@ -48,3 +48,14 @@ test('film', async ({ wp }) => {
   wp.page.on('console', m => { if (m.type() === 'log' || m.type() === 'warning') console.log(m.text().slice(0, 500)); }); await wp.page.setViewportSize({ width: 960, height: 540 }); await wp.boot({ query: process.env.FILM || '?seed=7' }); fs.mkdirSync('review', { recursive: true }); if (process.env.DO) await wp.run(s => { (0, eval)(s); }, process.env.DO);
   for (let i = 0; i < +(process.env.FRAMES || 8); i++) { await wp.sim(+(process.env.STEP || 3)); await wp.shot(`review/film-${i}.jpg`, 0.85); console.log(i, await wp.run(() => { const S = CAMS.shot, R = ACTION.R; return `t ${R.t.toFixed(0)} ${R.flag} ${S ? S.k + ' car ' + S.v.no + ' ' + S.v.c.mode + ' v ' + (S.v.c.v * 3.6).toFixed(0) + ' pos ' + S.v.c.pos + ' fov ' + camera.fov.toFixed(0) : ''}`; })); }
 });
+
+// Wallpaper Engine's thumbnail (project.json "preview"), animated: a few seconds of a race as the director shows it
+// → copy review/preview.gif to preview.gif (tools/gif.js writes it; under 1 MB for the Workshop)
+test('preview gif', async ({ wp }) => {
+  test.setTimeout(600000); const { gif } = require('./gif.js'), W = 240, N = 30, DT = 0.12;
+  await wp.page.setViewportSize({ width: W, height: W }); await wp.boot({ query: process.env.FILM || '?seed=27&mins=30&t=34&cam=tv&hour=17.6&weather=fair&q=high', we: false });
+  await wp.sim(1); const frames = [];
+  for (let k = 0; k < N; k++) { await wp.sim(DT); const b64 = await wp.run(W => { __t.render(); const c = document.createElement('canvas'); c.width = c.height = W; const x = c.getContext('2d'); x.drawImage(renderer.domElement, 0, 0, W, W); const d = x.getImageData(0, 0, W, W).data; let s = ''; for (let i = 0; i < d.length; i += 8192) s += String.fromCharCode.apply(null, d.subarray(i, i + 8192)); return btoa(s); }, W);
+    frames.push(new Uint8Array(Buffer.from(b64, 'base64'))); if (k % 13 === 6) await wp.shot(`review/preview-${k}.jpg`, 0.9); }
+  fs.mkdirSync('review', { recursive: true }); const out = gif(frames, W, W, Math.round(DT * 100)); fs.writeFileSync('review/preview.gif', out); console.log('preview.gif', out.length, 'bytes');
+});

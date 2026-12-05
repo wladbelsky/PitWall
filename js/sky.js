@@ -21,12 +21,13 @@ const SKY = {
     };
     scene.backgroundNode = Fn(() => sky(positionWorldDirection, true))();
     // the air between us and what we see: thicker low down, lit towards the sun; and mist that lies in the valleys whatever the distance
+    const veil = Fn(() => { const v = length(positionWorld.sub(cameraPosition)).mul(U.veil); return one(exp(v.mul(v).mul(exp(positionWorld.y.sub(cameraPosition.y).sub(30).max(0).mul(-0.0055))).negate())); })();   // seen from the ground the land ends in the sky; high hills rise out of it
     const haze = Fn(() => {
       const d = length(positionWorld.sub(cameraPosition)), low = exp(positionWorld.y.sub(U.low).add(45).max(0).mul(-0.012)).mul(0.6).add(0.55), far = exp(d.mul(-0.00006).mul(low).mul(U.haze));
       const n = texture(TEX.noise, positionWorld.xz.div(1400).add(U.T.mul(0.0016))).a.mul(0.65).add(texture(TEX.noise, positionWorld.xz.div(390).sub(U.T.mul(0.0021))).a.mul(0.35)), lie = exp(positionWorld.y.sub(U.low).max(0).mul(-0.075)).mul(ss(0.36, 0.6, n)).mul(U.mist).min(0.94);
-      return one(far.mul(one(lie)));
+      return one(far.mul(one(lie)).mul(one(veil)));
     })();
-    const air = Fn(() => { const d = normalize(positionWorld.sub(cameraPosition)); return sky(normalize(vec3(d.x, 0.09, d.z)), false, 0.4).mul(0.82); })();
+    const air = Fn(() => { const d = normalize(positionWorld.sub(cameraPosition)); return sky(normalize(vec3(d.x, mix(float(0.09), d.y.max(0), veil), d.z)), false, 0.4).mul(mix(float(0.82), float(1), veil)); })();
     scene.fogNode = THREE.TSL.fog(air, haze);
     // clouds drifting over: the sun's own colour is dimmed under them, so everything lit gets their shadows
     const shade = Fn(() => { const p = positionWorld.xz.sub(U.sunDir.xz.mul(positionWorld.y.div(U.sunDir.y.max(0.2)))), n = texture(TEX.noise, p.div(5200).add(U.T.mul(0.0009))).a.mul(0.8).add(texture(TEX.noise, p.div(1500).add(U.T.mul(0.0015))).a.mul(0.2)); return one(ss(0.52, 0.62, n).mul(0.62).mul(U.cloud.mul(1.6).min(1)).mul(ss(0.08, 0.4, U.sunDir.y)).mul(one(U.over))); })();

@@ -25,8 +25,8 @@ const LIGHTS = {
     for (const S of MAP.stands) if (S.roof) for (let u = -S.L / 2 + 5; u < S.L / 2; u += 11) add(S.x + S.ux * u + S.vx * S.D * 0.5, S.z + S.uz * u + S.vz * S.D * 0.5, 24, 10, 0.3, 1);
     if (MAP.city) for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) if (MAP.farm[k] > 0.3) a[k * 2 + 1] += 0.8 * smoothstep(-13, 2, MAP.street(-H + i * MAP_CELL, -H + j * MAP_CELL)) * lerp(0.7, 1.25, vnoise(i / 6, j / 6, 5));
     const t = this.texAt(), b = t.image.data; for (let k = 0; k < V * V; k++) { b[k * 4] = 255 * Math.min(1, a[k * 2] / 1.6); b[k * 4 + 1] = 255 * Math.min(1, a[k * 2 + 1] / 1.6); b[k * 4 + 3] = 255; }
-    t.needsUpdate = true; const { Fn, texture, vec3 } = THREE.TSL, L = this.light = new THREE.DirectionalLight(0xffffff, 1); L.position.set(0, 1000, 0); scene.add(L, L.target);
-    L.colorNode = Fn(() => { const uv = TERRAIN.uv(), m = texture(t, uv), q = uv.sub(0.5).abs(), inside = q.x.max(q.y).lessThan(0.499).select(1, 0); return vec3(0.86, 0.94, 1.1).mul(m.r.mul(2.1)).add(vec3(1.2, 0.72, 0.36).mul(m.g.mul(2.6))).mul(U.lamp).mul(inside); })();
+    t.needsUpdate = true; const { Fn, texture, vec3 } = THREE.TSL, L = this.light = new BeamLight(0xffffff, 1); L.position.set(0, 1000, 0); scene.add(L, L.target);
+    const N = BEAMS.init(CFG.cars + 1).node(Fn(() => { const uv = TERRAIN.uv(), m = texture(t, uv), q = uv.sub(0.5).abs(), inside = q.x.max(q.y).lessThan(0.499).select(1, 0); return vec3(0.86, 0.94, 1.1).mul(m.r.mul(2.1)).add(vec3(1.2, 0.72, 0.36).mul(m.g.mul(2.6))).mul(U.lamp).mul(inside); })().toVar()); L.colorNode = N.color; L.wayNode = N.way;
   },
   /* the masts: a pole, two cross-bars, eight lamps tilted down at the track */
   poles(scene) {
@@ -44,7 +44,7 @@ const LIGHTS = {
   glow(scene) {
     const pos = [], col = []; for (const m of this.masts) { pos.push(m.x + Math.cos(m.a) * 0.6, m.y + m.h, m.z + Math.sin(m.a) * 0.6); col.push(0.8, 0.9, 1.05); } for (const l of this.lamps) { pos.push(l.x, l.y + 5.4, l.z); col.push(1, 0.6, 0.28); } for (const p of BOATS.lamps) { pos.push(...p); col.push(1, 0.66, 0.34); } for (const p of BOATS.ends || []) { pos.push(...p); col.push(1.4, 1.3, 1); } for (const p of TOWN.tops) { pos.push(...p); col.push(1.6, 0.12, 0.08); } if (!pos.length) return;
     const { instancedBufferAttribute: ib, texture, vec4, cameraPosition, length, float } = THREE.TSL, P = ib(new THREE.InstancedBufferAttribute(new Float32Array(pos), 3)), m = new THREE.PointsNodeMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: false, fog: false });
-    m.positionNode = P; m.sizeNode = U.ppm.mul(3.4).div(length(P.sub(cameraPosition))).max(U.px.mul(6)); m.colorNode = texture(TEX.glow).mul(vec4(ib(new THREE.InstancedBufferAttribute(new Float32Array(col), 3)), 1)); m.opacityNode = float(0.85).mul(U.lamp).mul(texture(TEX.glow).a);
+    m.positionNode = P; m.sizeNode = U.ppm.mul(3.4).div(length(P.sub(cameraPosition))).max(U.px.mul(6)); m.colorNode = texture(TEX.glow).mul(vec4(ib(new THREE.InstancedBufferAttribute(new Float32Array(col), 3)), 1)); m.opacityNode = float(0.85).mul(U.lamp).mul(texture(TEX.glow).a).mul(THREE.TSL.smoothstep(2.2, 1.2, length(P.sub(cameraPosition)).mul(U.veil)));
     const s = this.sprites = new THREE.Sprite(m); s.count = pos.length / 3; s.frustumCulled = false; s.renderOrder = 8; scene.add(s);
   }
 };

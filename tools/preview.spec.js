@@ -25,9 +25,9 @@ const W = '?seed=11&len=4.4&elev=0.45&cx=0.5', AL = '?seed=19&len=5&elev=0.9&cx=
   'close 4 coast': '?seed=44&len=4.8&elev=0.6&cx=0.6&biome=coast&weather=fair&hour=18.3&cam=fly&s=2300', 'close 5 mediterranean': '?seed=33&len=4.5&elev=0.7&cx=0.7&biome=med&weather=clear&hour=17&cam=fly&s=3300'
 };
 (process.env.SHOT || '').split('|').filter(Boolean).forEach((q, i) => { SHOTS['quick ' + i] = q; });
-for (const [name, query] of Object.entries(SHOTS)) test(name, async ({ wp }) => {
+for (let [name, query] of Object.entries(SHOTS)) test(name, async ({ wp }) => {
   wp.page.on('console', m => { if (m.type() === 'log' || m.type() === 'warning') console.log(m.text().slice(0, 500)); });
-  await wp.boot({ query }); await wp.sim(0.5); fs.mkdirSync('review', { recursive: true }); await wp.shot(`review/${name.replace(/ /g, '-')}.jpg`);
+  if (!query.includes('cam=')) query += '&cam=over'; await wp.boot({ query }); await wp.sim(0.5); fs.mkdirSync('review', { recursive: true }); await wp.shot(`review/${name.replace(/ /g, '-')}.jpg`);
 });
 for (const [name, q] of [['sheet dials', ''], ['sheet seeds', '?set=seeds&from=200&n=16']]) test(name, async ({ page }) => {
   await page.setViewportSize({ width: 1800, height: 1000 }); await page.goto('/tracks.html' + q); await page.waitForFunction(() => document.title === 'ready', null, { timeout: 120000 });
@@ -42,4 +42,9 @@ test('models', async ({ page }) => {
 test('cars round', async ({ page }) => {
   page.on('console', m => console.log(m.text().slice(0, 300))); const list = (process.env.SHOW || '').split('|').filter(Boolean); await page.addInitScript(() => { window.requestAnimationFrame = () => 0; }); await page.setViewportSize({ width: 960, height: 540 }); await page.goto('/models.html?gl=webgl2&hour=15' + (process.env.SHOWQ || '')); await page.waitForFunction(() => shownReady, null, { timeout: 60000, polling: 100 });
   fs.mkdirSync('review', { recursive: true }); let i = 0; for (const m of list) for (const [az, el, d] of (process.env.VIEWS ? JSON.parse(process.env.VIEWS) : [[-50, 14, 7.2], [-90, 5, 7.2], [130, 16, 7.2], [0, 8, 6.6], [-35, 45, 7.2], [180, 8, 6.6]])) fs.writeFileSync(`review/quick-c${i++}.jpg`, Buffer.from(await page.evaluate(async ([n, az, el, d]) => { show(n); SHOW.az = az * DEG; SHOW.el = el * DEG; SHOW.d = d; for (let k = 0; k < 2; k++) { renderer._nodes.nodeFrame.update(); draw(0.1); } return renderer.domElement.toDataURL('image/jpeg', 0.9).split(',')[1]; }, [m, az, el, d]), 'base64'));
+});
+/* a race followed for a while: FILM='?seed=7&t=20' FRAMES=8 STEP=3 … -g film → review/film-N.jpg */
+test('film', async ({ wp }) => {
+  wp.page.on('console', m => { if (m.type() === 'log' || m.type() === 'warning') console.log(m.text().slice(0, 500)); }); await wp.page.setViewportSize({ width: 960, height: 540 }); await wp.boot({ query: process.env.FILM || '?seed=7' }); fs.mkdirSync('review', { recursive: true }); if (process.env.DO) await wp.run(s => { (0, eval)(s); }, process.env.DO);
+  for (let i = 0; i < +(process.env.FRAMES || 8); i++) { await wp.sim(+(process.env.STEP || 3)); await wp.shot(`review/film-${i}.jpg`, 0.85); console.log(i, await wp.run(() => { const S = CAMS.shot, R = ACTION.R; return `t ${R.t.toFixed(0)} ${R.flag} ${S ? S.k + ' car ' + S.v.no + ' ' + S.v.c.mode + ' v ' + (S.v.c.v * 3.6).toFixed(0) + ' pos ' + S.v.c.pos + ' fov ' + camera.fov.toFixed(0) : ''}`; })); }
 });

@@ -4,7 +4,7 @@ let scene, camera, renderer, sun, hemi, csm, TRACK, T = 0, paused = false, fpsLi
 const PIPE = { rp: null, scene: null, bloom: null }, ENV = { elev: 30, night: 0 };
 
 window.wallpaperPropertyListener = {
-  applyUserProperties() { CFG.we = true; },
+  applyUserProperties(p) { CFG.we = true; if (p && p.camera) CFG.cam = p.camera.value; },
   applyGeneralProperties(p) { if (p.fps !== undefined) fpsLimit = p.fps; },
   setPaused(v) { paused = v; }
 };
@@ -23,17 +23,19 @@ function init() {
   const seed = CFG.seed || 1 + Math.floor(Math.random() * 99999), p = TRACKGEN.roll(seed); if (BIOMES[CFG.biome]) p.biome = CFG.biome; if (CFG.len) p.len = CFG.len; if (CFG.elev >= 0) p.elev = CFG.elev; if (CFG.cx >= 0) p.cx = CFG.cx; if (CFG.vary >= 0) p.vary = CFG.vary;
   const t0 = performance.now(); TRACK = TRACKGEN.build(p); const t1 = performance.now(); MAP.build(TRACK, p); const t2 = performance.now();
   if (!QS.has('az')) { if (MAP.sea) VIEW.az = MAP.sea.quay ? MAP.sea.a + 0.36 : MAP.sea.a + Math.PI + 0.45; if (MAP.city && !MAP.sea) VIEW.az = MAP.city.dir + Math.PI + 0.12; }   // the sea, the towers: behind the track
-  U.low.value = MAP.lowY; SKY.init(scene, sun); TERRAIN.build(scene); TRACKMESH.build(scene, TRACK); WATER.build(scene); TOWN.build(scene); BOATS.build(scene); PITS.build(scene, TRACK); STANDS.build(scene); FENCES.build(scene, TRACK); if (CFG.cars) { CARS.field(scene, ENTRY.roll(seed, CFG.cars, [CFG.rating, CFG.rating])); CARS.grid(TRACK); } LIGHTS.build(scene, TRACK); WEATHER.init(scene);
+  U.low.value = MAP.lowY; SKY.init(scene, sun); TERRAIN.build(scene); TRACKMESH.build(scene, TRACK); WATER.build(scene); TOWN.build(scene); BOATS.build(scene); PITS.build(scene, TRACK); STANDS.build(scene); FENCES.build(scene, TRACK); LIGHTS.build(scene, TRACK); WEATHER.init(scene); ACTION.begin(scene, TRACK, seed); CAMS.build(TRACK);
   console.log(`track ${JSON.stringify(p)}: plan ${(t1 - t0).toFixed(0)} ms, land ${(t2 - t1).toFixed(0)} ms, meshes ${(performance.now() - t2).toFixed(0)} ms, ${MAP.trees.length / 5} trees, ${(MAP.houses.length + MAP.blocks.length + MAP.farBlocks.length) / 8} houses, ${LIGHTS.masts.length} masts, weather ${WEATHER.kind}`);
-  PIPE.scene = THREE.TSL.pass(scene, camera); PIPE.rp = new THREE.RenderPipeline(renderer); PIPE.bloom = THREE.bloom(PIPE.scene, 0.16, 0.5, 1.4); PIPE.rp.outputNode = CFG.bloom ? PIPE.scene.add(PIPE.bloom) : PIPE.scene;
+  PIPE.scene = THREE.TSL.pass(scene, camera); PIPE.rp = new THREE.RenderPipeline(renderer); PIPE.bloom = THREE.bloom(PIPE.scene, 0.16, 0.5, 1.4); const pic = CFG.dof ? LENS.build(PIPE.scene) : PIPE.scene; PIPE.rp.outputNode = CFG.bloom ? pic.add(PIPE.bloom) : pic;
   ready = true; addEventListener('resize', resize); WEATHER.update(0); updateEnvironment(); resize(); step(0);
-  renderer.init().then(() => PIPE.scene.compileAsync(renderer)).catch(e => console.warn('shader warm-up', e)).then(() => { shadersReady = true; renderer.setAnimationLoop(frame); });
+  renderer.init().then(warm).catch(e => console.warn('shader warm-up', e)).then(() => { shadersReady = true; renderer.setAnimationLoop(frame); });
 }
+/* every shader is made under the splash, also those of what is not seen yet: a cut must not stutter */
+function warm() { const H = []; scene.traverse(o => { if (!o.visible) { H.push(o); o.visible = true; } }); try { return PIPE.scene.compileAsync(renderer); } finally { for (const o of H) o.visible = false; } }
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); VIEW.fit = VIEW.shT = 0; placeCamera(0); }
 
 /* ---- the camera ---- */
 const SHADOW_T = 4;
-const VIEW = { az: CFG.az * DEG, fit: 0, s: CFG.s, pos: new V3(), tgt: new V3(), look: new V3(), near: 0, sh: 0, asp: 0, was: new V3(), shT: 0, n: 0, rain: 1 }, _v = new V3();
+const VIEW = { az: CFG.az * DEG, fit: 0, s: CFG.s, pos: new V3(), tgt: new V3(), look: new V3(), near: 0, sh: 0, asp: 0, was: new V3(), shT: 0, n: 0, rain: 1, fov: 1, fv: 0 }, _v = new V3();
 const pt = (s, o, dy, out) => { const N = TRACK.N, f = ((s / TRACK.ds) % N + N) % N, i = Math.floor(f), j = (i + 1) % N, u = f - i; return out.set(lerp(TRACK.x[i], TRACK.x[j], u) - TRACK.tz[i] * o, lerp(TRACK.y[i], TRACK.y[j], u) + dy, lerp(TRACK.z[i], TRACK.z[j], u) + TRACK.tx[i] * o); };
 /* the whole track in the frame from the direction `dir`: the look-at point and the distance that hold every part of it */
 function fitTrack(dir) {
@@ -54,23 +56,25 @@ function spot(out) {
   const p = at.sort((a, b) => a[3] - b[3])[Math.min(at.length - 1, +i)]; if (p) out.set(p[0], p[2], p[1]);
 }
 function placeCamera(dt) {
-  let near = 1, far = 12000, sh = 900; U.haze.value = (CFG.cam === 'over' ? 0.32 : 1) * WEATHER.cur.haze * MAP.B.air; const el = (CFG.el || (CFG.cam === 'over' ? MAP.B.el : 20)) * DEG;
+  const over = CFG.cam === 'over', see = 1350 / WEATHER.cur.haze ** 0.35; U.veil.value = over ? 0 : 1 / see; let near = 1, far = LENS.tall || over ? 12000 : see * 2.2, sh = 900, focus = 90, long = 0.1; U.haze.value = (CFG.cam === 'over' ? 0.32 : 1) * WEATHER.cur.haze * MAP.B.air; const el = (CFG.el || (CFG.cam === 'over' ? MAP.B.el : 20)) * DEG;
   if (CFG.cam === 'over') {
     camera.fov = 26; const dir = new V3(Math.cos(el) * Math.cos(VIEW.az), Math.sin(el), Math.cos(el) * Math.sin(VIEW.az)); if (!VIEW.fit) fitTrack(dir);
     const d = VIEW.fit * 100 / CFG.zoom; camera.position.copy(VIEW.tgt).addScaledVector(dir, d); camera.lookAt(VIEW.tgt); near = d * 0.35; far = d + 9000; sh = d * 1.9;
   } else if (CFG.cam === 'fly') {
     camera.fov = 48; VIEW.s += dt * 42; pt(VIEW.s, 4, 15, VIEW.pos); pt(VIEW.s + 85, 0, 1, VIEW.tgt); VIEW.pos.y = Math.max(VIEW.pos.y, groundH(VIEW.pos.x, VIEW.pos.z) + 5); near = 0.8; sh = 750;
     const k = dt ? 1 - Math.exp(-dt * 2.4) : 1; camera.position.lerp(VIEW.pos, k); VIEW.look.lerp(VIEW.tgt, k); camera.lookAt(VIEW.look);
-  } else {   // round the point s of the track; az 0: from ahead of it, looking back
+  } else if (CFG.cam === 'tv' || CFG.cam === 'car') { CAMS.update(dt); near = CAMS.near; sh = CAMS.sh; focus = CAMS.far; long = CAMS.long; }
+  else {   // round the point s of the track; az 0: from ahead of it, looking back
     camera.fov = 34; pt(CFG.s, 0, 1, VIEW.tgt); if (QS.has('on')) spot(VIEW.tgt); const i = MAP.si(TRACK, CFG.s), a = VIEW.az + Math.atan2(TRACK.tz[i], TRACK.tx[i]), D = CFG.dist;
-    camera.position.set(VIEW.tgt.x + Math.cos(el) * Math.cos(a) * D, VIEW.tgt.y + Math.sin(el) * D, VIEW.tgt.z + Math.cos(el) * Math.sin(a) * D); camera.position.y = Math.max(camera.position.y, groundH(camera.position.x, camera.position.z) + 2); camera.lookAt(VIEW.tgt); near = Math.max(0.5, D * 0.08); sh = D * 4 + 500;
+    camera.position.set(VIEW.tgt.x + Math.cos(el) * Math.cos(a) * D, VIEW.tgt.y + Math.sin(el) * D, VIEW.tgt.z + Math.cos(el) * Math.sin(a) * D); camera.position.y = Math.max(camera.position.y, groundH(camera.position.x, camera.position.z) + 2); camera.lookAt(VIEW.tgt); near = Math.max(0.5, D * 0.08); sh = D * 4 + 500; focus = D; long = 0.3;
   }
-  if (!VIEW.near || Math.abs(near / VIEW.near - 1) > 0.02 || sh !== VIEW.sh || VIEW.asp !== camera.aspect) { camera.near = VIEW.near = near; camera.far = far; VIEW.sh = sh; VIEW.asp = camera.aspect; camera.updateProjectionMatrix(); csm.maxFar = sh; if (csm.mainFrustum) csm.updateFrustums(); }
+  if (CFG.dof) LENS.set(focus, over ? 0 : long);
+  if (!VIEW.near || Math.abs(far / camera.far - 1) > 0.03 || Math.abs(near / VIEW.near - 1) > 0.02 || sh !== VIEW.sh || VIEW.asp !== camera.aspect || Math.abs(camera.fov / VIEW.fov - 1) > 0.02) { VIEW.fov = camera.fov; camera.near = VIEW.near = near; camera.far = far; VIEW.sh = sh; VIEW.asp = camera.aspect; camera.updateProjectionMatrix(); csm.maxFar = sh; if (csm.mainFrustum) csm.updateFrustums(); } else if (camera.fov !== VIEW.fv) camera.updateProjectionMatrix(); VIEW.fv = camera.fov;
   // the shadow maps are drawn again only when the view or the sun has moved: a still frame costs them once in SHADOW_T s
   const still = camera.position.distanceToSquared(VIEW.was) < 1e-6 && (VIEW.shT -= dt) > 0; VIEW.was.copy(camera.position); if (!still) VIEW.shT = SHADOW_T;
   VIEW.n++; csm.lights.forEach((l, i) => { l.shadow.autoUpdate = false; if (!still && (!dt || VIEW.n % (1 << i) === 0)) l.shadow.needsUpdate = true; });   // moving: the near cascade every frame, the next every second, the far one every fourth
   VIEW.rain = CFG.cam === 'over' ? near / 11 : 1; const H = renderer.domElement.height, f = 2 * Math.tan(camera.fov / 2 * DEG); U.ppm.value = H / f; U.px.value = H / 1080;
-  camera.updateMatrixWorld(); TERRAIN.lod(camera.position, H, f); TOWN.lod(camera.position, H / f); KIT.see(camera.position, H / f); if (CFG.cars) CARS.update(camera.position, H / f);
+  camera.updateMatrixWorld(); TERRAIN.lod(camera.position, H, f); TOWN.lod(camera.position, H / f); KIT.see(camera.position, H / f); CARS.update(camera.position, H / f);
 }
 
 /* ---- the time of day ---- */
@@ -87,11 +91,12 @@ function updateEnvironment() {
 
 /* ---- main loop ---- */
 let frameDue = 0, envT = 0, splash = document.getElementById('splash');
-function step(dt) { T += dt; U.T.value = T; if (splash && shadersReady && T > 0.4) { const s = splash; splash = null; s.classList.add('off'); setTimeout(() => s.remove(), 700); } WEATHER.update(dt); BOATS.update(dt); if ((envT -= dt) <= 0 || WEATHER.flash > 0.02) { envT = 0.5; updateEnvironment(); } }
+function step(dt) { T += dt; U.T.value = T; if (splash && shadersReady && T > 0.4) { const s = splash; splash = null; s.classList.add('off'); setTimeout(() => s.remove(), 700); } WEATHER.update(dt); BOATS.update(dt); ACTION.step(dt); if ((envT -= dt) <= 0 || WEATHER.flash > 0.02) { envT = 0.5; updateEnvironment(); } }
+function paint() { ACTION.beams(); PIPE.rp.render(); }
 function frame(ms) {
   if (paused) { lastMs = ms; return; }
   if (fpsLimit > 0) { if (ms < frameDue - 2) return; frameDue += 1000 / fpsLimit; if (frameDue <= ms) frameDue = ms + 1000 / fpsLimit; }
   const el = clamp((ms - lastMs) / 1000, 0, 0.25), n = Math.max(1, Math.ceil(el / 0.05)); lastMs = ms; for (let i = 0; i < n; i++) step(el / n);
-  placeCamera(el); PIPE.rp.render();
+  placeCamera(el); paint();
 }
 init();

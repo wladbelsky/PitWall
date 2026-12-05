@@ -5,17 +5,17 @@
 const V3 = THREE.Vector3;
 const CFG = {
   seed: 0, len: 0, elev: -1, cx: -1, vary: -1, biome: '', cars: 26, rating: 0,     // 0 / −1: rolled from the seed (TRACKGEN.roll); seed 0: a new one at every start
-  cam: 'over',                            // 'over' the whole track | 'fly' along it | 'at' round one point of it
+  cam: 'tv',                              // 'tv' the director | 'car' behind the player's | 'over' the whole track | 'fly' along it | 'at' round one point of it
   az: 35, el: 0, zoom: 100, s: 0, dist: 160,
   timeMode: 'real', fixedHour: 12, lat: 46, lon: -new Date().getTimezoneOffset() / 4,
-  quality: 'high', shadows: true, bloom: true,
+  quality: 'high', shadows: true, bloom: true, dof: true,
   we: typeof window.wallpaperRegisterAudioListener === 'function'
 };
 const QS = new URLSearchParams(location.search);
 for (const [k, c] of [['seed', 'seed'], ['len', 'len'], ['elev', 'elev'], ['cx', 'cx'], ['vary', 'vary'], ['cars', 'cars'], ['rating', 'rating'], ['az', 'az'], ['el', 'el'], ['zoom', 'zoom'], ['s', 's'], ['d', 'dist']]) if (QS.has(k)) CFG[c] = parseFloat(QS.get(k));
 if (QS.has('cam')) CFG.cam = QS.get('cam'); if (QS.has('biome')) CFG.biome = QS.get('biome');
 if (QS.has('hour')) { CFG.timeMode = 'fixed'; CFG.fixedHour = parseFloat(QS.get('hour')); }
-if (QS.has('q')) CFG.quality = QS.get('q');
+if (QS.get('dof') === '0') CFG.dof = false; if (QS.has('q')) CFG.quality = QS.get('q');
 
 function sunPosition(date, lat, lon) {   // simplified, ~0.5° (from the sibling wallpapers)
   const d = date.getTime() / 86400000 - 10957.5, g = (357.529 + 0.98560028 * d) * DEG, q = 280.459 + 0.98564736 * d, L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * DEG, e = 23.439 * DEG;
@@ -82,7 +82,7 @@ const TEX = { noise: noiseTex(), leaf: leafTex(), card: cardTex(false), branch: 
 
 /* ---- uniforms the shaders share ---- */
 const U = (() => { const { uniform } = THREE.TSL, c = () => uniform(new THREE.Color()), v = () => uniform(new V3()); return { sun: c(), sunDir: uniform(new V3(0, 1, 0)), hor: c(), zen: c(), hs: c(), T: uniform(0), haze: uniform(1), cloud: uniform(0.5), night: uniform(0), skyK: uniform(1.35),
-  over: uniform(0), mist: uniform(0), low: uniform(0), wet: uniform(0), line: uniform(0), flash: uniform(0), wind: uniform(1), lamp: uniform(0), ppm: uniform(1000), px: uniform(1), rainOff: v(), rainDir: v(), rainAt: v(), rainK: uniform(1), road: uniform(0) }; })();
+  over: uniform(0), mist: uniform(0), low: uniform(0), wet: uniform(0), line: uniform(0), flash: uniform(0), wind: uniform(1), veil: uniform(0), lamp: uniform(0), ppm: uniform(1000), px: uniform(1), rainOff: v(), rainDir: v(), rainAt: v(), rainK: uniform(1), road: uniform(0) }; })();
 const col3 = h => THREE.TSL.color(h);
 /* how much of a pixel a line w wide covers, d from its middle: a thin line far away fades, it does not flicker */
 const aaLine = (d, w) => { const { fwidth, abs, float, clamp: c, min } = THREE.TSL, f = fwidth(d).max(1e-4); return c(float(w / 2).add(f.mul(0.5)).sub(abs(d)).div(f), 0, min(float(1), float(w).div(f))); };

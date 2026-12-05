@@ -22,12 +22,9 @@ Commits and pushes only when asked (the first commit was part of the approved pl
    barriers / tyres / fences, bridges, arches, boards, screens, the paddock, car parks and tents. Parametric, varied by the seed; a showroom page (`models.html`).
 4. **Cars** — done: seven bodies of our own (front-, mid-, rear-engined, muscle, arrow, box, and a sharp-nosed chisel the user asked for: wings level with the hood, never bulging), generated liveries (palettes, ten schemes, numbers, sponsors),
    a field of 26 on the grid, each car in parts that can come off; the showroom.
-5. **Driving and cameras**: the racing line and speed profile, a field of 20–30 cars, fights, overtakes, mistakes, pit stops
-   animated, spray, smoke. **Headlights must light the road** (the user: on the evening grid they are on but give no light). **Crashes and a small damage model**: spins, gravel, contacts, barriers; bumpers, the
-   rear wing and wheels come off (nodes of the model), debris lies on the track until it is cleared; damage costs pace and
-   needs a repair in the pits or ends the race. **A safety car** with lights: out after a serious crash, the field bunches
-   up behind it, no overtaking, a restart. Cameras (a property): the director (finds the action by itself) / the whole
-   track / the player's car.
+5. **Driving and cameras** — done: `RACE` drives the field (line, tow, attacks, yielding, mistakes, spins, gravel, barriers, contacts), parts come off and lie about, damage costs pace,
+   is repaired in the pits or ends the race; pit stops with their crews; a full-course yellow, the safety car; headlights light the road (asked for by the user), smoke, dust, spray; start lights;
+   cameras: the director, the whole track with the cars as dots, behind the player's car.
 6. **The race in `SIM`**: deterministic, by sectors: pace from track, car and driver; tyres, fuel, driver changes, strategy,
    weather, incidents and damage, yellow flags and the safety car (gaps shrink, stops are cheap), retirements. The screen only
    shows it; time away runs the same model. Saves and migrations.
@@ -60,7 +57,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   `THREE.TSL` and the add-ons in `tools/three-entry.js`, rebuilt by `tools/build_three.ps1`; never edit it.
 - `WebGPURenderer`, node materials only; WebGL 2 is the fallback (`?gl=webgl2`, what the tests run on).
 - **Colour management is on** (unlike Motherbase): colours in sRGB hex, lit in linear light, ACES at the end of `PIPE`.
-- 1 unit = 1 m, y up. Load order: `noise → biomes → trackgen → mapgen → places → city → venue → brands → bodywork → entry → core → sky → plants → terrain → trackmesh → town → boats → kit → pits → stands → fences → livery → cars → lights → main`.
+- 1 unit = 1 m, y up. Load order: `noise → biomes → trackgen → mapgen → places → city → venue → brands → bodywork → entry → race → core → sky → plants → terrain → trackmesh → town → boats → kit → pits → stands → fences → livery → cars → beams → lights → fx → crew → action → cams → lens → main`.
 
 | File | Contents |
 |---|---|
@@ -74,6 +71,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 | `js/brands.js` | `BRANDS`: the companies of this world, all invented (boards now, sponsors later); `SERIES` everybody races in — **pure** |
 | `js/bodywork.js` | `BODY`, `CARS_OF`: the cars' bodies as formulas, and the mesher that turns them into triangles — **pure** |
 | `js/entry.js` | `ENTRY`: who races — teams, drivers' ratings, the numbers on the cars, the order on the grid — **pure** |
+| `js/race.js` | `RACE`: how the cars drive, step by step; flags, pits, damage — **pure** |
 | `js/core.js` | `CFG`, URL parameters, the sun, `SKY_KEYS`, generated textures `TEX`, shared uniforms `U`, `aaLine` / `aaEdge` |
 | `js/sky.js` | `SKY` (`SKY.at(direction)`: background, air, what water and wet asphalt mirror; haze, mist, clouds' shadows), `WEATHER` and `WX`, the rain |
 | `js/plants.js` | `PLANTS` / `PLANT`: every species in three or four grains of detail, their materials |
@@ -87,7 +85,13 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 | `js/fences.js` | `FENCES`: barriers, fences, boards, posts, bridges, screens, visitors' cars and tents |
 | `js/livery.js` | `LIVERY`: palettes, schemes, letters; draws a car's paint on one picture (`LIV`) |
 | `js/cars.js` | `CARS`: what is bolted to a body, wheels, the material, a field of cars (`field`, `update`, `grid`) |
+| `js/beams.js` | `BEAMS`: the headlights' light, drawn from above each frame; `BeamLight`, the one light that carries it and the floodlights |
 | `js/lights.js` | `LIGHTS`: floodlight masts, street lamps, the map of their light |
+| `js/fx.js` | `FX`: smoke, dust, spray, sparks; lamps' glow; the dots of the whole-track view |
+| `js/crew.js` | `CREW`: the people in the pits |
+| `js/action.js` | `ACTION`: runs `RACE` and puts it on the screen |
+| `js/cams.js` | `CAMS`: the director's cameras, the player's car |
+| `js/lens.js` | `LENS`: what lies far behind the subject is out of focus |
 | `js/main.js` | scene, cameras, time of day, the loop |
 | `models.html`, `js/show.js` | the showroom: every model on its own, built by the same code |
 | `tracks.html`, `js/sheet.js` | many circuits at once, flat, with their height profiles and numbers |
@@ -129,6 +133,16 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 - A car in the field (`CARS.list`): `m` its place, `steer`, `spin`, `lights`, `brake`, `off` (bits: the parts it has lost: shell, front, rear, wing, then wheels). `CARS.update` picks the grain by size on the screen.
 - No real marques: shapes, lamps and names are invented; keep them so.
 
+### The race
+- `RACE.step(R)` every `RACE.dt` (0.04 s), all random numbers from `R.r`: the same seed is the same race, so stage 6 can work races out without a screen (18 minutes take 2 s). The screen shows the moment between two steps.
+- A car lives in the track's coordinates: `p` m driven, `o` m right of the middle, `u` how fast it crosses the road; `D` off the racing line or `to`, a place on the road, is where it wants to be. `mode`: grid race pit free back out gone — each a method. A sliding car (`free`) is a body in the world, until it stands.
+- **Nothing moves a car but forces** (the user saw a car jump sideways off a kerb): across the road only `steer` does, with limited acceleration; a car that loses its grip (`loose`) goes on as it went; contacts push speeds, not places.
+  To check: differentiate the cars' places twice, anything over 45 m/s² without a blow is a kink. `RACE.trip(R, c, 'spin')` makes a driver err at the next corner.
+- Others see a car by its `s` and `o`: who is beside leaves room (`lo`, `hi`), who is ahead limits the speed (`vmax`). A new behaviour goes into `plan`.
+- Mistakes are rolled on the way into a corner (`dare`), so the director (`CAMS.worth`) knows of a spin before it happens. `RACE.K` makes a race livelier or calmer.
+- **Accidents**: `hit` takes parts off (bits of `off`), `alarm` decides: marshals fetch it, a full-course yellow, or the safety car. It waits for the leader, comes in after one lap with the field behind it.
+- Tune it without a screen: run races in Node as `tests/race.spec.js` does and count `R.ev`.
+
 ### The land, the weather, the night
 - **A new biome is a row in `BIOMES`** (relief, woods, crops, houses, plants, weather, palette, how the whole-track view frames it). A seed
   rolls its biome (`TRACKGEN.roll`); `p.biome` names one.
@@ -139,6 +153,8 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   (`MAP.harbour`) and a land that falls to it (`tilt`). Own circuits in that spirit, never a copy of a real one.
 - Fields are one grid worked out twice from the same numbers: `MAP.fieldAt` (hedges) and the ground's shader. Change both.
 - `WEATHER.set(kind)`; `cur` eases to it. `wet` fills in rain and dries; `line` is how dry the racing line is. Later the race sets the weather.
+- **Seen from the ground the land ends in haze** (`U.veil`; high hills rise out of it) and what is far behind the subject is out of focus (`LENS`; `?dof=0`; it must grow gently with distance, a wide view has next to none: the user): asked for by the user, so that coarse backdrops show less.
+  The camera's far plane follows, so what the haze hides is not drawn. The whole-track view has neither. The blur costs under a millisecond on the UHD 770.
 - **Models are seen close** (the user: boxy yachts show): nothing near the track is a bare box. Detail costs nothing far away: `TOWN.lod` swaps to a plain shader, `TERRAIN.veg` / `pools` to coarser models.
   The shaders of the other grains compile when first seen: warm them up once the camera can cut (stage 5).
 - **The lamps are not lights**: `LIGHTS` bakes a map from above and one directional light straight down takes its colour from it, so
@@ -146,21 +162,22 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Running & testing
 - Browser preview: `python -m http.server 8771` here → `/`, `/models.html` (`?m=` `&seed=`) and `/tracks.html` (`?set=seeds&from=1&n=16`). URL parameters:
-  `?seed= ?len= ?elev= ?cx= ?vary= ?cars=` (what is left out is rolled from the seed), `?rating=` (0…1, the player's drivers), `?hour=`, `?biome=` (woods autumn alpine desert med coast north city riviera marina), `?weather=` (clear fair overcast rain storm fog drying), `?cam=over|fly|at` (`?s=` metres along the lap, `?d=`
+  `?seed= ?len= ?elev= ?cx= ?vary= ?cars=` (what is left out is rolled from the seed), `?rating=` (0…1, the player's drivers), `?hour=`, `?biome=` (woods autumn alpine desert med coast north city riviera marina), `?weather=` (clear fair overcast rain storm fog drying), `?cam=tv|car|over|fly|at` (`?t=` seconds into the race, `?mins=` its length; `?s=` metres along the lap, `?d=`
   distance; `?on=boat2:3` the fourth nearest great yacht to `s`, also `boat0 boat1 house block5 tree0 mast post mark screen park0 park1 span0 span1 stand0…3 tyres`), `?az= ?el= ?zoom=`, `?gl=webgl2`, `?exp=`.
 - Tests: `powershell -ExecutionPolicy Bypass -File tools/test.ps1 [file / -g pattern]` (Playwright in Docker, SwiftShader; no local Node).
-- Review sheets: `tools/test.ps1 -c tools/preview.config.js [-g "biome|weather|night|close|model|venue|cars|sheet"]` → `review/*.jpg`; any one view:
+- Review sheets: `tools/test.ps1 -c tools/preview.config.js [-g "biome|weather|night|close|model|venue|cars|sheet|film"]` → `review/*.jpg`; any one view:
   `$env:SHOT = '?seed=3&cam=fly&s=400'` with `-g quick`.
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=28`.
+  (WE's CEF caches aggressively). Current: `v=44`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.
 - **Measured** (2026-12-04, Intel UHD 770, WebGPU, 1920×1080): the whole track 42–64 ms a frame, along it 30–48 (the start straight with its field 48, close to the grid 60), the harbour ~43.
   **The frame is spent on pixels, not on triangles**: half the resolution halves it, everything in its coarsest model saves 4–12 ms by the track and nothing from above — more LOD is not
   worth it (asked by the user, measured). What helps: drawing the nearest first (`TERRAIN.gather`), cheaper shaders far away, a lower resolution.
+  A race seen by the director (2026-12-05): 24–28 ms in the desert, 60–66 in the city; cars 8 of them, moving shadows 7.
   There is no quality setting yet (stage 13: presets and targets). In a hidden Browser pane nothing animates: step and render by hand, then `queue.onSubmittedWorkDone()`.
 - No geometry per spawn: pools. Shaders are warmed up under the splash. Shadow maps are redrawn only when the view moved (`SHADOW_T`).
 - Later, as in Motherbase: a new field in the saved state = a new version and a migration; a cost or a duration is never a bare

@@ -1,0 +1,61 @@
+'use strict';
+/* ===== The race on the screen =====
+   ACTION runs RACE (js/race.js) in its fixed steps and shows what is between two of them: where every car stands on the road, how it leans,
+   what it throws up, what it has lost, its lights — and the safety car, the crews in the pits, the start lights.                        */
+const ACTION = {
+  R: null, acc: 0, u: 1, rate: 1, seed: 1, entries: null, men: [],
+  begin(scene, T, seed) {
+    this.seed = seed; this.entries = ENTRY.roll(seed, CFG.cars, [CFG.rating, CFG.rating]); const sc = { type: 'muscle', paint: 7, rim: 1, dark: 0, no: 'SC', sc: true }; CARS.field(scene, [...this.entries, sc]); this.restart(T); FX.build(scene, CFG.cars + 1); CREW.build(scene); this.bar(scene); this.lights(scene); if (QS.has('t')) for (let n = parseFloat(QS.get('t')) / RACE.dt; n > 0; n--) RACE.step(this.R);
+    this.hue = this.entries.map(e => { const c = new THREE.Color(); let b = 0, s = -1; LIVERY.roll(e.paint).pal.slice(0, 3).forEach((h, i) => { const q = {}; c.setHex(h).getHSL(q); const v = q.s * (0.4 + q.l) - i * 0.12; if (v > s) { s = v; b = h; } }); return c.setHex(b).toArray(); }); this.hue.push([1, 0.5, 0.05]); this.pose(0);
+  },
+  restart(T = TRACK) { this.R = RACE.start(T, this.entries, { seed: this.seed++, mins: parseFloat(QS.get('mins') || '12'), wet: WEATHER.wet }); this.acc = 0; this.pits = null; },
+  step(dt) { const R = this.R; R.wet = clamp(WEATHER.wet * (1 - 0.5 * WEATHER.line), 0, 1); this.acc = Math.min(this.acc + dt * this.rate, 0.4); while (this.acc >= RACE.dt) { RACE.step(R); this.acc -= RACE.dt; } this.u = this.acc / RACE.dt; if (R.over) this.restart(); this.pose(dt); },
+  /* how high the surface is s along and o across; x z the same place in the world */
+  high(T, s, o, x, z) {
+    const i = MAP.si(T, s), f = s / T.ds, a = Math.floor(f), u = f - a, n = T.N, i0 = ((a % n) + n) % n, i1 = (i0 + 1) % n, y = lerp(MAP.road(T, i0, o), MAP.road(T, i1, o), u), e = Math.abs(o) - T.w[i] / 2; if (e < 0.3) return y; const P = T.pit, ss = s > T.L / 2 ? s - T.L : s; if (Math.sign(o) === P.side && ss > P.a0 && ss < P.a1 && e < TRACKGEN.pitOut(T, ss)) return y + 0.014; return lerp(y, groundH(x, z), smoothstep(0.3, 1.5, e));
+  },
+  pose(dt) {
+    const R = this.R, T = R.T, X = this._x || (this._x = new V3()), Y = this._y || (this._y = new V3()), Z = this._z || (this._z = new V3()), Q = this._q || (this._q = new THREE.Matrix4()), E = this._e || (this._e = new THREE.Euler()), P = [0, 0, 0, 0];
+    R.all.forEach((c, n) => {
+      const v = CARS.list[n], D = CARS_OF[c.type], x = lerp(c.px, c.x, this.u), z = lerp(c.pz, c.z, this.u), a = c.pa + angleWrap(c.a - c.pa) * this.u, i = c.k, tx = T.tx[i], tz = T.tz[i], dx = x - c.x, dz = z - c.z, s = c.s + dx * tx + dz * tz, o = c.o + dz * tx - dx * tz, h = a - Math.atan2(tz, tx), ch = Math.cos(h), sh = Math.sin(h), ca = Math.cos(a), sa = Math.sin(a);
+      v.c = c; v.x = x; v.z = z; v.a = a; v.v = c.v; v.gone = c.mode === 'gone'; for (let k = 0; k < 4; k++) { const f = k < 2 ? D.xf : D.xr, w = k % 2 ? -0.82 : 0.82; P[k] = this.high(T, s + f * ch - w * sh, o + f * sh + w * ch, x + ca * f - sa * w, z + sa * f + ca * w); } if (c.off >> 4) for (let k = 0; k < 4; k++) if (c.off >> (4 + k) & 1) P[k] -= 0.2;
+      const F = (P[0] + P[1]) / 2, B = (P[2] + P[3]) / 2, l = D.xf - D.xr, y = B + (F - B) * -D.xr / l, up = c.mode === 'pit' && c.pit === 1 && !c.sc && c.stop > 1 && c.stop < c.hold - 1 ? 0.09 : 0; v.lift = lerp(v.lift || 0, up, Math.min(1, dt * 7)); v.y = y + v.lift;
+      X.set(ca, (F - B) / l, sa).normalize(); Z.set(-sa, (P[0] + P[2] - P[1] - P[3]) / 3.28, ca).normalize(); Y.crossVectors(Z, X).normalize(); Z.crossVectors(X, Y); v.m.makeBasis(X, Y, Z); v.m.setPosition(x, v.y, z);
+      // the body leans out of a corner, dives when it brakes
+      v.roll = lerp(v.roll || 0, clamp(c.ay, -20, 20) * 0.0021, Math.min(1, dt * 6)); v.dive = lerp(v.dive || 0, clamp(c.ax, -14, 6) * -0.0013, Math.min(1, dt * 6)); const j = c.surf && c.v > 4 ? (Math.random() - 0.5) * 0.016 : 0; E.set(-v.roll + j, 0, -v.dive + j); v.b.multiplyMatrices(v.m, Q.makeRotationFromEuler(E));
+      v.steer = lerp(v.steer, c.st * 1.15, Math.min(1, dt * 12)); v.spin += c.mode === 'free' && c.brk ? 0 : c.v / BODY.R * dt; v.brake = c.brk; v.lights = 0; v.off = c.off; v.pull = up ? this.wheels(c) : null;
+    });
+    CARS.bits = R.deb; this.fx(dt); this.lamps(); CREW.update(dt); this.beacon(); this.five.value = R.lights;
+  },
+  /* the wheels are off while they are changed */
+  wheels(c) { const t = c.stop / c.hold, g = this.R.T.pit.side > 0 ? 0 : 1, A = this._w || (this._w = [0, 0, 0, 0]); for (let k = 0; k < 4; k++) { const a = (k & 1) === g ? 0.16 : 0.5; A[k] = smoothstep(a, a + 0.05, t) * smoothstep(a + 0.26, a + 0.2, t) * 0.62; } return A.slice(); },
+  fx(dt) {
+    const R = this.R, far = CFG.cam === 'over', C = camera.position, wet = R.wet; CARS.list.forEach((v, n) => {
+      const c = v.c; if (v.gone || far || (v.x - C.x) ** 2 + (v.z - C.z) ** 2 > 420 * 420) return; const ca = Math.cos(v.a), sa = Math.sin(v.a), at = (f, w, k, g, y = 0.15, a = 1) => FX.add(k, v.x + ca * f - sa * w, v.y + y, v.z + sa * f + ca * w, ca * c.v * g, 0, sa * c.v * g, a), go = r => Math.random() < r * dt;
+      if (c.skid > 0.15) for (const w of [-0.8, 0.8]) if (go(26 * c.skid)) at(c.mode === 'free' || Math.random() < 0.4 ? -1.3 : 1.3, w, 'smoke', 0.25, 0.1, (1 - wet * 0.7) * c.skid);
+      if (c.surf && c.v > 4) for (const w of [-0.8, 0.8]) if (go(22)) at(-1.4, w, c.surf === 2 ? 'dust' : 'grass', 0.35, 0.1, (1 - wet * 0.8) * Math.min(1, c.v / 14));
+      if (wet > 0.12 && c.v > 12 && !c.surf) { for (let i = 0; i < 2; i++) if (go(30 * Math.min(1, c.v / 45))) at(-2.3, (Math.random() - 0.5) * 1.5, 'spray', 0.55, 0.3, wet * Math.min(1, c.v / 40)); }
+      if ((c.off >> 4 || c.hurt > 0.8) && c.v > 5 && !c.surf && go(60)) at(c.off & 48 ? 1.3 : -1.3, c.off & 80 ? 0.8 : -0.8, 'spark', 0.6, 0.06);
+    });
+    for (const e of R.ev) if (!e.seen) { e.seen = true; if ((e.k === 'hit' || e.k === 'part' || e.k === 'touch') && !far) { const v = CARS.list[e.a]; if (v && v.y !== undefined) for (let i = 0; i < (e.k === 'hit' ? 26 : 9); i++) FX.add(i % 3 ? 'spark' : e.k === 'hit' ? 'dust' : 'spark', v.x + (Math.random() - 0.5) * 2, v.y + 0.4, v.z + (Math.random() - 0.5) * 2, Math.cos(v.a) * v.v * 0.4, 1.5, Math.sin(v.a) * v.v * 0.4); } }
+    FX.update(dt);
+  },
+  /* every car's lamps from afar, what they light; the dots of the whole-track view */
+  lamps() {
+    const G = FX.G, M = FX.M, over = CFG.cam === 'over', on = U.lamp.value, c = camera.position; let g = 0, m = 0; for (const v of CARS.list) { v.on = v.gone ? 0 : 1; }
+    G.s.visible = on > 0.01; if (on > 0.01) { for (const v of CARS.list) for (const f of [1, -1]) { const ca = Math.cos(v.a), sa = Math.sin(v.a), x = v.x + ca * f * 2.25, z = v.z + sa * f * 2.25, dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz, c.y - v.y) || 1, k = Math.max(0, (dx * ca + dz * sa) * f / d), i = g++ * 4; G.A.array.set([x, v.y + 0.62, z, f > 0 ? 2.2 + k * 1.6 : 1.3], i); G.B.array.set(f > 0 ? [1, 0.96, 0.86] : [1, 0.06, 0.03], i); G.B.array[i + 3] = v.gone ? 0 : on * (f > 0 ? 0.06 + k ** 3 * 0.75 : k * (v.brake ? 0.9 : 0.35)); } G.A.needsUpdate = G.B.needsUpdate = true; }
+    M.s.visible = over; if (over) { for (let n = CARS.list.length - 1; n >= 0; n--) { const v = CARS.list[n], h = this.hue[n], i = m++ * 4, hide = v.gone || v.c.sc && v.c.mode === 'pit'; M.A.array.set([v.x, v.y + 1, v.z, v.c.mine ? 21 : 13], i); M.B.array.set([h[0], h[1], h[2], hide ? 0 : v.c.mine ? 2.4 : 1.02], i); } M.A.needsUpdate = M.B.needsUpdate = true; }
+  },
+  beams() { const T = TRACK, o = CFG.cam === 'over', t = VIEW.tgt; BEAMS.draw(CARS.list.filter(v => v.y !== undefined), o ? 0 : t.x, t.y, o ? 0 : t.z, o ? MAP.half : 260); },
+
+  /* ---- the safety car's lights ---- */
+  bar(scene) {
+    const g = new THREE.BoxGeometry(0.26, 0.09, 1.1), { vec3, positionGeometry: p, sin, step, float, mix } = THREE.TSL, m = new THREE.MeshStandardNodeMaterial({ roughness: 0.3 }); this.flash = THREE.TSL.uniform(0); const k = step(0, sin(U.T.mul(17)).mul(p.z.sign())).mul(this.flash); m.colorNode = vec3(0.5, 0.2, 0.02); m.emissiveNode = vec3(5, 2, 0.15).mul(k).mul(step(0.12, p.z.abs())); const me = this.top = new THREE.Mesh(g, m); me.matrixAutoUpdate = false; me.frustumCulled = false; me.castShadow = true; scene.add(me);
+  },
+  beacon() { const v = CARS.list[CARS.list.length - 1], R = this.R; this.top.visible = !v.gone; this.top.matrix.copy(v.b).multiply((this._t || (this._t = new THREE.Matrix4())).makeTranslation(-0.3, 1.31, 0)); this.flash.value = R.sc.out || R.sc.mode === 'race' && R.flag === 'sc' ? 1 : 0; },
+  /* the five red lights over the start: one after another, then all out */
+  lights(scene) {
+    const { attribute, uniform, step, vec3, mix } = THREE.TSL, pos = [], k = [], [dx, dz] = PITS.back; this.five = uniform(0); for (const [x, y, z, n] of PITS.go) for (let i = 0; i < 12; i++) for (const a of [null, i, i + 1]) { const c = a === null ? 0 : Math.cos(a / 12 * TAU) * 0.155, s = a === null ? 0 : Math.sin(a / 12 * TAU) * 0.155; pos.push(x + dx * 0.04 - dz * c, y + s, z + dz * 0.04 + dx * c); k.push(n); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(k, 1)); const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); m.colorNode = mix(vec3(0.05, 0.004, 0.003), vec3(5, 0.14, 0.08), step(attribute('k', 'float').add(0.5), this.five)); scene.add(new THREE.Mesh(g, m));
+  }
+};

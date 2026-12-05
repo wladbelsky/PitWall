@@ -5,7 +5,7 @@
    detail, all of one material. Every face has its kind (CK) and its place on the paint's picture.                              */
 const CK = { body: 0, flat: 1, carbon: 2, rubber: 3, rim: 4, disc: 5, steel: 6, lamp: 7, in: 8 };
 const CARS = {
-  b: null, made: {}, list: [], pools: [], PART: ['shell', 'front', 'rear', 'wing', 'wheel'],
+  b: null, made: {}, list: [], pools: [], _v: new THREE.Matrix4(), PART: ['shell', 'front', 'rear', 'wing', 'wheel'],
   open() { this.b = { pos: [], nor: [], bit: [], mask: [], idx: [] }; return this.b; },
   put(p, n, u, v, kind, tone = 1) { const b = this.b; b.idx.push(b.pos.length / 3); b.pos.push(p[0], p[1], p[2]); b.nor.push(n[0], n[1], n[2]); b.bit.push(u, v, kind, tone); b.mask.push(-1, -1, -1, -1); },
   /* a flat polygon, its corners counted so that it faces outwards (DoubleSide forgives) */
@@ -65,7 +65,7 @@ const CARS = {
     const B = attribute('bit', 'vec4'), M = attribute('mask', 'vec4'), C = attribute('car', 'vec4'), kd = floor(B.z.add(0.5)), is = n => step(n - 0.5, kd).mul(step(kd, n + 0.5)), body = is(CK.body), p = positionGeometry, lay = floor(C.x.add(0.5)), paint0 = texture(LIVERY.tex, B.xy).depth(lay.toInt()), front = step(0, p.x), back = step(faceDirection, 0);
     // the number plates (LIVERY.board) on the doors and the hood: their place on the paint's picture, x to the right and y down on the plate, −½ … ½
     const S = LIV.S, q = B.xy.mul(S), left = step(231, q.y), above = step(463, q.y), E = 0.46, H = 0.38, door = vec2(q.x.sub(left.mul(-2).add(1).mul(0.02 * S / LIV.L).add(S / 2)).div(E * S / LIV.L), q.y.sub(left.mul(LIV.left[1])).sub((1 - 0.5 / LIV.H) * LIV.right[3]).div(E * LIV.right[3] / LIV.H)), hood = vec2(q.y.sub(LIV.top[1]).div(LIV.top[3]).sub(0.5).mul(-LIV.W / H), q.x.div(S).sub(0.5).mul(LIV.L).sub(B.w).div(H));
-    const at = mix(door, hood, above), plate = aaEdge(float(0.5).sub(max(abs(at.x), abs(at.y)))).mul(body).mul(step(q.y, 803)), skin = mix(paint0, vec4(texture(LIVERY.nums, at.add(0.5)).depth(lay.toInt()).rgb, 1), plate);
+    const at = mix(door, hood, above), plate = aaEdge(float(0.5).sub(max(abs(at.x), abs(at.y)))).mul(body).mul(step(q.y, 803)), no = texture(LIVERY.nums, at.add(0.5)).depth(lay.toInt()), skin = mix(paint0, vec4(no.rgb, 1), plate.mul(no.a));
     const glass = aaEdge(M.x).mul(body), lamp = aaEdge(M.y).mul(body).mul(one(glass)), dark = aaEdge(M.z).mul(body).mul(one(lamp)), gap = aaLine(M.w, 0.007).mul(body).mul(one(glass)).mul(one(lamp)).mul(one(dark)), trim = aaEdge(M.x.add(0.016)).mul(body).mul(one(glass)), near = one(ss(0.004, 0.02, fwidth(p.y).add(fwidth(p.z)))), rubber = is(CK.rubber), rim = is(CK.rim), carbon = max(is(CK.carbon), dark), paint = max(body.mul(one(glass)).mul(one(lamp)).mul(one(dark)), is(CK.flat));
     const weave = sin(p.x.add(p.y).add(p.z).mul(300)).mul(sin(p.x.sub(p.z).sub(p.y).mul(300))).mul(0.35).mul(near), hex = ss(0.25, 0.45, abs(fract(p.z.mul(26)).sub(0.5)).add(abs(fract(p.y.mul(30).add(floor(p.z.mul(26)).mul(0.5))).sub(0.5)))).mul(near);
     m.colorNode = Fn(() => {
@@ -83,20 +83,21 @@ const CARS = {
   /* ---- a field of cars ---- */
   /* puts a field (ENTRY.roll) into the scene: every car gets `m` its place (a Matrix4), `steer`, `spin`, `lights`, `brake`, `off` (bits: the parts it has lost, CARS.PART; wheels from bit 4) */
   field(scene, list) {
-    LIVERY.make(list.map(c => Object.assign(LIVERY.roll(c.paint), { no: c.no, type: c.type }))); const mat = this.mat(), pool = (g, n) => { const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(g.index); const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); o.setAttribute('car', a); const im = new THREE.InstancedMesh(o, mat, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.count = 0; im.visible = false; scene.add(im); this.pools.push(im); return im; };
-    this.list = list.map((c, i) => Object.assign({ i, m: new THREE.Matrix4(), steer: 0, spin: 0, lights: 0, brake: 0, off: 0 }, c)); const T = {}, W = {}; for (const c of this.list) { T[c.type] = (T[c.type] || 0) + 1; W[c.rim] = (W[c.rim] || 0) + 4; } for (const k in T) T[k] = this.type(k).parts.map(p => p.map(g => pool(g, T[k]))); for (const k in W) W[k] = this.rim(+k).map(g => pool(g, W[k])); this.T = T; this.W = W;
+    LIVERY.make(list.map(c => Object.assign(LIVERY.roll(c.paint), { no: c.no, type: c.type }, c.sc ? LIVERY.SAFETY : null))); const mat = this.mat(), pool = (g, n) => { const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(g.index); const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); o.setAttribute('car', a); const im = new THREE.InstancedMesh(o, mat, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.count = 0; im.visible = false; scene.add(im); this.pools.push(im); return im; };
+    this.list = list.map((c, i) => Object.assign({ i, m: new THREE.Matrix4(), b: new THREE.Matrix4(), steer: 0, spin: 0, lights: 0, brake: 0, off: 0 }, c)); const T = {}, W = {}; for (const c of this.list) { T[c.type] = (T[c.type] || 0) + 1; W[c.rim] = (W[c.rim] || 0) + 4; } for (const k in T) T[k] = this.type(k).parts.map(p => p.map(g => pool(g, T[k] + 4))); for (const k in W) W[k] = this.rim(+k).map(g => pool(g, W[k] + 6)); this.T = T; this.W = W;
   },
   /* every frame: each car in the grain its size on the screen asks for; k: pixels a metre takes 1 m away */
   update(cam, k) {
     const A = this._a || (this._a = new THREE.Matrix4()), R = this._r || (this._r = new THREE.Matrix4()), E = this._e || (this._e = new THREE.Euler(0, 0, 0, 'YZX')); for (const p of this.pools) p.count = 0; const put = (p, m, c) => { const i = p.count++; m.toArray(p.instanceMatrix.array, i * 16); const a = p.geometry.attributes.car.array; a[i * 4] = c.i; a[i * 4 + 1] = c.lights; a[i * 4 + 2] = c.brake; a[i * 4 + 3] = c.dark; };
+    const F = this._f || (this._f = new THREE.Frustum()), S = this._s || (this._s = new THREE.Sphere()), P = this._p || (this._p = new V3()); F.setFromProjectionMatrix(this._v.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     for (const c of this.list) {
-      const e = c.m.elements, px = k / Math.max(1, Math.hypot(e[12] - cam.x, e[13] - cam.y, e[14] - cam.z)), q = px > 48 ? 2 : px > 13 ? 1 : 0, D = CARS_OF[c.type]; for (let j = 0; j < 4; j++) if (!(c.off >> j & 1)) put(this.T[c.type][j][q], c.m, c);
-      for (let w = 0; w < 4; w++) { if (c.off >> (4 + w) & 1) continue; const f = w < 2, s = w % 2 ? -1 : 1; E.set(0, (s > 0 ? 0 : Math.PI) + (f ? -c.steer : 0), -c.spin * s); R.makeRotationFromEuler(E); R.setPosition(f ? D.xf : D.xr, BODY.Y0, s * 0.845); put(this.W[c.rim][q], A.multiplyMatrices(c.m, R), c); }
+      if (c.gone) continue; const e = c.m.elements, px = F.intersectsSphere(S.set(P.set(e[12], e[13] + 0.6, e[14]), 2.7)) ? k / Math.max(1, Math.hypot(e[12] - cam.x, e[13] - cam.y, e[14] - cam.z)) : 1, q = px > 48 ? 2 : px > 13 ? 1 : 0, D = CARS_OF[c.type]; for (let j = 0; j < 4; j++) if (!(c.off >> j & 1)) put(this.T[c.type][j][q], c.b, c);
+      for (let w = 0; w < 4; w++) { if (c.off >> (4 + w) & 1) continue; const f = w < 2, s = w % 2 ? -1 : 1; E.set(0, (s > 0 ? 0 : Math.PI) + (f ? -c.steer : 0), -c.spin * s); R.makeRotationFromEuler(E); R.setPosition(f ? D.xf : D.xr, BODY.Y0, s * (0.845 + (c.pull ? c.pull[w] : 0))); put(this.W[c.rim][q], A.multiplyMatrices(c.m, R), c); }
+    }
+    for (const b of this.bits || []) {   // what has come off lies about: turned round its own middle
+      const c = this.list[b.car], D = CARS_OF[c.type], px = k / Math.max(1, Math.hypot(b.x - cam.x, b.z - cam.z)), q = px > 48 ? 2 : px > 13 ? 1 : 0, w = b.bit > 3, y = b.k === undefined ? 0 : groundH(b.x, b.z), e = Math.abs(b.o) < TRACK.w[b.k] / 2 ? MAP.road(TRACK, b.k, b.o) : y, flat = b.rest || b.h < 0.05, pool = w ? this.W[c.rim][q] : this.T[c.type][b.bit][q]; if (pool.count >= pool.instanceMatrix.count) continue;
+      E.set(w ? (flat ? Math.PI / 2 : 0) : 0, -b.a, w ? 0 : b.b * (b.rest ? 0 : 1)); R.makeRotationFromEuler(E); A.makeTranslation(...(w ? [0, 0, flat ? -0.12 : 0] : b.at.map((v, i) => i === 1 && b.rest ? -(b.bit === 3 ? 1.05 : 0.12) : -v))); R.setPosition(b.x, e + b.h + (w ? (flat ? 0.16 : 0.33) : b.rest ? 0.02 : 0.25), b.z); put(pool, A.premultiply(R), c);
     }
     for (const p of this.pools) { p.visible = p.count > 0; if (p.visible) p.instanceMatrix.needsUpdate = p.geometry.attributes.car.needsUpdate = true; }
-  },
-  /* a car set down on the road, its middle s m from the line and o m right of the track's, level with it */
-  stand(T, c, s, o) { const N = T.N, f = ((s / T.ds) % N + N) % N, i = Math.floor(f) % N, j = (i + 1) % N, t = f - Math.floor(f), X = new V3(lerp(T.tx[i], T.tx[j], t), (T.y[(i + 1) % N] - T.y[(i + N - 1) % N]) / (2 * T.ds), lerp(T.tz[i], T.tz[j], t)).normalize(), Z = new V3(-X.z, -lerp(T.bank[i], T.bank[j], t), X.x).normalize(), Y = new V3().crossVectors(Z, X).normalize(); Z.crossVectors(X, Y); c.m.makeBasis(X, Y, Z); c.m.setPosition(lerp(T.x[i], T.x[j], t) - lerp(T.tz[i], T.tz[j], t) * o, lerp(MAP.road(T, i, o), MAP.road(T, j, o), t), lerp(T.z[i], T.z[j], t) + lerp(T.tx[i], T.tx[j], t) * o); },
-  /* the grid (js/trackmesh.js paints it): a place every 8 m, from side to side */
-  grid(T) { this.list.forEach((c, k) => this.stand(T, c, -(6 + 8 * k + 1.15 + CARS_OF[c.type].nose), (k % 2 * 2 - 1) * 2.9)); }
+  }
 };

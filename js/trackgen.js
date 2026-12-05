@@ -184,17 +184,17 @@ function racingLine(T, margin = 1.35) {
 }
 /* how fast a GT car goes round: grip with a little downforce, power, brakes; two laps so the ends meet */
 const CAR = { grip: 14.4, aero: 0.0017, gripMax: 21, pow: 272, drag: 0.0006, acc: 5.8, brake: 13, brakeAero: 0.0014, vmax: 77 };
-function speedProfile(T) {
+function speedProfile(T, G = 1) {   // G: less grip in the rain
   const { N, ds, line } = T, X = new Float64Array(N), Z = new Float64Array(N), v = new Float64Array(N), thr = new Float64Array(N), brk = new Float64Array(N), seg = new Float64Array(N);
   for (let i = 0; i < N; i++) { X[i] = T.x[i] - T.tz[i] * line[i]; Z[i] = T.z[i] + T.tx[i] * line[i]; }
   const K = new Float64Array(N), st = 3; for (let i = 0; i < N; i++) { const a = (i + N - st) % N, b = (i + st) % N, ax = X[i] - X[a], az = Z[i] - Z[a], bx = X[b] - X[i], bz = Z[b] - Z[i]; K[i] = Math.atan2(ax * bz - az * bx, ax * bx + az * bz) / ((Math.hypot(ax, az) + Math.hypot(bx, bz)) / 2); seg[i] = Math.hypot(X[(i + 1) % N] - X[i], Z[(i + 1) % N] - Z[i]); }
   const Ks = smoothLoop(K, 2.5);
-  for (let i = 0; i < N; i++) { const k = Math.abs(Ks[i]), d = k - CAR.aero; v[i] = Math.min(CAR.vmax, Math.sqrt(Math.min(d > 1e-5 ? CAR.grip / d : 1e6, CAR.gripMax / Math.max(k, 1e-5)))); }
+  for (let i = 0; i < N; i++) { const k = Math.abs(Ks[i]), d = k - CAR.aero; v[i] = Math.min(CAR.vmax, Math.sqrt(G * Math.min(d > 1e-5 ? CAR.grip / d : 1e6, CAR.gripMax / Math.max(k, 1e-5)))); }
   const top = Float64Array.from(v);
-  for (let n = 2 * N; n > 0; n--) { const i = n % N, j = (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * seg[i] * (CAR.brake + CAR.brakeAero * v[j] * v[j]))); }
+  for (let n = 2 * N; n > 0; n--) { const i = n % N, j = (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * seg[i] * G * (CAR.brake + CAR.brakeAero * v[j] * v[j]))); }
   for (let n = 0; n < 2 * N; n++) { const i = n % N, j = (i + 1) % N, a = Math.min(CAR.acc, CAR.pow / v[i]) - CAR.drag * v[i] * v[i]; v[j] = Math.min(v[j], Math.sqrt(Math.max(1, v[i] * v[i] + 2 * seg[i] * Math.max(a, -1)))); }
   let t = 0, full = 0; for (let i = 0; i < N; i++) { const j = (i + 1) % N, a = (v[j] * v[j] - v[i] * v[i]) / (2 * seg[i]); t += seg[i] / Math.max(1, (v[i] + v[j]) / 2); thr[i] = a > -0.6 && v[i] < top[i] * 0.985 || v[i] > CAR.vmax * 0.97 ? 1 : 0; brk[i] = clamp(-a / 12, 0, 1); full += thr[i]; }
-  T.v = v; T.brk = smoothLoop(brk, 4); T.lap = t; T.full = full / N; return T;
+  return { v, K: Ks, brk: smoothLoop(brk, 4), lap: t, full: full / N };
 }
 
 const TRACKGEN = {
@@ -263,7 +263,7 @@ const TRACKGEN = {
   },
   /* widths, the racing line, the speeds, the kerbs, the run-off: everything that follows from the plan */
   dress(T, seed, street, vary) {
-    const rng = mulberry32(seed ^ 0x7a11), { N, ds } = T; T.w = this.widths(T, seed, lerp(TG.width[0], TG.width[1], rng()), street, vary); T.line = racingLine(T); speedProfile(T);
+    const rng = mulberry32(seed ^ 0x7a11), { N, ds } = T; T.w = this.widths(T, seed, lerp(TG.width[0], TG.width[1], rng()), street, vary); T.line = racingLine(T); Object.assign(T, speedProfile(T));
     T.corners.forEach((c, n) => { c.no = n + 1; c.v = T.v[c.ia]; c.s = c.ia * ds; let va = 0; for (let k = 0; k < 130 / ds; k++) va = Math.max(va, T.v[(c.i0 - k + N) % N]); c.va = va; c.kind = c.R < 24 && Math.abs(c.ang) > 100 * DEG ? 'hairpin' : c.R < SLOW_R ? 'slow' : c.R < 110 ? 'medium' : 'fast'; });
     this.kerbs(T, rng); this.runoff(T, rng, street);
     this.pits(T); this.passing(T);

@@ -1,0 +1,55 @@
+'use strict';
+/* ===== Who watches the race: the cameras =====
+   tv   the director: cameras on posts round the track that turn with a car, a helicopter, the grid, the pits. It looks for what is worth seeing —
+        a fight, a car about to spin (the race knows before it shows), the player's own — and cuts there.
+   car  behind the player's car.   The whole track (over) and the two for looking about (fly, at) are in js/main.js.                     */
+const CAMS = {
+  posts: [], shot: null, aim: new V3(), off: new V3(), fly: new V3(), fov: 30, near: 1, sh: 400, far: 60, long: 0.5, rng: Math.random, last: -1, hot: 0,
+  build(T) {
+    const { N, ds } = T, Q = T.race, P = T.pit, st = Math.round(N / Math.round(T.L / 150)), r = mulberry32(T.seed ^ 0xca35); this.posts = []; for (let i = 0, n = 0; i < N - st / 2; i += st, n++) {
+      let k = 0; for (let t = -8; t < 30; t++) k += T.k[(i + t + N) % N]; const s = i > N / 2 ? (i - N) * ds : i * ds; let sg = Math.abs(k * ds) > 0.25 ? -Math.sign(k) : n % 2 ? 1 : -1; if (s > P.a0 - 50 && s < P.a1 + 50) sg = -P.side;
+      const h = T.w[i] / 2, o = sg * Math.min(Q.wall[sg > 0 ? 1 : 0][i] - 0.5, h + 24), x = T.x[i] - T.tz[i] * o, z = T.z[i] + T.tx[i] * o; this.posts.push({ i, s: i * ds, x, z, y: Math.max(groundH(x, z), T.y[i] - 1) + lerp(2.6, 6.5, r() ** 1.5) });
+    }
+  },
+  /* nothing of the land between two points, no barrier (the view runs along the road), no screen */
+  clear(a, x, y, z) {
+    const D = Math.hypot(x - a.x, z - a.z), n = Math.ceil(D / 3); for (let k = 1; k < n; k++) { const t = k / n, X = lerp(a.x, x, t), Z = lerp(a.z, z, t); if (groundH(X, Z) > lerp(a.y, y, t) - 0.3 || MAP.sample(MAP.wallRoom, X, Z) < -1.12) return false; }
+    const ux = (x - a.x) / D, uz = (z - a.z) / D; return !MAP.screens.some(q => { const dx = q.x - a.x, dz = q.z - a.z, f = dx * ux + dz * uz; return f > -3 && f < D && Math.abs(dz * ux - dx * uz) < q.w / 2 + 2; });
+  },
+  /* what a car is worth looking at */
+  worth(v, n) {
+    const c = v.c, R = ACTION.R; if (v.gone || c.mode === 'out' || c.sc && R.flag !== 'sc') return -9; let q = this.rng() * 1.3 + (26 - c.pos) * 0.035 + (c.mine ? 1.3 : 0) + (c.sc ? 1.2 : 0) - (n === this.last ? 1 : 0); if (c.err && c.err.k === 'spin' || c.mode === 'free') q += 7; if (c.err) q += 1; if (c.att >= 0) q += 2; if (c.mode === 'pit') q += c.pit === 1 && c.stop < c.hold - 5 ? (c.mine ? 3 : 0.8) : -3;
+    if (c.mode === 'race' && R.t > R.go + 5) for (const e of R.cars) if (e !== c && e.mode === 'race') { const g = RACE.apart(R.T, c.s, e.s); if (g > 0 && g < 24) { q += 1.4 - g * 0.03; break; } } return q;
+  },
+  cut() {
+    const R = ACTION.R, L = R.T.L, A = CARS.list; let b = -1, bq = -99; A.forEach((v, n) => { const q = this.worth(v, n); if (q > bq) { bq = q; b = n; } }); const v = A[b], c = v.c, was = this.shot && this.shot.k; this.last = b;
+    if (R.flag === 'grid' || R.t < R.go + 1) { this.shot = { k: 'grid', v: A[0], T: R.go + 2.6 - R.t, age: 0 }; return; }
+    if (c.mode === 'pit' && c.pit === 1) { this.shot = { k: 'pit', v, T: 16, age: 0 }; return; }
+    const busy = c.mode === 'free' || c.err && c.err.k === 'spin', from = busy ? 15 : 60, to = 95 + c.v * 1.7; let post = null, best = -9; for (const p of this.posts) { let g = p.s - c.s; if (g < -L / 2) g += L; if (g > L / 2) g -= L; if (g < from || g > to || this.shot && this.shot.post === p) continue; const q = g / to + this.rng() * 0.5; if (q > best && this.clear(p, v.x, v.y + 1, v.z)) { best = q; post = p; } }
+    if (post && (busy || was === 'heli' || this.rng() < 0.78)) this.shot = { k: 'post', v, post, T: 22, age: 0 }; else this.shot = { k: 'heli', v, T: 9 + this.rng() * 6, age: 0, a: this.rng() * TAU, w: (this.rng() - 0.5) * 0.12, r: lerp(26, 62, this.rng()), high: lerp(9, 30, this.rng()), f: lerp(12, 21, this.rng()) };
+  },
+  /* is it time for another picture? */
+  over(S, dt) {
+    const R = ACTION.R, c = S.v.c; S.age += dt; if (S.age > S.T || S.k === 'own' || S.v.gone) return true;
+    if (S.k === 'post' && S.age > 0.8) { S.lost = this.clear(S.post, S.v.x, S.v.y + 0.9, S.v.z) ? 0 : (S.lost || 0) + dt; if (S.lost > 0.3) return true; }   // it has gone out of sight
+    if (S.k === 'post' && S.age > 3) { const g = RACE.apart(R.T, S.post.s, c.s); if (g > 75 && c.mode !== 'free' || c.mode === 'back' && S.age > 8) return true; }
+    if (S.k === 'pit' && (c.mode !== 'pit' || c.pit === 2 && S.age > 3 && c.ss > RACE.box(R, c) + 18)) return true;
+    if (S.age > 2.5 && S.v.c.mode !== 'free') for (const v of CARS.list) if (v !== S.v && v.c && (v.c.err && v.c.err.k === 'spin' || v.c.mode === 'free' && v.c.v > 12) && R.t > this.hot) { this.hot = R.t + 9; return true; } return false;
+  },
+  /* A camera holds on to its car itself; only how far beside it it looks, and how far from it it flies, changes softly. (Easing the place it looks at
+     instead lags behind by speed × time: at every blow, and with every uneven frame, the car then jumps about in the picture.) */
+  update(dt) {
+    const R = ACTION.R, T = R.T, cam = camera, t = VIEW.tgt, p = cam.position; let S = this.shot;
+    if (CFG.cam === 'car') { const v = CARS.list.find(q => q.c && q.c.mine && q.c.mode !== 'gone' && q.c.mode !== 'out') || CARS.list[0]; if (!S || S.k !== 'own' || S.v !== v) this.shot = { k: 'own', v, age: 0 }; } else if (!S || this.over(S, dt)) this.cut();
+    S = this.shot; const N = !S.run, v = S.v, c = v.c, k = r => N ? 1 : 1 - Math.exp(-dt * r), O = this.off, Q = this.fly; S.run = true; S.y = N ? v.y : lerp(S.y, v.y, k(7)); S.h = N ? v.a : S.h + angleWrap(v.a - S.h) * k(c.mode === 'free' ? 0.4 : 5); t.set(v.x, S.y + 0.7, v.z); let fov = 34, near = 1;
+    const ahead = m => { O.x = lerp(O.x, Math.cos(S.h) * m, k(3)); O.y = 0; O.z = lerp(O.z, Math.sin(S.h) * m, k(3)); this.aim.copy(t).add(O); };
+    if (S.k === 'post') { p.set(S.post.x, S.post.y, S.post.z); ahead(c.mode === 'race' ? 1.6 : 0); const d = p.distanceTo(t); fov = clamp(2 * Math.atan(lerp(8, 13, smoothstep(40, 200, d)) / 2 / Math.max(d, 4)) / DEG, 4.5, 46); near = 0.8; }
+    else if (S.k === 'heli') {
+      const P = T.pit, pits = c.ss > P.a0 - 60 && c.ss < P.a1 + 40, j = (c.k + 1) % T.N, u = c.s / T.ds - c.k, ta = Math.atan2(lerp(T.tz[c.k], T.tz[j], u), lerp(T.tx[c.k], T.tx[j], u)); S.a += S.w * dt; S.q = N ? ta : S.q + angleWrap(ta - S.q) * k(0.8); const a = S.q + Math.PI + (pits ? 0.12 : 1.3) * Math.sin(S.a), x = v.x + Math.cos(a) * S.r, z = v.z + Math.sin(a) * S.r;
+      const y = Math.max(S.y + S.high, groundH(x, z) + lerp(8, 27, smoothstep(6, -3, MAP.sample(MAP.wallRoom, x, z))), pits ? S.y + 12 : 0) - t.y; Q.set(N ? x - t.x : lerp(Q.x, x - t.x, k(1.6)), N ? y : lerp(Q.y, y, k(0.9)), N ? z - t.z : lerp(Q.z, z - t.z, k(1.6))); p.copy(t).add(Q); ahead(c.mode === 'race' ? 5 : 0); fov = clamp(2 * Math.atan(S.f / 2 / p.distanceTo(t)) / DEG, 12, 40); near = 2;
+    } else if (S.k === 'grid') { const u = Math.min(1, S.age / Math.max(S.T, 1)); pt(lerp(1.5, 3.4, u), lerp(-2.5, 1.5, u), lerp(1.1, 5.4, u), p); pt(-42, 0, 1.2, this.aim); fov = lerp(46, 34, u); near = 0.6; }
+    else if (S.k === 'pit') { const b = RACE.box(R, c); pt(b + 8, T.pit.side * (T.w[MAP.si(T, b)] / 2 + 5.8), 2.7, p); this.aim.copy(t); fov = 33; near = 0.4; }
+    else { p.set(v.x - Math.cos(S.h) * 6.6, S.y + 2.15, v.z - Math.sin(S.h) * 6.6); p.y = Math.max(p.y, groundH(p.x, p.z) + 0.8); this.aim.set(v.x + Math.cos(S.h) * 7, S.y + 0.9, v.z + Math.sin(S.h) * 7); fov = 52; near = 0.4; }
+    cam.fov = this.fov = N ? fov : lerp(this.fov, fov, k(4)); cam.lookAt(this.aim); this.near = near; this.sh = Math.ceil((p.distanceTo(t) + 160) / 120) * 120; this.far = S.k === 'own' ? 110 : S.k === 'grid' ? 120 : p.distanceTo(t); this.long = S.k === 'grid' || S.k === 'own' ? 0.1 : S.k === 'pit' ? 0.5 : lerp(0.22, 1, smoothstep(32, 8, this.fov));
+  }
+};

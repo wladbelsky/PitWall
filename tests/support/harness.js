@@ -25,7 +25,7 @@ function initScript({ seed, we, keep }) {
   // in the page: __t.sim(sec) steps the world, __t.render() draws one frame as three's animation loop would
   window.__t = {
     sim(sec) { const n = Math.round(sec / 0.05); for (let i = 0; i < n; i++) { step(0.05); placeCamera(0.05); } return { steps: n, t: T }; },
-    render() { placeCamera(0); renderer._nodes.nodeFrame.update(); PIPE.rp.render(); },
+    render() { placeCamera(0); renderer._nodes.nodeFrame.update(); paint(); },
     jpeg(q) { this.render(); return renderer.domElement.toDataURL('image/jpeg', q || 0.92).split(',')[1]; },
     /* mean colour of the canvas (0–255) and how much it varies: a blank frame has spread 0 */
     stats() {

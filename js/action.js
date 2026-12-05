@@ -2,26 +2,69 @@
 /* ===== The race on the screen =====
    ACTION runs RACE (js/race.js) in its fixed steps and shows what is between two of them: where every car stands on the road, how it leans,
    what it throws up, what it has lost, its lights — and the safety car, the crews in the pits, the start lights.                        */
-/* the race kept: saved every few seconds, worked out on the next start for the time the wallpaper was off */
+/* the race kept: saved every few seconds, worked out on the next start for the time the wallpaper was off.
+   The career (js/career.js): a race ends → the paddock offers the next events → the one picked is saved with its track and the page
+   starts again on it. Time away longer than the race in progress: the races after it are worked out by ratings (CAREER.quick), the last
+   one for real after the reload. ?seed ?t ?fresh: a free race on one track, again and again, nothing saved (?career=1: the career anyway). */
 const GAME = {
-  p: null, saveT: 15, away: 0,
+  p: null, saveT: 15, away: 0, free: !QS.has('career') && (QS.has('seed') || QS.has('t') || QS.has('fresh')), team: null, event: null, offer: null, sum: null, log: null, waitT: 0, catching: false, leaving: false,
   load() { if (QS.has('fresh') || QS.has('seed') || QS.has('t')) return null; try { SAVE.use(localStorage); const r = SAVE.load(Date.now(), SIM.valid); return r.state; } catch (e) { return null; } },
-  state() { return { v: SIM.v, at: Date.now(), track: this.p, cars: CFG.cars, rating: CFG.rating, next: ACTION.seed, race: SIM.save(ACTION.R) }; },
-  save() { this.saveT = 15; try { if (!SAVE.store) SAVE.use(localStorage); SAVE.write(this.state(), Date.now()); } catch (e) { /* no storage: the race lives as long as the page */ } },
-  resume(S) { const R = ACTION.R; SIM.load(R, S.race); ACTION.seed = S.next; this.catchUp((Date.now() - S.at) / 1000); },
-  /* s seconds the screen did not see: a minute or so step by step, more lap by lap */
-  catchUp(s) { const R = ACTION.R; s = Math.min(s, 3 * 86400); if (!(s > 1)) return; this.away += s; const was = R.cars.filter(c => c.mine).map(c => ({ i: c.i, pos: c.pos, lap: c.lap, stops: c.stops })); this.catching = true; if (s < 90) for (let n = Math.round(s / RACE.dt); n > 0 && !R.over; n--) RACE.step(R); else SIM.ahead(R, s); if (R.over) ACTION.restart(); this.catching = false; CAMS.shot = null; if (typeof HUD !== 'undefined') HUD.missed(s, was, ACTION.R); },
+  /* what this start shows: the saved race, the event picked, or a first one → { S, p (the track's parameters), ev } */
+  boot() {
+    const S = this.load(); if (S) { Object.assign(this, { team: S.team, event: S.event, offer: S.offer || null, sum: S.sum || null, waitT: S.waitT || PADDOCK_T, p: S.track }); return { S, p: S.track, ev: S.event }; }
+    const seed = CFG.seed || 1 + Math.floor(Math.random() * 99999), p = TRACKGEN.roll(seed); if (BIOMES[CFG.biome]) p.biome = CFG.biome; if (CFG.len) p.len = CFG.len; if (CFG.elev >= 0) p.elev = CFG.elev; if (CFG.cx >= 0) p.cx = CFG.cx; if (CFG.vary >= 0) p.vary = CFG.vary;
+    this.p = p; const mins = parseFloat(QS.get('mins') || '30');
+    if (this.free) return { p, ev: { seed, es: seed, n: CFG.cars, drivers: [CFG.rating, CFG.rating], mins } };
+    const t = this.team = CAREER.team(seed), m = QS.has('mins') ? mins : 20; CAREER.pitches(t);
+    this.event = { seed, es: seed, track: p, name: CAREER.name(seed, p.biome), mins: m, str: 0.2, n: QS.has('cars') ? CFG.cars : 22, purse: CAREER.purse(m, 0.2) * 0.6, fee: 0, club: true }; return { p, ev: this.event };
+  },
+  state() { const R = ACTION.R; return { v: SIM.v, at: Date.now(), track: this.p, cars: CFG.cars, rating: CFG.rating, next: ACTION.seed, team: this.team, event: this.event, offer: this.offer, sum: this.sum, waitT: this.waitT, race: R ? SIM.save(R) : null }; },
+  save() { this.saveT = 15; if (this.free || this.leaving) return; try { if (!SAVE.store) SAVE.use(localStorage); SAVE.write(this.state(), Date.now()); } catch (e) { /* no storage: the race lives as long as the page */ } },
+  resume(S) { const R = ACTION.R; if (S.race) SIM.load(R, S.race); ACTION.seed = S.next || ACTION.seed; this.catchUp((Date.now() - S.at) / 1000, S.log); if (R.over && !this.free && this.offer) PADDOCK.open(); },
+  /* a race of the career is over: what it brought, what comes next */
+  over(R) {
+    if (this.free) { ACTION.restart(); return; } if (this.event.done) return; const res = R.cars.filter(c => c.mine).map(c => ({ pos: c.pos, done: c.done }));
+    this.sum = CAREER.settle(this.team, this.event, res); this.sum.rows = HUD.result(R).filter(r => r.pos <= 3 || r.mine); this.event.done = true; this.offer = CAREER.offers(this.team); this.waitT = PADDOCK_T;
+    if (!this.catching) { this.save(); PADDOCK.open(); }
+  },
+  /* the next event: entered, saved with its track, and the page starts again. carry: seconds of it already gone (time away) */
+  pick(i, carry = 0, log = null) {
+    const ev = this.offer && this.offer[i]; if (!ev || ev.fee > this.team.money) return false; CAREER.enter(this.team, ev); delete ev.T;
+    const S = Object.assign(this.state(), { at: Date.now() - carry * 1000, track: ev.track, event: ev, offer: null, sum: null, race: null, log }); this.leaving = true;
+    try { if (!SAVE.store) SAVE.use(localStorage); SAVE.write(S, Date.now()); } catch (e) { }
+    if (!QS.has('noreload')) setTimeout(() => location.reload(), 30); return true;
+  },
+  /* s seconds the screen did not see: a minute or so step by step, more lap by lap; past the end of the race, event after event */
+  catchUp(s, log) {
+    const R = ACTION.R; s = Math.min(s, 3 * 86400); const races = log ? log.races.slice() : [], all = (log ? log.s : 0) + Math.max(0, s), was = R.cars.filter(c => c.mine).map(c => ({ i: c.i, pos: c.pos, lap: c.lap, stops: c.stops }));
+    if (s > 1) {
+      this.away += s; this.catching = true; const t0 = R.t; if (!R.over) { if (s < 90) for (let n = Math.round(s / RACE.dt); n > 0 && !R.over; n--) RACE.step(R); else SIM.ahead(R, s); }
+      let r = s - (R.t - t0);
+      if (R.over && this.free) ACTION.restart();
+      else if (R.over) {
+        const fresh = !this.event.done; this.over(R); if (fresh) races.push(this.line(this.event, this.sum)); r -= Math.max(0, this.waitT);
+        for (let k = 0; r > 0 && k < 600; k++) {
+          CAREER.manage(this.team); const ev = CAREER.pick(this.team, this.offer); if (r < ev.mins * 60 + 300) { this.catching = false; this.pick(this.offer.indexOf(ev), r, { s: all, races }); return; }
+          CAREER.enter(this.team, ev); const q = CAREER.quick(this.team, ev); races.push(this.line(ev, q.out)); this.event = Object.assign(ev, { done: true }); this.sum = q.out; this.offer = CAREER.offers(this.team); r -= ev.mins * 60 + 300 + PADDOCK_T;
+        }
+        this.waitT = PADDOCK_T;
+      }
+      this.catching = false; CAMS.shot = null;
+    }
+    if (typeof HUD !== 'undefined' && (s > 1 || races.length)) HUD.missed(all, was, ACTION.R, races);
+  },
+  line(ev, out) { return { name: ev.name, mins: ev.mins, n: ev.n, res: out.res, sum: out.prize + out.pay + out.bonus.reduce((a, b) => a + b.sum, 0) - (ev.paid || 0), rep: out.rep }; },
   tick(dt) { if ((this.saveT -= dt) <= 0) this.save(); }
 };
 addEventListener('visibilitychange', () => { if (document.hidden && ACTION.R) GAME.save(); }); addEventListener('pagehide', () => { if (ACTION.R) GAME.save(); });
 const ACTION = {
   R: null, acc: 0, u: 1, rate: 1, seed: 1, entries: null, men: [],
-  begin(scene, T, seed) {
-    this.seed = seed; this.entries = ENTRY.roll(seed, CFG.cars, [CFG.rating, CFG.rating]); const sc = { type: 'muscle', paint: 7, rim: 1, dark: 0, no: 'SC', sc: true }; CARS.field(scene, [...this.entries, sc]); this.restart(T); FX.build(scene, CFG.cars + 1); CREW.build(scene); this.bar(scene); this.lights(scene); if (QS.has('t')) for (let n = parseFloat(QS.get('t')) / RACE.dt; n > 0; n--) RACE.step(this.R);
+  begin(scene, T, ev) {
+    this.ev = ev; this.seed = ev.seed; this.entries = ENTRY.roll(ev.es || ev.seed, ev.n, ev.drivers || GAME.team.drivers, ev.str); const sc = { type: 'muscle', paint: 7, rim: 1, dark: 0, no: 'SC', sc: true }; CARS.field(scene, [...this.entries, sc]); this.restart(T); FX.build(scene, CFG.cars + 1); CREW.build(scene); this.bar(scene); this.lights(scene); if (QS.has('t')) for (let n = parseFloat(QS.get('t')) / RACE.dt; n > 0; n--) RACE.step(this.R);
     this.hue = this.entries.map(e => { const c = new THREE.Color(); let b = 0, s = -1; LIVERY.roll(e.paint).pal.slice(0, 3).forEach((h, i) => { const q = {}; c.setHex(h).getHSL(q); const v = q.s * (0.4 + q.l) - i * 0.12; if (v > s) { s = v; b = h; } }); return c.setHex(b).toArray(); }); this.hue.push([1, 0.5, 0.05]); this.pose(0);
   },
-  restart(T = TRACK) { if (this.R && this.R.over && typeof HUD !== 'undefined') HUD.finish(this.R, GAME.catching); this.R = RACE.start(T, this.entries, { seed: this.seed++, mins: parseFloat(QS.get('mins') || '30'), wx: MAP.B.wx, weather: QS.get('weather') || undefined, wet: QS.has('wet') ? parseFloat(QS.get('wet')) : undefined }); this.acc = 0; this.pits = null; },
-  step(dt) { const R = this.R; this.acc = Math.min(this.acc + dt * this.rate, 0.4); while (this.acc >= RACE.dt) { RACE.step(R); this.acc -= RACE.dt; } this.u = this.acc / RACE.dt; if (R.over) this.restart(); GAME.tick(dt); this.pose(dt); if (typeof BOARD !== 'undefined') BOARD.update(dt); if (typeof HUD !== 'undefined') HUD.update(dt); },
+  restart(T = TRACK) { if (this.R && this.R.over && typeof HUD !== 'undefined') HUD.finish(this.R, GAME.catching); this.R = RACE.start(T, this.entries, { seed: this.seed++, mins: this.ev.mins, wx: MAP.B.wx, weather: QS.get('weather') || undefined, wet: QS.has('wet') ? parseFloat(QS.get('wet')) : undefined }); this.acc = 0; this.pits = null; },
+  step(dt) { const R = this.R; this.acc = Math.min(this.acc + dt * this.rate, 0.4); while (this.acc >= RACE.dt) { RACE.step(R); this.acc -= RACE.dt; } this.u = this.acc / RACE.dt; if (R.over) GAME.over(R); GAME.tick(dt); if (typeof PADDOCK !== 'undefined') PADDOCK.update(dt); this.pose(dt); if (typeof BOARD !== 'undefined') BOARD.update(dt); if (typeof HUD !== 'undefined') HUD.update(dt); },
   /* how high the surface is s along and o across; x z the same place in the world */
   high(T, s, o, x, z) {
     const i = MAP.si(T, s), f = s / T.ds, a = Math.floor(f), u = f - a, n = T.N, i0 = ((a % n) + n) % n, i1 = (i0 + 1) % n, y = lerp(MAP.road(T, i0, o), MAP.road(T, i1, o), u), e = Math.abs(o) - T.w[i] / 2; if (e < 0.3) return y; const P = T.pit, ss = s > T.L / 2 ? s - T.L : s; if (Math.sign(o) === P.side && ss > P.a0 && ss < P.a1 && e < TRACKGEN.pitOut(T, ss)) return y + 0.014; return lerp(y, groundH(x, z), smoothstep(0.3, 1.5, e));

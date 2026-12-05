@@ -22,7 +22,7 @@ const TYRE = {   // grip, km before they go off; W: rain tyres
 const FUEL = { tank: 110, burn: 0.00058, kg: 0.00027, rate: 2.6 };   // kg; kg a metre; of the pace a kg costs; kg a second at the pump
 const STINT = 70 * 60;   // s a driver may stay in the car
 const SIM = {
-  v: 1,
+  v: 2,
   /* what a race is given at the start: a crew for every car, tyres and fuel, the sky's plan */
   setup(R, list, opt) {
     const r = mulberry32((opt.seed || 1) * 977 + 5), long = R.len > 2.5 * 3600; R.must = R.len >= 25 * 60 ? 1 : 0; R.w = this.sky(R, opt, r);
@@ -106,6 +106,7 @@ const SIM = {
   KEEP: ['p', 'o', 'v', 'u', 'D', 'h', 'lap', 'mode', 'tyre', 'wear', 'fuel', 'crew', 'dr', 'stint', 'stops', 'hurt', 'off', 'best', 'last', 'lapT', 'done', 'endT', 'call', 'pit', 'stop', 'hold', 'seen', 'form'],
   save(R) { const one = c => { const o = {}; for (const k of this.KEEP) if (c[k] !== undefined) o[k] = c[k]; if (o.mode === 'free' || o.mode === 'back') o.mode = 'race'; return o; }; return { t: R.t, r: R.r, len: R.len, go: R.go, flag: R.flag, scT: R.scT || 0, clearT: R.clearT, over: R.over, win: R.win, endT: R.endT, w: R.w, must: R.must, cars: R.cars.map(one), sc: Object.assign(one(R.sc), { out: R.sc.out, on: R.sc.on }) }; },
   load(R, D) { for (const k of ['t', 'r', 'len', 'go', 'flag', 'scT', 'clearT', 'over', 'win', 'endT', 'w', 'must']) R[k] = D[k]; D.cars.forEach((d, i) => Object.assign(R.cars[i], d)); Object.assign(R.sc, D.sc); if (R.flag === 'grid' && R.t > R.go) R.flag = 'green'; for (const c of R.cars) if (c.mode === 'grid' && R.t > R.go) c.mode = 'race'; RACE.order(R); this.settle(R, true); return R; },
-  valid: S => !!(S && S.v && S.track && S.race && Array.isArray(S.race.cars)),
-  MIGRATE: {}
+  valid: S => !!(S && S.v && S.track && S.event && S.team && (S.race ? Array.isArray(S.race.cars) : true)),
+  /* 1 → 2: the career — a race of before goes on as the team's first event */
+  MIGRATE: { 1: S => Object.assign(S, { v: 2, team: Object.assign(CAREER.team(S.track.seed), { pitch: [] }), event: { seed: S.track.seed, es: S.track.seed, track: S.track, name: CAREER.name(S.track.seed, S.track.biome), mins: Math.round(S.race.len / 60), str: 0.2, n: S.cars, drivers: [S.rating, S.rating], purse: 0, fee: 0, club: true }, offer: null }) }
 };

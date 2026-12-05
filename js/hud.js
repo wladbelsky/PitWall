@@ -124,9 +124,10 @@ const HUD = {
   /* a race has ended: ACTION calls this before the next one starts */
   finish(R, away) { if (!this.on) return; const rows = this.result(R); if (away) { this.awayRes = rows; return; } this.res = { rows, mins: Math.round(R.len / 60) }; this.resT = 45; },
   /* GAME.catchUp: what the player's cars were before and are after */
-  missed(s, was, R) {
-    if (!this.on || s < 60) { this.awayRes = null; return; } const now = R.cars.filter(c => c.mine), rows = this.awayRes; this.awayRes = null;
-    this.away = { s, rows, cars: now.map(c => { const o = was.find(w => w.i === c.i); return { no: c.no, col: this.hue(c), from: o && !rows ? o.pos : null, to: c.pos, laps: o && !rows ? c.lap - o.lap : c.lap, stops: o && !rows ? c.stops - o.stops : c.stops, out: !this.live(c) }; }) }; this.awayT = 40;
+  /* GAME.catchUp: the time away (all of it, over a reload), the races worked out in it (career), the player's cars before and after */
+  missed(s, was, R, races = []) {
+    if (!this.on || (s < 60 && !races.length)) { this.awayRes = null; return; } const rows = races.length ? null : this.awayRes; this.awayRes = null;
+    this.away = { s, rows, races, cars: R.cars.filter(c => c.mine).map(c => { const o = races.length ? null : was.find(w => w.i === c.i); return { no: c.no, col: this.hue(c), from: o && !rows ? o.pos : null, to: c.pos, laps: o && !rows ? c.lap - o.lap : c.lap, stops: o && !rows ? c.stops - o.stops : c.stops, out: !this.live(c) }; }) }; this.awayT = 45;
   },
   popup(R) {
     const e = this.q('.pop'); this.resT -= 0.25; this.awayT -= 0.25; if (this.resT <= 0) this.res = null; if (this.awayT <= 0) this.away = null; let h = '';
@@ -134,6 +135,7 @@ const HUD = {
     if (this.away) { const a = this.away, h0 = Math.floor(a.s / 3600), m0 = Math.floor(a.s / 60) % 60;
       h = `<div class="panel away">${x}<div class="t">WHILE YOU WERE AWAY</div><div class="sub">${h0 ? h0 + ' h ' : ''}${m0} min of racing</div>`
         + (a.rows ? `<div class="sub">The last race finished — here is how</div>${head.replace('class="r hd"', 'class="r hd"')}${this.table(a.rows.filter(r => r.pos <= 5 || r.mine))}<div class="sub">A new race has started</div>` : '')
+        + (a.races.length ? `<div class="sub">The team raced ${a.races.length === 1 ? 'one event' : a.races.length + ' events'}</div>` + a.races.slice(-6).map(r => `<div class="race"><span class="nm">${r.name}</span><span>${CAREER.len(r.mins).toLowerCase()}</span><span>${r.res.map(p => p ? 'P' + p : 'DNF').join(' · ')}</span><b class="${r.sum >= 0 ? 'ok' : 'no'}">${CAREER.money(r.sum)}</b></div>`).join('') + (a.races.length > 6 ? `<div class="sub">… and ${a.races.length - 6} before</div>` : '') + `<div class="tot"><span>Funds <b class="${a.races.reduce((x, r) => x + r.sum, 0) >= 0 ? 'ok' : 'no'}">${CAREER.money(a.races.reduce((x, r) => x + r.sum, 0))}</b></span><span>Reputation <b>+${a.races.reduce((x, r) => x + r.rep, 0)}</b></span></div><div class="sub">Now: ${GAME.event ? GAME.event.name + ' · ' + CAREER.len(GAME.event.mins).toLowerCase() : ''}</div>` : '')
         + a.cars.map(c => `<div class="car"><i style="background:${c.col}"></i><b>#${c.no}</b><span>${c.out ? 'out of the race' : c.from ? `P${c.from} → P${c.to}` : 'P' + c.to}</span><span>${c.laps} laps</span><span>${c.stops} ${c.stops === 1 ? 'stop' : 'stops'}</span></div>`).join('') + '</div>'; }
     else if (this.res) h = `<div class="panel result">${x}<div class="t">RACE RESULT</div><div class="sub">${this.res.mins} min · ${SERIES.name}</div>${head}${this.table(this.res.rows.filter(r => r.pos <= 10 || r.mine))}</div>`;
     this.morph(e, h);

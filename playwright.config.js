@@ -6,7 +6,7 @@ module.exports = defineConfig({
   timeout: 5 * 60 * 1000,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  workers: process.env.CI ? 2 : undefined,
+  workers: process.env.CI ? 2 : 6,   // ten SwiftShader browsers at once ran out of the container's memory ("Target crashed")
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: 'http://127.0.0.1:8770',

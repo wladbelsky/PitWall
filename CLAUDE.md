@@ -28,9 +28,9 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 6. **The race in `SIM`** — done: tyres (S M H W, wear by km), fuel, drivers' stints and changes, a pit plan (fuel / tyres / weather / repairs / the rule / cheap under yellow), weather owned by the race, time away worked out coarsely (`SIM.ahead`), saves (`SAVE`, `GAME`). The plan was: deterministic, by sectors: pace from track, car and driver; tyres, fuel, driver changes, strategy,
    weather, incidents and damage, yellow flags and the safety car (gaps shrink, stops are cheap), retirements. The screen only
    shows it; time away runs the same model. Saves and migrations.
-7. **HUD** — done, waiting for the user's word: the clock, lap, flag and weather on top; the order (top ten and the player's cars with their neighbours), gaps in seconds; the mini-map; the player's two cars (position, intervals, tyres and fuel in laps, driver, laps, stops, the pit call); the radio (race control, the pit wall); the result; "while you were away".
-8. **Choosing a race**: at the base a button (or a click on a building) offers N random events (track, length, forecast,
-   prize, rivals); the one picked starts, and the base is back when it is over. Licences, prizes, reputation, sponsors.
+7. **HUD** — done: the clock, lap, flag and weather on top; the order (top ten and the player's cars with their neighbours), gaps in seconds; the mini-map; the player's two cars (position, intervals, tyres and fuel in laps, driver, laps, stops, the pit call); the radio (race control, the pit wall); the result; "while you were away".
+8. **Choosing a race** — done, waiting for the user's word: when a race ends the paddock (until the base of stage 10) shows what it brought and offers three events (track, length, forecast, field, purse, entry fee — one free club race always); the one picked is raced on its own track; nobody picks → the team manager does. Licences D C B A PRO ELITE widen the lengths (the sprints stay), reputation and a fee buy them; sponsors sign for a few races with a goal and a bonus. Time away runs event after event.
+   Planned so: at the base a button (or a click on a building) offers N random events; the one picked starts, and the base is back when it is over.
 9. **People**: drivers, pit crew, engineers, managers: hiring, training, fatigue, wages.
 10. **The base**: a scene of its own, **where the game starts**: the team's headquarters on generated land, buildings with
     levels (workshop, simulator, wind tunnel, tyre store, offices, transport, motorhome).
@@ -57,7 +57,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   `THREE.TSL` and the add-ons in `tools/three-entry.js`, rebuilt by `tools/build_three.ps1`; never edit it.
 - `WebGPURenderer`, node materials only; WebGL 2 is the fallback (`?gl=webgl2`, what the tests run on).
 - **Colour management is on** (unlike Motherbase): colours in sRGB hex, lit in linear light, ACES at the end of `PIPE`.
-- 1 unit = 1 m, y up. Load order: `noise → biomes → trackgen → mapgen → places → city → venue → brands → bodywork → entry → race → sim → save → core → sky → plants → terrain → trackmesh → town → boats → kit → pits → stands → fences → livery → cars → beams → lights → fx → crew → action → cams → board → hud → lens → main`.
+- 1 unit = 1 m, y up. Load order: `noise → biomes → trackgen → mapgen → places → city → venue → brands → bodywork → entry → race → sim → save → career → core → sky → plants → terrain → trackmesh → town → boats → kit → pits → stands → fences → livery → cars → beams → lights → fx → crew → action → cams → board → hud → paddock → lens → main`.
 
 | File | Contents |
 |---|---|
@@ -94,6 +94,8 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 | `js/action.js` | `ACTION`: runs `RACE` and puts it on the screen |
 | `js/cams.js` | `CAMS`: the director's cameras, the player's car |
 | `js/board.js` | `BOARD`: a plain table of the race (`?board=1`), for looking into the model |
+| `js/career.js` | `CAREER`: the team between races — money, reputation, `LICENCE`, sponsors, the events offered and their forecast, the result of a race not seen (`quick`); the tables `PURSE` `REP` `SPONSOR` `TEAM0` — **pure** |
+| `js/paddock.js` | `PADDOCK`: the screen between two races, until the base |
 | `js/hud.js` | `HUD`: the television graphic over the picture — DOM, rewritten 4× a second by `morph` (only what differs); `?hud=0` hides it, the tests hide it unless they ask |
 | `js/lens.js` | `LENS`: what lies far behind the subject is out of focus |
 | `js/main.js` | scene, cameras, time of day, the loop |
@@ -136,6 +138,14 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   the shader lays it on the doors and the hood (`badge.hood` in a body's row). Digits are our own lines, not a font.
 - A car in the field (`CARS.list`): `m` its place, `steer`, `spin`, `lights`, `brake`, `off` (bits: the parts it has lost: shell, front, rear, wing, then wheels). `CARS.update` picks the grain by size on the screen.
 - No real marques: shapes, lamps and names are invented; keep them so.
+
+### The career
+- One event a page: a race ends → `GAME.over` settles it (`CAREER.settle`) and opens the paddock → `GAME.pick` saves the event with its track (`race: null`) and the page loads again on it. `PADDOCK_T` seconds untouched → `CAREER.manage` (sponsors, the licence) and `CAREER.pick`.
+- Time away (`GAME.catchUp`): the race in progress to its end, then events worked out by ratings (`CAREER.quick`), the last one raced for real after a reload, `S.log` carrying what was missed to "while you were away".
+- The forecast is the race's own sky: `CAREER.forecast` rolls what `SIM.setup` will roll (the same seed, the biome's `wx`).
+- Money has no sinks yet (people: stage 9, cars: stage 11): 3 days away ≈ licence A, $1.7M. Tune with a Node loop over `CAREER.quick`.
+- **One language: English** (the user: no other languages).
+- Free mode (`?seed ?t ?fresh`, not `?career=1`): one track, the race again and again, nothing saved — the tests and the review sheets. `?noreload`: a pick saves but does not reload.
 
 ### The HUD
 - Gaps are times: `HUD.stamp` notes when the leader passed every 20 m, the others are timed against that; a car not timed yet (after time away) is timed from the car ahead. Nothing of it is saved.
@@ -182,7 +192,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=49`.
+  (WE's CEF caches aggressively). Current: `v=50`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

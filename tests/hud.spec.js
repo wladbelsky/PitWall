@@ -43,6 +43,11 @@ test('drivers’ labels: over the cars in the picture, off when asked, the playe
   const at = () => wp.run(() => [...document.querySelectorAll('#tags .dl:not(.off)')].map(e => [e.querySelector('.bx').style.transform, e.querySelector('.ln').style.transform]));
   await wp.run(() => { CAMS.shot.T = 999; }); const b0 = await at(); await wp.sim(0.5); const b1 = await at();   // one shot: the box stands, the line follows its car
   expect(b1.length).toBeGreaterThan(0); expect(b1.some(([bx], i) => b0[i] && bx === b0[i][0])).toBe(true); expect(b1.some(([, ln], i) => b0[i] && ln !== b0[i][1])).toBe(true);
+  // never under a panel (the user: one went under the timing table): the table made as wide as half the screen, the boxes keep out of it
+  const under = () => wp.run(() => { const t = document.querySelector('#hud .tower').getBoundingClientRect(), B = [...document.querySelectorAll('#tags .dl:not(.off) .bx')].map(b => b.getBoundingClientRect()); return [B.length, B.filter(r => r.left < t.right && t.left < r.right && r.top < t.bottom && t.top < r.bottom).length]; });
+  const cover = () => wp.run(() => { const b = document.querySelector('#tags .dl:not(.off) .bx').getBoundingClientRect(), t = document.querySelector('#hud .tower'); CAMS.shot.T = 999; Object.assign(t.style, { left: b.left - 20 + 'px', top: b.top - 16 + 'px', width: b.width + 40 + 'px', height: b.height + 26 + 'px', overflow: 'hidden' }); });   // the table moved over a box, not over its car
+  await cover(); await wp.sim(1.2); const [shown, hid] = await under();   // (it slides there)
+  expect(hid, 'boxes under the table').toBe(0); expect(shown, 'labels still shown beside it').toBeGreaterThan(0); await wp.run(() => { document.querySelector('#hud .tower').style.cssText = ''; });
   await wp.run(() => wallpaperPropertyListener.applyUserProperties({ labels: { value: false } })); await wp.sim(0.6); expect((await seen()).length).toBe(0);
   await wp.run(() => wallpaperPropertyListener.applyUserProperties({ camera: { value: 'over' } })); await wp.sim(0.6);
   const o = await seen(); expect(o.length).toBe(2); expect(o.every(l => l.me)).toBe(true);

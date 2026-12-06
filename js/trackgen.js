@@ -19,7 +19,7 @@ const TG = {
   wmin: [8.4, 8.8], wmax: 19,
   wantCorners: cx => lerp(1.7, 4, cx),       // a km
   wantSlow: cx => lerp(0.16, 0.46, cx),        // the share of corners under SLOW_R
-  line: [[12, 2000], [6, 800], [3, 300]], omega: 1.25,   // the racing line's solver: [samples a step, iterations] coarse to fine; its over-relaxation
+  line: [[12, 2000], [6, 800], [3, 300], [1, 80]], omega: 1.25,   // the racing line's solver: [samples a step, iterations] coarse to fine (the last at every sample: between nodes 6 m apart the line kept the road's own bend, and a tight chicane has a radius of 13 m); its over-relaxation
   tries: 260, good: 9
 };
 const SLOW_R = 42;
@@ -176,9 +176,12 @@ function findCorners(T) {
    road, two sharp turns where one could cut from apex to apex (the user, twice). */
 function racingLine(T, margin = 1.35, room = null) {
   const { N } = T; let o = null, M = 0;
+  // how far the line may go, each side: never past what is allowed, and without the step where a kerb's room begins (the least within 8 m,
+  // then evened out over as much: the line lies along this at an apex and took its shape, a notch before every kerb)
+  const soft = side => { const r = 4, a = new Float64Array(N), b = new Float64Array(N); for (let i = 0; i < N; i++) { let m = 1e9; for (let j = -r; j <= r; j++) { const k = (i + j + N) % N; m = Math.min(m, T.w[k] / 2 - margin + (room ? room[side][k] : 0)); } a[i] = m; } for (let p = 0; p < 2; p++) { for (let i = 0; i < N; i++) { let q = 0; for (let j = -r / 2; j <= r / 2; j++) q += a[(i + j + N) % N]; b[i] = q / (r + 1); } a.set(b); } return a; }, LO = soft(0), HI = soft(1);
   for (const [st, its] of TG.line) {
     const n = Math.floor(N / st), q = new Float64Array(n), ix = new Int32Array(n), lim = new Float64Array(n), lo = new Float64Array(n);
-    for (let i = 0; i < n; i++) { ix[i] = Math.round(i * N / n) % N; lim[i] = T.w[ix[i]] / 2 - margin; lo[i] = -lim[i] - (room ? room[0][ix[i]] : 0); lim[i] += room ? room[1][ix[i]] : 0; q[i] = o ? (() => { const f = i * M / n, a = Math.floor(f) % M; return lerp(o[a], o[(a + 1) % M], f - Math.floor(f)); })() : 0; }
+    for (let i = 0; i < n; i++) { ix[i] = Math.round(i * N / n) % N; lim[i] = HI[ix[i]]; lo[i] = -LO[ix[i]]; q[i] = o ? (() => { const f = i * M / n, a = Math.floor(f) % M; return lerp(o[a], o[(a + 1) % M], f - Math.floor(f)); })() : 0; }
     const X = new Float64Array(n), Z = new Float64Array(n), rx = new Float64Array(n), rz = new Float64Array(n), h = new Float64Array(n);
     for (let i = 0; i < n; i++) { rx[i] = -T.tz[ix[i]]; rz[i] = T.tx[ix[i]]; X[i] = T.x[ix[i]] + rx[i] * q[i]; Z[i] = T.z[ix[i]] + rz[i] * q[i]; }
     const seg = j => { const k = (j + 1) % n; h[j] = Math.max(1e-3, Math.hypot(X[k] - X[j], Z[k] - Z[j])); }; for (let i = 0; i < n; i++) seg(i);
@@ -195,15 +198,18 @@ function racingLine(T, margin = 1.35, room = null) {
     o = q; M = n;
   }
   const full = new Float64Array(N); for (let i = 0; i < N; i++) { const f = i * M / N, a = Math.floor(f) % M; full[i] = lerp(o[a], o[(a + 1) % M], f - Math.floor(f)); }
-  return smoothLoop(full, 2);
+  return smoothLoop(full, 1);
 }
 /* how fast a GT car goes round: grip with a little downforce, power, brakes; two laps so the ends meet */
 const CAR = { grip: 14.4, aero: 0.0017, gripMax: 21, pow: 272, drag: 0.0006, acc: 5.8, brake: 13, brakeAero: 0.0014, vmax: 77 };
+/* The line's bend is measured where it is: from a sample to the next, hardly smoothed. Over 6 m each way and smoothed over 5 more, the short
+   tight arcs of a line cut from apex to apex were not seen: a chicane was "taken" at 96 km/h on a radius of 17 m, 41 m/s² across (the user:
+   the cars jerked through it and ran on to the grass). */
 function speedProfile(T, G = 1) {   // G: less grip in the rain
   const { N, ds, line } = T, X = new Float64Array(N), Z = new Float64Array(N), v = new Float64Array(N), thr = new Float64Array(N), brk = new Float64Array(N), seg = new Float64Array(N);
   for (let i = 0; i < N; i++) { X[i] = T.x[i] - T.tz[i] * line[i]; Z[i] = T.z[i] + T.tx[i] * line[i]; }
-  const K = new Float64Array(N), st = 3; for (let i = 0; i < N; i++) { const a = (i + N - st) % N, b = (i + st) % N, ax = X[i] - X[a], az = Z[i] - Z[a], bx = X[b] - X[i], bz = Z[b] - Z[i]; K[i] = Math.atan2(ax * bz - az * bx, ax * bx + az * bz) / ((Math.hypot(ax, az) + Math.hypot(bx, bz)) / 2); seg[i] = Math.hypot(X[(i + 1) % N] - X[i], Z[(i + 1) % N] - Z[i]); }
-  const Ks = smoothLoop(K, 2.5);
+  const K = new Float64Array(N), st = 1; for (let i = 0; i < N; i++) { const a = (i + N - st) % N, b = (i + st) % N, ax = X[i] - X[a], az = Z[i] - Z[a], bx = X[b] - X[i], bz = Z[b] - Z[i]; K[i] = Math.atan2(ax * bz - az * bx, ax * bx + az * bz) / ((Math.hypot(ax, az) + Math.hypot(bx, bz)) / 2); seg[i] = Math.hypot(X[(i + 1) % N] - X[i], Z[(i + 1) % N] - Z[i]); }
+  const Ks = smoothLoop(K, 1);
   for (let i = 0; i < N; i++) { const k = Math.abs(Ks[i]), d = k - CAR.aero; v[i] = Math.min(CAR.vmax, Math.sqrt(G * Math.min(d > 1e-5 ? CAR.grip / d : 1e6, CAR.gripMax / Math.max(k, 1e-5)))); }
   const top = Float64Array.from(v);
   for (let n = 2 * N; n > 0; n--) { const i = n % N, j = (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * seg[i] * G * (CAR.brake + CAR.brakeAero * v[j] * v[j]))); }

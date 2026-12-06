@@ -13,6 +13,22 @@ test('races are run to their end: at the speed of the track, cars neither in one
     expect(Math.min(...best), say).toBeGreaterThan(T.lap * 0.97); if (!n.sc) expect(Math.min(...best), say).toBeLessThan(T.lap * 1.04); expect(over, say).toBeLessThan(40); expect(still, say + ' standing').toBeLessThan(400); expect(off, say + ' on the grass').toBeLessThan(150); passes += n.pass || 0; stops += n.pit || 0; scs += n.sc || 0;
   } expect(passes).toBeGreaterThan(100); expect(stops).toBeGreaterThan(Math.max(2, scs * 3));   // in ten-minute races stops come from the safety car (cheap ones) and repairs: several for each safety car
 });
+/* the user, 2026-12-06 (a line cut from apex to apex had gone out): the cars jerky, now and then one on the grass. A car on the line with no
+   mistake of its own keeps near it; its place, differentiated twice, has hardly a jolt (over 45 m/s²); and a wheel is rarely far past a kerb */
+test('the cars follow the line: near it, without jolts, and not over the kerbs on to the grass', () => {
+  test.setTimeout(120000); let steps = 0, jolts = 0, dev = 0, hot = 0, far = 0, all = 0;
+  for (const seed of [3, 5, 33]) {
+    const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), { seed, mins: 6 }), H = new Map();
+    while (!R.over && R.t < 900) { RACE.step(R); for (const c of R.cars) {
+      if (c.mode !== 'race' || c.err || R.t < R.go + 30 || R.flag !== 'green') { H.delete(c.i); continue; }
+      all++; if (Math.abs(c.o) + 0.82 - T.w[c.k] / 2 - T.kerbW[c.o > 0 ? 1 : 0][c.k] > 2) far++;
+      const alone = c.to === null && c.att < 0 && Math.abs(c.D || 0) < 0.3, h = H.get(c.i) || []; h.push([c.x, c.z, alone]); if (h.length > 3) h.shift(); H.set(c.i, h); if (alone) { dev += Math.abs(c.o - RACE.at(T, T.line, c.s)); hot++; }
+      if (h.length === 3 && h[0][2] && h[1][2] && h[2][2]) { steps++; if (Math.hypot(h[2][0] - 2 * h[1][0] + h[0][0], h[2][1] - 2 * h[1][1] + h[0][1]) / RACE.dt ** 2 > 45) jolts++; }
+    } }
+  }
+  // (in these three races, then: 0.45 % of the steps a jolt, 0.35 m off the line, a wheel 2 m past a kerb 0.22 %; now 0.10 %, 0.19 m, 0.06 %)
+  expect(jolts / steps, 'jolts').toBeLessThan(0.002); expect(dev / hot, 'm off the line').toBeLessThan(0.3); expect(far / all, 'a wheel 2 m past a kerb').toBeLessThan(0.001);
+});
 /* repairs are not left to luck (the review: a short race may have no wreck at all): a car hurt mid-race comes in, is mended, goes on */
 test('a car badly hurt comes in for repairs', () => {
   test.setTimeout(60000); const p = TRACKGEN.roll(5), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(5, 26, [0.4, 0.4]), { seed: 5, mins: 30 });

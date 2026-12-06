@@ -51,6 +51,18 @@ test('a tight chicane is cut from apex to apex, and braked for', () => {
   expect(n).toBeGreaterThan(8);
 });
 
+/* the user, 2026-12-06: the cars jerked through the chicanes and ran on to the grass. The speeds were worked out from the line's bend taken
+   over 6 m and smoothed, which hid the short tight arcs of a line cut from apex to apex: 41 m/s² across where 21 was meant. The bend from a
+   sample to the next times the speed squared is what a car there needs */
+test('the speeds know the line’s own bend: nowhere far more grip than a car has', () => {
+  let worst = 0, over = 0, n = 0;
+  for (let seed = 1; seed <= 14; seed++) {
+    const T = G.TRACKGEN.build(G.TRACKGEN.roll(seed)), { N } = T, X = [], Z = []; for (let i = 0; i < N; i++) { X.push(T.x[i] - T.tz[i] * T.line[i]); Z.push(T.z[i] + T.tx[i] * T.line[i]); }
+    for (let i = 0; i < N; i++) { const a = (i + N - 1) % N, b = (i + 1) % N, ax = X[i] - X[a], az = Z[i] - Z[a], bx = X[b] - X[i], bz = Z[b] - Z[i], g = T.v[i] ** 2 * Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz) / ((Math.hypot(ax, az) + Math.hypot(bx, bz)) / 2)); worst = Math.max(worst, g); n++; if (g > 24) over++; }
+  }
+  expect(worst).toBeLessThan(50); expect(over / n).toBeLessThan(0.0025);
+});
+
 test('even the simplest circuit has a hard corner', () => { for (let seed = 1; seed <= 25; seed++) { const T = G.TRACKGEN.build({ seed, len: 5, elev: 0.3, cx: 0.05 }); expect(Math.min(...T.corners.map(c => c.R)), `seed ${seed}`).toBeLessThan(60); } });
 
 test('the land lets the road through: no ground over the asphalt, no tree on the track, no ramp too steep', () => {

@@ -63,7 +63,10 @@ const RACE = {
   },
   /* off the grid each car keeps its own lane for 60 m, then comes over to the line by where the first braking begins (the user: at once they
      went every way). launch: [o on the grid, from p, to p] */
-  grid(R, c) { c.v = 0; if (R.t > R.go + c.gone) { this.join(R, c); c.launch = [c.o, c.p + 60, Math.max(c.p + 260, R.T.race.brk0 - 40)]; } },
+  grid(R, c) { c.v = 0; if (R.t > R.go + c.gone) { this.join(R, c); c.launch = [c.o, c.p + 60, this.lanesEnd(R, c.p + 60, 200)]; } },
+  /* where the lanes end: `n` m after they begin, or at the first braking if that is further — but never far into it: with the first corner
+     close to the line the lanes ran on to its apex, and the line there is at the inside kerb */
+  lanesEnd(R, a, n) { const b = R.T.race.brk0; return Math.max(a + 60, Math.min(Math.max(a + n, b - 40), b + 30)); },
   gone() {}, out(R, c) { c.v = 0; },
 
   /* ---- on the track ---- */
@@ -140,7 +143,7 @@ const RACE = {
   loose(R, c, w, k) { this.pose(R, c); c.vx = Math.cos(c.a) * c.v; c.vz = Math.sin(c.a) * c.v; c.w = 0; c.ws = w; c.wt = 0.6; c.mode = 'free'; c.att = -1; c.err = null; c.D = 0; c.wait = 0; this.say(R, k, c); },
   /* makes a driver err at the next corner: spin off lock wide (for trying things out) */
   trip(R, c, k) { const T = R.T, C = T.corners[T.race.corner[c.k]], out = -Math.sign(C.ang); c.seen = T.race.corner[c.k]; c.err = { k, ia: k === 'off' ? C.i0 : C.ia, i1: (C.i0 + C.n + 20) % T.N, t: R.t + 30, out, q: 0.6, far: Math.min(T.w[C.ia] / 2 + 2.5, 9) }; },
-  ground(T, c) { const i = c.k, h = T.w[i] / 2, e = Math.abs(c.o) - h, P = T.pit; if (e < 0.6 + (T.kroom ? T.kroom[c.o > 0 ? 1 : 0][i] / 0.85 : 0)) return 0; if (Math.sign(c.o) === P.side && c.ss > P.a0 && c.ss < P.a1 && e < TRACKGEN.pitOut(T, c.ss)) return 0; const trap = c.o > 0 ? T.trapR[i] : T.trapL[i], tar = c.o > 0 ? T.tarR[i] : T.tarL[i]; return e < tar ? 0 : e < trap + 2 && trap > 3 ? 2 : 1; },   // 0 asphalt, 1 grass, 2 gravel
+  ground(T, c) { const i = c.k, h = T.w[i] / 2, e = Math.abs(c.o) - h, P = T.pit; if (e < 0.6 + (T.kerbW ? T.kerbW[c.o > 0 ? 1 : 0][i] : 0)) return 0; if (Math.sign(c.o) === P.side && c.ss > P.a0 && c.ss < P.a1 && e < TRACKGEN.pitOut(T, c.ss)) return 0; const trap = c.o > 0 ? T.trapR[i] : T.trapL[i], tar = c.o > 0 ? T.tarR[i] : T.tarL[i]; return e < tar ? 0 : e < trap + 2 && trap > 3 ? 2 : 1; },   // 0 asphalt, 1 grass, 2 gravel
   free(R, c, dt) {
     const T = R.T, C = Math.cos(c.a), S = Math.sin(c.a), G = c.surf = this.ground(T, c), wet = 1 - 0.22 * R.wet; let vf = c.vx * C + c.vz * S, vs = c.vz * C - c.vx * S;   // along the car, across it
     // tyres: locked they brake it, sideways they hold it more; both together no more than they can
@@ -222,7 +225,7 @@ const RACE = {
     const T = R.T, S = R.sc, P = T.pit; if (R.flag !== 'sc' && S.mode === 'pit') S.out = false;   // in its box and not wanted: it stays (else under green it went in and straight out again)
     if (R.flag === 'grid' && R.rolling) {   // the leader at the green, the safety car in: off they go, each in its lane first
       const f = R.first || R.cars[0]; if (f.p < this.green(R) || S.mode !== 'pit' && R.t < 120) return;
-      R.go = R.t; R.flag = 'green'; for (const c of R.cars) if (c.mode === 'race') c.launch = [c.launch ? c.launch[0] : c.o, c.p + 40, Math.max(c.p + 300, T.race.brk0 - 40)]; this.say(R, 'start', f); return; }
+      R.go = R.t; R.flag = 'green'; for (const c of R.cars) if (c.mode === 'race') c.launch = [c.launch ? c.launch[0] : c.o, c.p + 40, this.lanesEnd(R, c.p + 40, 260)]; this.say(R, 'start', f); return; }
     if (R.flag === 'grid') { R.lights = clamp(Math.floor(R.t - R.go + 7), 0, 5); if (R.t > R.go) { R.lights = 0; R.flag = 'green'; this.say(R, 'start', R.cars[0]); } return; }
     const f = R.first; if (R.sweep && R.t > R.sweep) { this.clean(R); R.sweep = 0; }
     if (R.flag === 'fcy' && R.t > R.clearT) { this.clean(R); R.flag = 'green'; this.say(R, 'green', f); }

@@ -77,6 +77,14 @@ for (const [name, w, h] of [['phone upright', 412, 915], ['phone sideways', 915,
   for (const [i, tab] of [[2, 'race'], [3, 'team'], [4, 'cars']]) { await wp.run(k => { document.querySelector(`#paddock [data-act=tab][data-tab=${k}]`).click(); for (let j = 0; j < 4; j++) PADDOCK.idle(); PADDOCK.draw(); }, tab); await wp.sim(tab === 'cars' ? 3 : 0.3); await page2(wp, f(i + '-' + tab)); }
   await wp.boot({ query: '?seed=9&mins=20&t=200&cam=tv&hud=1&hour=15&weather=fair' }); await wp.run(() => RACE.alarm(ACTION.R, null, 300)); await wp.sim(3); await page2(wp, f('5-race'));
 });
+/* the start lights in the HUD (… -g "start lights"): three of five lit, all out as the cars go, green at a rolling start; a desktop and a telephone */
+for (const [name, w, h] of [['start lights desktop', 1280, 720], ['start lights phone', 412, 915]]) test(name, async ({ wp }) => {
+  test.setTimeout(300000); await wp.page.setViewportSize({ width: w, height: h }); fs.mkdirSync('review', { recursive: true }); const f = n => `review/${name.replace(/ /g, '-')}-${n}.jpg`;
+  await wp.boot({ query: '?seed=7&mins=30&cam=tv&hud=1&start=standing&hour=13&weather=fair' }); const go = await wp.run(() => ACTION.R.go - ACTION.R.t);
+  await wp.sim(go - 3.5); await page2(wp, f('1-three')); await wp.sim(4); await page2(wp, f('2-out'));
+  await wp.boot({ query: '?seed=7&mins=30&cam=tv&hud=1&start=rolling&hour=13&weather=fair' }); for (let i = 0; i < 240 && (await wp.run(() => ACTION.R.flag)) === 'grid'; i++) await wp.sim(0.5);
+  await wp.sim(0.4); await page2(wp, f('3-green'));
+});
 /* the wipe between two places (… -g wipe): shutting, frame by frame in real time, at a desktop's size and a telephone's */
 for (const [name, w, h] of [['wipe desktop', 1280, 720], ['wipe phone', 412, 915]]) test(name, async ({ wp }) => {
   await wp.page.setViewportSize({ width: w, height: h }); fs.mkdirSync('review', { recursive: true });

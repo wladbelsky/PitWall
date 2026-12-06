@@ -104,6 +104,7 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 #paddock .r { display: flex; align-items: center; height: 21px; background: rgba(255,255,255,.03); } #paddock .r:nth-child(even) { background: rgba(255,255,255,.06); }
 #paddock .r .p { width: 24px; text-align: center; } #paddock .r i { width: 4px; height: 14px; margin-right: 7px; } #paddock .r .n { width: 26px; font-style: italic; font-weight: 800; }
 #paddock .r .g { flex: 1; text-align: right; color: var(--dim); padding-right: 6px; } #paddock .r .b, #paddock .r .s { display: none; }
+#paddock .r .dvr { flex: 0 1 86px; min-width: 0; padding-left: 4px; font-size: 11px; font-weight: 700; letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #paddock .r .dv3 { display: none; }   /* the driver (HUD.drv) */
 #paddock .r.me { background: linear-gradient(90deg, var(--acc) 0 3px, var(--me) 3px); } #paddock .r.me .g { color: var(--ink); }
 #paddock .gapr { height: 10px; line-height: 6px; text-align: center; color: var(--dim); }
 #paddock .money { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; } #paddock .money div, #paddock .kv { display: flex; justify-content: space-between; gap: 8px; }
@@ -190,7 +191,7 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 
 /* ---- stage 12: teams, moments, the series ---- */
 #hud .tower { width: 322px; } #hud .r .tg { width: 34px; font-size: 10px; letter-spacing: .06em; color: var(--dim); }
-#hud .r .dn { width: 88px; padding-right: 4px; font-size: 11px; font-weight: 700; letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #hud .r .dc { display: none; }   /* the driver: the surname; on a telephone its three letters */
+#hud .r .dvr { width: 88px; padding-right: 4px; font-size: 11px; font-weight: 700; letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #hud .r .dv3 { display: none; }   /* the driver: the surname; on a telephone its three letters */
 #hud .radio .m.mo b { background: #eef1f4; color: #111; } #hud .radio .m.mo { background: rgba(60, 20, 18, 0.85); }
 #hud .ban { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); white-space: nowrap; } #hud .ban span { display: block; padding: 6px 16px; background: #eef1f4; color: #111; font-size: 15px; font-weight: 800; font-style: italic; letter-spacing: .04em; border-left: 6px solid var(--acc); box-shadow: 0 2px 12px rgba(0,0,0,.4); animation: hudBan .35s ease-out; }
 @keyframes hudBan { from { transform: translateY(-8px); opacity: 0; } }
@@ -199,7 +200,15 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 #paddock .tb .r { height: 22px; } #paddock .tb .r.hd { background: none; color: var(--dim); font-size: 10px; letter-spacing: .1em; }
 /* a narrow screen: the top bar beside the order, not over it */
 #hud.narrow .top { left: 14px; transform: none; } #hud.narrow .top .brand { display: none; } #hud.narrow .tower { top: 52px; }
-#hud.narrow .ban { left: 290px; top: 56px; transform: none; white-space: normal; max-width: 340px; }
+#hud.narrow .ban { left: 350px; top: 56px; transform: none; white-space: normal; max-width: 300px; }   /* right of the order (14 + 322 px) */
+/* the start lights (js/hud.js lamps): five pairs, as on the gantry */
+#hud .lights { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); display: flex; gap: 7px; padding: 8px 10px; background: var(--slab); box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+#hud .lights[hidden] { display: none; }
+#hud .lights i { display: flex; flex-direction: column; gap: 6px; padding: 5px; background: #07090c; border-radius: 6px; }
+#hud .lights b { width: 20px; height: 20px; border-radius: 50%; background: #23272d; box-shadow: inset 0 -2px 4px rgba(0,0,0,.6); }
+#hud .lights i.on b { background: radial-gradient(circle at 40% 35%, #ff8f80, #e8231a 62%); box-shadow: 0 0 10px 2px rgba(232,35,26,.65); }
+#hud .lights.go i.on b { background: radial-gradient(circle at 40% 35%, #a6ffbd, #1fc150 62%); box-shadow: 0 0 10px 2px rgba(31,193,80,.65); }
+#hud.narrow .lights { left: 350px; transform: none; }
 
 /* ---- the wipe between two places (js/wipe.js): frames close from two corners (top left, bottom right: the user's word), the mark between
    them; the page loaded behind opens them ----
@@ -246,7 +255,7 @@ body.phone #hud .top .wx { flex: 1; min-width: 0; display: block; line-height: 2
 body.phone #hud .top .flag.end::after { inset: 3px 5px; }
 body.phone #hud .tower { top: calc(var(--st) + 32px); left: var(--sx); width: 204px; }
 body.phone #hud .r { height: 19px; } body.phone #hud .r i { height: 14px; margin-right: 6px; }
-body.phone #hud .r .p { width: 22px; } body.phone #hud .r .n { width: 24px; } body.phone #hud .r .tg { width: 26px; font-size: 9px; } body.phone #hud .r .dn { display: none; } body.phone #hud .r .dc { display: block; width: 28px; padding-left: 3px; font-size: 10px; font-weight: 700; }
+body.phone #hud .r .p { width: 22px; } body.phone #hud .r .n { width: 24px; } body.phone #hud .r .tg { width: 26px; font-size: 9px; } body.phone #hud .r .dvr { display: none; } body.phone #hud .r .dv3 { display: block; width: 28px; padding-left: 3px; font-size: 10px; font-weight: 700; }
 body.phone #hud .r .ty { width: 14px; } body.phone #hud .r .x { width: 26px; font-size: 10px; } body.phone #hud .r .x.pit { width: 22px; margin: 0 2px; }
 body.phone #hud .gapr { height: 10px; line-height: 6px; }
 body.phone #hud .map { left: auto; bottom: auto; right: var(--sr); top: calc(var(--st) + 32px); width: min(200px, calc(100vw - 236px)); height: 150px; }
@@ -258,6 +267,7 @@ body.phone #hud .card .hd { height: 24px; } body.phone #hud .card .hd i { height
 body.phone #hud .card .row { padding: 4px 8px 0; } body.phone #hud .card .row.sm { padding: 4px 8px; font-size: 10px; } body.phone #hud .card .v { width: 104px; font-size: 11px; }
 body.phone #hud .card .row .tyre { margin-right: 8px; } body.phone #hud .card .lbl { width: 26px; }
 body.phone #hud .card .st { padding: 3px 8px; font-size: 10px; }
+body.phone #hud .lights { top: 46%; transform: translate(-50%, -50%); }   /* between the order and the two cars */
 body.phone #hud .ban { display: none; }   /* a moment's banner: on a telephone it covered the picture, and the radio says it anyway (the user) */
 body.phone #hud .pop { left: var(--sx); right: var(--sr); top: var(--st); bottom: var(--sb); transform: none; display: flex; align-items: center; justify-content: center; }
 body.phone #hud .panel { min-width: 0; width: 100%; max-height: 100%; overflow-y: auto; box-sizing: border-box; padding: 12px 12px 10px; }

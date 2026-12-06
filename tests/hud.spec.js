@@ -1,12 +1,17 @@
 const { test, expect } = require('./support/harness');
 /* the HUD: the order, the player's cars, the radio, the result at the end, the time away */
 test('the HUD shows the race', async ({ wp }) => {
-  test.setTimeout(300000); const errs = []; wp.page.on('pageerror', e => errs.push(e.message)); await wp.boot({ query: '?seed=9&mins=4&t=230&cam=tv&hud=1' }); await wp.sim(2);
+  test.setTimeout(300000); const errs = []; wp.page.on('pageerror', e => errs.push(e.message)); await wp.boot({ query: '?seed=9&mins=4&t=100&cam=tv&hud=1' }); await wp.sim(2);
   const a = await wp.run(() => ({ rows: document.querySelectorAll('#hud .tower .r').length, cards: document.querySelectorAll('#hud .card').length, top: document.querySelector('#hud .top').textContent }));
   expect(a.rows).toBeGreaterThanOrEqual(10); expect(a.cards).toBe(2); expect(a.top).toContain('LAP');
+  // race control speaks when a flag comes out: under a safety car already out (the race's own) an alarm brings no new one, so on a green
+  for (let i = 0; i < 60 && (await wp.run(() => ACTION.R.flag)) !== 'green'; i++) await wp.sim(2);
+  expect(await wp.run(() => ACTION.R.flag)).toBe('green');
   await wp.run(() => { const R = ACTION.R; RACE.alarm(R, null, 300); }); await wp.sim(1); expect(await wp.run(() => HUD.radio.some(m => m.who === 'rc'))).toBe(true);
   for (let i = 0; i < 120 && !(await wp.run(() => !!HUD.res)); i++) await wp.sim(3); await wp.sim(0.5);
   expect(await wp.run(() => document.querySelectorAll('#hud .panel.result .res .r').length)).toBeGreaterThanOrEqual(10);
+  // the driver: a plain surname in the rows (they are saved), drawn in the result; the order's arrow "down" is not taken for it
+  expect(await wp.run(() => { const r = HUD.result(ACTION.R)[0]; return [/^[A-Z][A-Z' -]+$/.test(r.dn), !!document.querySelector('#hud .panel.result .res .r .dvr'), document.querySelectorAll('#hud .r .dn, #hud .r .dc').length]; })).toEqual([true, true, 0]);
   await wp.run(() => document.querySelector('#hud [data-act=close]').click()); expect(await wp.run(() => document.querySelector('#hud .panel'))).toBe(null);
   await wp.run(() => GAME.catchUp(900)); await wp.sim(0.5); expect(await wp.run(() => document.querySelector('#hud .panel.away .car') !== null)).toBe(true);
   expect(errs).toEqual([]);
@@ -86,4 +91,14 @@ test('a car that has finished has the chequered flag in the order', async ({ wp 
   await wp.run(() => { const R = ACTION.R; for (let i = 0; i < 200000 && !R.cars.some(c => c.done); i++) RACE.step(R); }); await wp.sim(0.6);
   const r = await wp.run(() => { const done = ACTION.R.cars.filter(c => c.done).length, rows = [...document.querySelectorAll('#hud .tower .r')]; return { done, flags: document.querySelectorAll('#hud .tower .x.fin').length, pit: rows.filter(e => e.querySelector('.x.fin') && e.querySelector('.x.pit')).length }; });
   expect(r.done).toBeGreaterThan(0); expect(r.flags).toBeGreaterThan(0); expect(r.flags).toBeLessThanOrEqual(r.done); expect(r.pit).toBe(0);
+});
+
+/* the start lights (the user): lit one a second with the gantry's, all out as the cars go, then gone; green at a rolling start */
+test('the start lights: one a second, out at the start, green at a rolling one', async ({ wp }) => {
+  test.setTimeout(300000); await wp.boot({ query: '?seed=7&mins=30&cam=tv&hud=1&start=standing' }); const go = await wp.run(() => ACTION.R.go - ACTION.R.t);
+  const st = () => wp.run(() => { const e = document.querySelector('#hud .lights'); return [e.hidden, e.querySelectorAll('i.on').length, e.classList.contains('go'), ACTION.R.lights || 0]; });
+  await wp.sim(go - 3.5); expect(await st()).toEqual([false, 3, false, 3]);
+  await wp.sim(4); expect((await st()).slice(0, 2)).toEqual([false, 0]); await wp.sim(1.5); expect((await st())[0]).toBe(true);
+  await wp.boot({ query: '?seed=7&mins=30&cam=tv&hud=1&start=rolling' }); for (let i = 0; i < 240 && (await wp.run(() => ACTION.R.flag)) === 'grid'; i++) await wp.sim(0.5);
+  expect((await st()).slice(0, 3)).toEqual([false, 5, true]); await wp.sim(3); expect((await st())[0]).toBe(true);
 });

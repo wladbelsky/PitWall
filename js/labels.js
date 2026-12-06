@@ -13,7 +13,7 @@
 const LABELS = {
   el: null, items: [], MAX: 4, LIFT: 44, _v: new V3(), want: [], walls: [], wT: 0,
   /* the HUD's panels, read four times a second (the radio grows and shrinks) */
-  readWalls(dt) { if ((this.wT -= dt) > 0) return; this.wT = 0.25; this.walls.length = 0; const h = document.getElementById('hud'); if (!h) return; for (const e of h.querySelectorAll('.top, .tower, .map, .radio, .mine, .pop')) { const r = e.getBoundingClientRect(); if (r.width > 2 && r.height > 2) this.walls.push({ x0: r.left - 5, y0: r.top - 5, x1: r.right + 5, y1: r.bottom + 5 }); } },
+  readWalls(dt) { if ((this.wT -= dt) > 0) return; this.wT = 0.25; this.walls.length = 0; const h = document.getElementById('hud'); if (!h) return; for (const e of h.querySelectorAll('.top, .tower, .map, .radio, .mine, .pop, .lights')) { const r = e.getBoundingClientRect(); if (r.width > 2 && r.height > 2) this.walls.push({ x0: r.left - 5, y0: r.top - 5, x1: r.right + 5, y1: r.bottom + 5 }); } },
   wall(x, y, w, h) { return this.walls.find(r => x < r.x1 && r.x0 < x + w && y < r.y1 && r.y0 < y + h); },
   /* what hides a car: a ball for each tree's crown, a box for each building (houses, the city's blocks), on a grid of 24 m made once a page;
      the land is read along the way */

@@ -28,7 +28,7 @@ function init() {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(30, 1, 1, 12000);
   hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1); scene.add(hemi);
-  sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = CFG.shadows; sun.shadow.mapSize.set(CFG.shadowMap, CFG.shadowMap); sun.shadow.camera.near = 1; sun.shadow.camera.far = 9000; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
+  sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = CFG.shadows; sun.shadow.mapSize.set(CFG.shadowMap, CFG.shadowMap); sun.shadow.camera.near = 1; sun.shadow.camera.far = 9000; sun.shadow.bias = SHADOW_BIAS; scene.add(sun, sun.target);
   csm = new THREE.CSMShadowNode(sun, { cascades: 3, maxFar: 4000, mode: 'practical', lightMargin: 900 }); csm.fade = true; sun.shadow.shadowNode = csm;
 
   const B = GAME.boot(), S = B.S, p = B.p; CFG.cars = B.ev.n;   // a race that was on goes on, on its own track; else the event picked, or a first one
@@ -66,6 +66,11 @@ function spot(out) {
   else if (name === 'boat') for (const b of MAP.boats) put(b[0], b[1], b[4], MAP.sea.y + b[3] * 0.1); else if (name === 'mast') for (const m of LIGHTS.masts) put(m.x, m.z, 0, m.y + m.h * 0.8); else if (name === 'tree') for (let j = 0; j < MAP.trees.length; j += 5) put(MAP.trees[j], MAP.trees[j + 1], MAP.trees[j + 2], groundH(MAP.trees[j], MAP.trees[j + 1]) + 4); else flat(name === 'house' ? MAP.houses : MAP.blocks);
   const p = at.sort((a, b) => a[3] - b[3])[Math.min(at.length - 1, +i)]; if (p) out.set(p[0], p[2], p[1]);
 }
+/* the shadows' offsets (the user's telephone: a car's shadow stood metres off it, and stripes lay across the road at a low sun). Every cascade
+   has the sun's shadow camera, 9000 m deep, and CSM multiplies the bias by the cascade's number: -0.0004 was 3.6, 7.2 and 10.8 m along the
+   light, and the sun at 10° drew a shadow 20 m and more away from what cast it, its near part gone. Now next to nothing along the light, and
+   along the surface's normal 1.5 of the cascade's texels: enough at any height of the sun, and it never lifts a shadow off its car */
+const SHADOW_BIAS = -0.000002, SHADOW_NB = 1.5;
 function placeCamera(dt) {
   const over = CFG.cam === 'over', see = 1350 / WEATHER.cur.haze ** 0.35; U.veil.value = over ? 0 : 1 / see; let near = 1, far = LENS.tall || over ? 12000 : see * 2.2, sh = 900, focus = 90, long = 0.1; U.haze.value = (CFG.cam === 'over' ? 0.32 : 1) * WEATHER.cur.haze * MAP.B.air; const el = (CFG.el || (CFG.cam === 'over' ? MAP.B.el : 20)) * DEG;
   if (CFG.cam === 'over') {
@@ -92,7 +97,7 @@ function placeCamera(dt) {
   const cut = !dt || camera.position.distanceToSquared(VIEW.was) > 25 || Math.abs(camera.fov - (VIEW.wasFov || camera.fov)) > 4; VIEW.was.copy(camera.position); VIEW.wasFov = camera.fov;
   // from above (the whole track, the base) the cars' shadows are too small to see: there a still view draws its shadows once in SHADOW_T s
   const live = CFG.cam === 'tv' || CFG.cam === 'heli' || CFG.cam === 'car', moved = cut || camera.position.distanceToSquared(VIEW.pre || VIEW.was) > 1e-6 || (VIEW.shT -= dt) <= 0; (VIEW.pre || (VIEW.pre = new V3())).copy(camera.position); if (moved) VIEW.shT = SHADOW_T;
-  VIEW.n++; csm.lights.forEach((l, i) => { l.shadow.autoUpdate = false; if (cut || (live || moved) && VIEW.n % (1 << i) === 0) l.shadow.needsUpdate = true; });   // moving: the near cascade every frame, the next every second, the far one every fourth
+  VIEW.n++; csm.lights.forEach((l, i) => { l.shadow.autoUpdate = false; if (cut || (live || moved) && VIEW.n % (1 << i) === 0) l.shadow.needsUpdate = true; l.shadow.normalBias = SHADOW_NB * (l.shadow.camera.right - l.shadow.camera.left) / l.shadow.mapSize.width; });   // moving: the near cascade every frame, the next every second, the far one every fourth
   VIEW.rain = CFG.cam === 'over' ? near / 11 : 1; const H = renderer.domElement.height, f = 2 * Math.tan(camera.fov / 2 * DEG); U.ppm.value = H / f; U.px.value = H / 1080;
   const fl = 2 * Math.tan(Math.max(camera.fov, CFG.lodFov) / 2 * DEG);
   camera.updateMatrixWorld(); TERRAIN.lod(camera.position, H, fl); TOWN.lod(camera.position, H / fl); KIT.see(camera.position, H / fl); CARS.update(camera.position, H / f); LABELS.update(dt);

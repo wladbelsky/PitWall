@@ -31,6 +31,26 @@ test('the width: one all the way, or wide where cars brake and narrow where they
     for (let i = 0; i < T.N; i++) { if (1 / Math.max(1e-6, Math.abs(T.k[i])) - w[i] / 2 < 2.4) throw new Error(`${at}: the inside edge folds`); if (Math.abs(w[(i + 1) % T.N] - w[i]) / T.ds > 0.16) throw new Error(`${at}: a step in the width`); } return Math.max(...w) - Math.min(...w);
   })); const a = spread(0), b = spread(0.5), c = spread(1); expect(a).toBeLessThan(4); expect(b).toBeGreaterThan(a + 1); expect(c).toBeGreaterThan(b + 1);
 });
+/* the user, twice: through a chicane the cars kept to the middle and turned sharply twice. A tight one (two corners of 50° or more, back to
+   back) is cut from apex to apex — the line near the inside kerb at both — and still braked for hard */
+test('a tight chicane is cut from apex to apex, and braked for', () => {
+  let n = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const T = G.TRACKGEN.build(G.TRACKGEN.roll(seed)), { N, ds } = T, C = T.corners;
+    // how near the line comes to the inside kerb round a corner's tightest point (the line's apex may lie a few metres from it), 1 on it
+    const inside = c => { let m = -1; for (let k = -4; k <= 4; k++) { const i = (c.ia + k + N) % N; m = Math.max(m, T.line[i] * Math.sign(c.ang) / (T.w[i] / 2 - 1.35 + T.kroom[c.ang > 0 ? 1 : 0][i])); } return m; };
+    for (let j = 0; j < C.length; j++) {
+      const a = C[j], b = C[(j + 1) % C.length], gap = ((b.ia - a.ia + N) % N) * ds;
+      if (Math.sign(a.ang) === Math.sign(b.ang) || gap > 30 || a.R > 16 || b.R > 16 || Math.min(Math.abs(a.ang), Math.abs(b.ang)) < 50 * Math.PI / 180) continue;
+      n++; const at = `seed ${seed} at ${(a.ia * ds).toFixed(0)} m`;
+      expect(inside(a), at + ': the first apex').toBeGreaterThan(0.6); expect(inside(b), at + ': the second apex').toBeGreaterThan(0.6);
+      let v = 1e9, va = 0; for (let k = -5; k < gap / ds + 5; k++) v = Math.min(v, T.v[(a.ia + k + N) % N]); for (let k = 10; k < 200 / ds; k++) va = Math.max(va, T.v[(a.ia - k + N) % N]);
+      expect(v * 3.6, at + ': through it, km/h').toBeLessThan(115); expect(va * 3.6 - v * 3.6, at + ': braked for, km/h').toBeGreaterThan(70);
+    }
+  }
+  expect(n).toBeGreaterThan(8);
+});
+
 test('even the simplest circuit has a hard corner', () => { for (let seed = 1; seed <= 25; seed++) { const T = G.TRACKGEN.build({ seed, len: 5, elev: 0.3, cx: 0.05 }); expect(Math.min(...T.corners.map(c => c.R)), `seed ${seed}`).toBeLessThan(60); } });
 
 test('the land lets the road through: no ground over the asphalt, no tree on the track, no ramp too steep', () => {

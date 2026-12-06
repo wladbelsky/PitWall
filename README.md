@@ -64,7 +64,7 @@ always asks first and keeps the career it replaces as a backup. A race under way
 
 ## For developers
 `CLAUDE.md` is the map: the plan, the files in their load order, the rules. Plain scripts, no build step; three.js r187 (WebGPU, WebGL 2
-as the fallback) is vendored. Tests: `powershell -ExecutionPolicy Bypass -File tools/test.ps1` (Playwright in Docker).
+as the fallback) is vendored. Tests: `powershell -ExecutionPolicy Bypass -File tools/test.ps1` (Playwright in Docker); GitHub Actions runs the same suite on every push (`.github/workflows/tests.yml`).
 
 ## Third-party code
 - [three.js](https://threejs.org/) (MIT) — `js/three.min.js`

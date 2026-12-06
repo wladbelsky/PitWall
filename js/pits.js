@@ -12,7 +12,7 @@ const PITS = {
   build(scene, T) {
     const P = T.pit, rng = mulberry32(T.seed ^ 0x9175), g = new THREE.Group(); scene.add(g); this.slab(g, T);
     const S = this.look = { wall: [0xe9e6de, 0xd8d4ca, 0xc9ccd0, 0xb8a890][Math.floor(rng() * 4)], mark: TEAMS_HUE[Math.floor(rng() * 5)], two: rng() < 0.82, roof: Math.floor(rng() * 3), hue: Math.floor(rng() * 15) };
-    this.along(T, P.side); KIT.open(); const dp = Math.min(PIT.deep, P.D - 18.5); for (let i = 0; i < P.n; i++) this.garage(P.s0 + i * PIT.box, i, dp, S, rng); this.roof(P, dp, S); KIT.mesh(g);
+    this.along(T, P.side); KIT.open(); const dp = Math.min(PIT.deep, P.D - 18.5); for (let i = 0; i < P.n; i++) this.garage(P.s0 + i * PIT.box, i, dp, S, rng, i === P.n - 1); this.roof(P, dp, S); KIT.mesh(g);
     KIT.open(); this.tower(P, dp, S, P.s1 + 6.4 < P.a1 - P.t * 0.4 ? P.s1 + 5.6 : P.s0 - 5.6); this.wall(T, P, S, rng); KIT.mesh(g); KIT.open(); this.netting(P); KIT.mesh(g, { mat: KIT.net(), shadow: false });
     if (P.D > 46 && !MAP.hq.length) { KIT.open(); this.paddock(P, dp, rng); KIT.mesh(g); } KIT.open(); this.gantry(T, P, S, rng); KIT.mesh(g);
   },
@@ -31,13 +31,18 @@ const PITS = {
       return c.mul(mix(float(1), float(0.5), U.wet));
     })(); const me = new THREE.Mesh(g, m); me.receiveShadow = true; me.renderOrder = -1; root.add(me);
   },
-  garage(u0, i, dp, S, rng) {
+  garage(u0, i, dp, S, rng, last) {
     const K = KIT, f = PIT.front, w = PIT.box, u = u0 + w / 2, team = TEAMS_HUE[(S.hue + (i >> 1) * 4) % 15], pale = K.c(team).map(x => lerp(x, 0.8, 0.55)), h = 3.5, deep = Math.min(7.5, dp - 2), shut = rng() < 0.16, R = KIND.room, a = u0 + 0.28, b = u0 + w - 0.28;
-    K.box(u0, 0, f + 0.3, 0.56, 4.3, 0.6, S.wall, KIND.concrete, 0, 'd'); if (i === 0) K.box(u0 + dp * 0, 0, f + dp / 2, 0.3, 4.3, dp, S.wall, KIND.concrete, 0, 'd'); K.box(u, h, f + 0.28, w, 0.8, 0.56, S.wall, KIND.plain, 0, 'rl'); K.face([[a, h + 0.12, f - 0.02], [b, h + 0.12, f - 0.02], [b, h + 0.62, f - 0.02], [a, h + 0.62, f - 0.02]], team);
+    K.box(u0, 0, f + 0.3, 0.56, 4.3, 0.6, S.wall, KIND.concrete, 0, 'd');
+    // the row's two ends: a wall behind the pillar (from it, not through it: their fronts lay in one plane), and the last garage's own pillar
+    // on its right — its wall inside begins behind one, like every other
+    const end = x => K.box(x, 0, f + 0.3 + dp / 2, 0.3, 4.3, dp - 0.6, S.wall, KIND.concrete, 0, 'db'); if (i === 0) end(u0); if (last) { K.box(u0 + w, 0, f + 0.3, 0.56, 4.3, 0.6, S.wall, KIND.concrete, 0, 'd'); end(u0 + w); }
+    K.box(u, h, f + 0.28, w, 0.8, 0.56, S.wall, KIND.plain, 0, 'rl'); K.face([[a, h + 0.12, f - 0.02], [b, h + 0.12, f - 0.02], [b, h + 0.62, f - 0.02], [a, h + 0.62, f - 0.02]], team);
     const s = this.read(u, f - 0.05); if (i % 2 === 0) K.poster([u0 + w - 0.5, h + 0.02, f - 0.05], [u0 + w + 0.5, h + 0.02, f - 0.05], 0.72, s, K.MARK.no((i >> 1) % 30 + 1), true);
     if (shut) K.face([[a, 0, f + 0.3], [b, 0, f + 0.3], [b, h, f + 0.3], [a, h, f + 0.3]], 0xb9bec2, KIND.rib, [[0, 0], [0, w], [h, w], [h, 0]]);
+    // the walls inside begin behind the pillars and the ceiling behind the fascia: in their planes they flickered (the user)
     else {   // the inside, lit: floor, walls, ceiling, what a crew needs
-      const e = f + deep; K.face([[a, 0.04, f], [b, 0.04, f], [b, 0.04, e], [a, 0.04, e]], [0.3, 0.31, 0.33], R); K.face([[a, 0, e], [b, 0, e], [b, h, e], [a, h, e]], pale, R); K.face([[a, 0, f], [a, 0, e], [a, h, e], [a, h, f]], 0xe4e6e8, R); K.face([[b, 0, f], [b, 0, e], [b, h, e], [b, h, f]], 0xe4e6e8, R); K.face([[a, h, f], [b, h, f], [b, h, e], [a, h, e]], 0x9a9ea2, R);
+      const e = f + deep; K.face([[a, 0.04, f], [b, 0.04, f], [b, 0.04, e], [a, 0.04, e]], [0.3, 0.31, 0.33], R); K.face([[a, 0, e], [b, 0, e], [b, h, e], [a, h, e]], pale, R); K.face([[a, 0, f + 0.6], [a, 0, e], [a, h, e], [a, h, f + 0.6]], 0xe4e6e8, R); K.face([[b, 0, f + 0.6], [b, 0, e], [b, h, e], [b, h, f + 0.6]], 0xe4e6e8, R); K.face([[a, h, f + 0.56], [b, h, f + 0.56], [b, h, e], [a, h, e]], 0x9a9ea2, R);
       for (const x of [-1.3, 1.3]) K.face([[u + x - 0.14, h - 0.03, f + 0.8], [u + x + 0.14, h - 0.03, f + 0.8], [u + x + 0.14, h - 0.03, e - 0.5], [u + x - 0.14, h - 0.03, e - 0.5]], 0xffffff, KIND.lamp); K.face([[a + 0.4, 1.9, e - 0.03], [b - 0.4, 1.9, e - 0.03], [b - 0.4, 3, e - 0.03], [a + 0.4, 3, e - 0.03]], team, R);
       for (let k = 0; k < 3; k++) K.box(a + 0.9 + k * 1.75, 0.04, e - 0.4, 1.5, 1.05, 0.6, k === 1 ? 0x2a2d31 : team, R, 0, 'db'); const t = rng() < 0.5 ? a + 0.5 : b - 0.5; for (let k = 0; k < 2; k++) K.rod([t, 0.04, f + 2 + k * 0.85], [t, 1.35, f + 2 + k * 0.85], 0.34, 0.34, 10, 0x1c1d20, KIND.tyre, true);
     }

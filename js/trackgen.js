@@ -19,8 +19,7 @@ const TG = {
   wmin: [8.4, 8.8], wmax: 19,
   wantCorners: cx => lerp(1.7, 4, cx),       // a km
   wantSlow: cx => lerp(0.16, 0.46, cx),        // the share of corners under SLOW_R
-  line: [[12, 4000], [6, 1600], [3, 500]], omega: 1.25,   // the racing line's solver: [samples a step, iterations] coarse to fine; its over-relaxation
-  taut: 0,                 // how taut the racing line is pulled against how little it bends (per m²): a chicane cut from apex to apex
+  line: [[12, 2000], [6, 800], [3, 300]], omega: 1.25,   // the racing line's solver: [samples a step, iterations] coarse to fine; its over-relaxation
   tries: 260, good: 9
 };
 const SLOW_R = 42;
@@ -81,8 +80,9 @@ function planPoly(base, scale, seed, cx, main) {
     if (i === main) continue;
     if (chic.has(i)) {                                           // a chicane: a quick left-right, the straight goes on beside itself — or a bus stop, back onto its line
       // two kinds (the user): a quick one, a step about the road's width, cut over the kerbs; and a tight one as at the old fast circuits — a
-      // big step in a few metres, braked for hard, no way through but round it. Which, from a draw already made (the others stay as they were)
-      const tight = (r3 * 7.13) % 1 < 0.5, s = L * lerp(0.42, 0.72, r0), d = (tight ? lerp(13, 19, r1) : lerp(7, 13, r1)) * sg, l = tight ? lerp(9, 14, r2) : lerp(14, 26, r2), R = tight ? lerp(11, 14, r3) : lerp(12, 22, r3);
+      // big step in a few metres, braked for hard (~230 km/h to ~90), cut from apex to apex but no way through. Which, from a draw already made
+      // (the others stay as they were)
+      const tight = (r3 * 7.13) % 1 < 0.5, s = L * lerp(0.42, 0.72, r0), d = (tight ? lerp(17, 23, r1) : lerp(7, 13, r1)) * sg, l = tight ? lerp(7, 11, r2) : lerp(14, 26, r2), R = tight ? lerp(11, 13, r3) : lerp(12, 22, r3);
       if (r2 < 0.45 || L < 560) { at(s, 0, R, 'chicane'); at(s + l, d, R, 'chicane'); if (L - s - l > 90) at(s + l + 60, d * 0.97, 400); }
       else { const m = lerp(34, 60, r1); at(s, 0, R, 'chicane'); at(s + l, d, R, 'chicane'); at(s + l + m, d, R, 'chicane'); at(s + 2 * l + m, 0, R, 'chicane'); }
     } else if (L > 420 && folds < maxFolds && r0 < lerp(0.1, 0.6, cx)) {   // a fold: off the edge, round a hairpin and back
@@ -170,17 +170,27 @@ function findCorners(T) {
 }
 /* ---- the racing line: the offset of least bending within the track, coarse to fine; room: [left, right] metres more where a kerb may be
    run over (`TRACKGEN.kerbRoom`) ---- */
+/* The bending is the line's own curvature: how its unit tangent turns, a step to the next (each step its own length, `h`). Plain second
+   differences of the points (as it was) also counted how the points crowd together on the inside of a corner, where every step along the
+   middle is a shorter one beside it: that cost kept the line off the inside of every tight corner, and in a chicane in the middle of the
+   road, two sharp turns where one could cut from apex to apex (the user, twice). */
 function racingLine(T, margin = 1.35, room = null) {
   const { N } = T; let o = null, M = 0;
   for (const [st, its] of TG.line) {
     const n = Math.floor(N / st), q = new Float64Array(n), ix = new Int32Array(n), lim = new Float64Array(n), lo = new Float64Array(n);
     for (let i = 0; i < n; i++) { ix[i] = Math.round(i * N / n) % N; lim[i] = T.w[ix[i]] / 2 - margin; lo[i] = -lim[i] - (room ? room[0][ix[i]] : 0); lim[i] += room ? room[1][ix[i]] : 0; q[i] = o ? (() => { const f = i * M / n, a = Math.floor(f) % M; return lerp(o[a], o[(a + 1) % M], f - Math.floor(f)); })() : 0; }
-    const X = new Float64Array(n), Z = new Float64Array(n), rx = new Float64Array(n), rz = new Float64Array(n), mu = TG.taut * (st * T.ds) ** 2;
+    const X = new Float64Array(n), Z = new Float64Array(n), rx = new Float64Array(n), rz = new Float64Array(n), h = new Float64Array(n);
     for (let i = 0; i < n; i++) { rx[i] = -T.tz[ix[i]]; rz[i] = T.tx[ix[i]]; X[i] = T.x[ix[i]] + rx[i] * q[i]; Z[i] = T.z[ix[i]] + rz[i] * q[i]; }
+    const seg = j => { const k = (j + 1) % n; h[j] = Math.max(1e-3, Math.hypot(X[k] - X[j], Z[k] - Z[j])); }; for (let i = 0; i < n; i++) seg(i);
     for (let it = 0; it < its; it++) for (let i = 0; i < n; i++) {
-      const a = (i + n - 2) % n, b = (i + n - 1) % n, c = (i + 1) % n, d = (i + 2) % n;
-      const gx = (4 * (X[b] + X[c]) - X[a] - X[d] + mu * (X[b] + X[c])) / (6 + 2 * mu) - X[i], gz = (4 * (Z[b] + Z[c]) - Z[a] - Z[d] + mu * (Z[b] + Z[c])) / (6 + 2 * mu) - Z[i];   // the point that bends the line least and keeps it taut, its neighbours held
-      const v = clamp(q[i] + (gx * rx[i] + gz * rz[i]) * TG.omega, lo[i], lim[i]); q[i] = v; X[i] = T.x[ix[i]] + rx[i] * v; Z[i] = T.z[ix[i]] + rz[i] * v;
+      // the three turns of the tangent that point i is part of (at b, i, c), each weighed by the length it stands for (∫κ² ds); the point that
+      // makes them least, its neighbours and the steps' lengths held; then along the normal only, inside the road
+      const a = (i + n - 2) % n, b = (i + n - 1) % n, c = (i + 1) % n, d = (i + 2) % n, hA = h[a], hB = h[b], hC = h[i], hD = h[c];
+      const wa = 2 / (hA + hB), wb = 2 / (hB + hC), wc = 2 / (hC + hD), ka = 1 / hB, kb = 1 / hC + 1 / hB, kc = 1 / hC, sw = wa * ka * ka + wb * kb * kb + wc * kc * kc;
+      const sx = wa * ka * (-X[b] / hB - (X[b] - X[a]) / hA) - wb * kb * (X[c] / hC + X[b] / hB) + wc * kc * ((X[d] - X[c]) / hD - X[c] / hC);
+      const sz = wa * ka * (-Z[b] / hB - (Z[b] - Z[a]) / hA) - wb * kb * (Z[c] / hC + Z[b] / hB) + wc * kc * ((Z[d] - Z[c]) / hD - Z[c] / hC);
+      const gx = -sx / sw - X[i], gz = -sz / sw - Z[i];
+      const v = clamp(q[i] + (gx * rx[i] + gz * rz[i]) * TG.omega, lo[i], lim[i]); q[i] = v; X[i] = T.x[ix[i]] + rx[i] * v; Z[i] = T.z[ix[i]] + rz[i] * v; seg(b); seg(i);
     }
     o = q; M = n;
   }
@@ -272,7 +282,7 @@ const TRACKGEN = {
     const speeds = () => T.corners.forEach((c, n) => { c.no = n + 1; c.v = T.v[c.ia]; c.s = c.ia * ds; let va = 0; for (let k = 0; k < 130 / ds; k++) va = Math.max(va, T.v[(c.i0 - k + N) % N]); c.va = va; c.kind = c.R < 24 && Math.abs(c.ang) > 100 * DEG ? 'hairpin' : c.R < SLOW_R ? 'slow' : c.R < 110 ? 'medium' : 'fast'; }); speeds();
     // the kerbs lie where the line came to the edge; then the line again with two wheels over them, as drivers cut a chicane (the user: they
     // took each of its corners), and the speeds again. The kerbs stay where they were laid, the land and the rest are not touched
-    this.kerbs(T, rng); T.kroom = this.kerbRoom(T); T.line = racingLine(T, 1.35, T.kroom); Object.assign(T, speedProfile(T)); speeds(); this.runoff(T, rng, street);
+    this.kerbs(T, rng); [T.kroom, T.kerbW] = this.kerbRoom(T); T.line = racingLine(T, 1.35, T.kroom); Object.assign(T, speedProfile(T)); speeds(); this.runoff(T, rng, street);
     this.pits(T); this.passing(T);
     T.runL = smoothLoop(T.runL, 12 / ds); T.runR = smoothLoop(T.runR, 12 / ds);
   },
@@ -312,13 +322,16 @@ const TRACKGEN = {
   /* how far past the edge a car's middle may go over a kerb, each side ([left, right]): 0.85 of the kerb, eased in and out over 8 m — the inner
      wheels on it, the outer ones on the track */
   /* only where a driver would put the wheels there: round a corner's apex on the inside, and after it on the outside, the way out (the user:
-     along the whole of a long bend the line rode the kerb, as on a rail) */
+     along the whole of a long bend the line rode the kerb, as on a rail). → [T.kroom, T.kerbW]: that room, and the kerb's own width
+     everywhere it lies (a car pushed onto it mid-bend is on a kerb, not on the grass) */
   kerbRoom(T) {
     const { N, ds } = T, K = [new Float32Array(N), new Float32Array(N)], e = 4, M = [new Float32Array(N), new Float32Array(N)];
     for (const c of T.corners) { const ins = c.ang > 0 ? 1 : 0, a = Math.round(Math.max(10, c.n * ds * 0.25) / ds), x = Math.round((c.n * ds * 0.5 + 25) / ds); for (let k = -a; k <= a; k++) M[ins][(c.ia + k + N) % N] = 1; for (let k = Math.round(c.n * 0.15); k <= x; k++) M[1 - ins][(c.ia + k + N) % N] = 1; }
     for (const m of [0, 1]) M[m] = smoothLoop(M[m], 3);
-    for (const k of T.kerbs) { const s = k.side > 0 ? 1 : 0, A = K[s]; for (let j = 0; j <= k.n; j++) { const i = (k.i0 + j) % N; A[i] = Math.max(A[i], k.wide * 0.85 * smoothstep(0, e, j) * smoothstep(0, e, k.n - j) * Math.min(1, M[s][i])); } }
-    return K;
+    // W: the kerb as it lies, all of it (a wheel stands on it, a car on it is not off: RACE.ground, ACTION.high); K: as far as the line goes
+    const W = [new Float32Array(N), new Float32Array(N)];
+    for (const k of T.kerbs) { const s = k.side > 0 ? 1 : 0; for (let j = 0; j <= k.n; j++) { const i = (k.i0 + j) % N, q = k.wide * smoothstep(0, e, j) * smoothstep(0, e, k.n - j); W[s][i] = Math.max(W[s][i], q); K[s][i] = Math.max(K[s][i], q * 0.85 * Math.min(1, M[s][i])); } }
+    return [K, W];
   },
   /* kerbs lie where the cars put their wheels: where the racing line comes to the edge of the track at a corner */
   kerbs(T, rng) {
@@ -349,8 +362,10 @@ const TRACKGEN = {
     for (let i = 0; i < N; i++) { const r = Math.abs(T.k[i]) > 1 / 130 ? Math.max(5, 0.62 / Math.abs(T.k[i]) - T.w[i] / 2) : 99, A = T.k[i] > 0 ? [T.runR, T.trapR, T.tarR] : [T.runL, T.trapL, T.tarL]; A[0][i] = Math.min(A[0][i], r); A[1][i] = Math.min(A[1][i], r - 4); A[2][i] = Math.min(A[2][i], r - 4); }
     for (const k of ['trapL', 'trapR', 'tarL', 'tarR']) { const a = smoothLoop(T[k], 7 / ds); for (let i = 0; i < N; i++) a[i] = a[i] < 5 ? a[i] * 2 - 5 : a[i]; T[k] = a; }   // a strip too thin to stop anything is none
   },
+  /* the circuit's outline alone, its start line at sample 0 and its corners — no widths, line or speeds (the paddock's small maps) */
+  outline(p) { const T = this.plan(p.seed, p.len, p.cx); this.start(T); return T; },
   build(p) {
-    const T = this.plan(p.seed, p.len, p.cx); this.start(T); const vary = p.vary === undefined ? this.vary(p.seed) : p.vary; this.dress(T, p.seed, !!(p.biome && BIOMES[p.biome].street), vary);
+    const T = this.outline(p), vary = p.vary === undefined ? this.vary(p.seed) : p.vary; this.dress(T, p.seed, !!(p.biome && BIOMES[p.biome].street), vary);
     T.seed = p.seed; T.params = { seed: p.seed, len: p.len, elev: p.elev, cx: p.cx, vary };
     return T;
   },

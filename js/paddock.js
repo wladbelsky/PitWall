@@ -23,12 +23,12 @@ const PADDOCK = {
   below() { if (!this.el || !document.body.classList.contains('phone')) return; const S = this.el.querySelector('.strip'), y = S.offsetTop + S.offsetHeight + 6; if (y !== this.y) { this.y = y; this.el.style.setProperty('--top', y + 'px'); } },
   update(dt) { if ((this.it = (this.it || 0) + dt) > 0.25) { this.it = 0; this.idle(); } if (!this.on || GAME.leaving) return; this.place(); if (CFG.manager !== 'off') GAME.waitT -= dt; if (GAME.waitT <= 0) { const O = GAME.offer; if (CFG.manager === 'all') CAREER.manage(GAME.team, Date.now()); GAME.pick(O.indexOf(CAREER.pick(GAME.team, O))); return; } if ((this.sureT -= dt) <= 0) this.sure = 0; if ((this.t -= dt) <= 0) { this.t = 0.5; this.draw(); } },
 
-  /* the lap of an event, small: its track is laid out once (a tenth of a second), not saved */
+  /* the lap of an event, small: its outline is laid out once (TRACKGEN.outline, ~60 ms: no racing line), not saved */
   lap(ev) { return ev.T || null; },
   /* one event's lap a call (ACTION.step calls it while the result is up, PADDOCK.update while the panel is): no frame waits for all */
   idle() { const O = GAME.offer; if (!O || GAME.leaving) return; const ev = O.find(e => !e.T); if (ev) { this.build1(ev); if (this.on) this.t = 0; } },
   build1(ev) {
-    if (!ev.T) { const T = TRACKGEN.build(ev.track); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.x[i]); x1 = Math.max(x1, T.x[i]); z0 = Math.min(z0, T.z[i]); z1 = Math.max(z1, T.z[i]); }
+    if (!ev.T) { const T = TRACKGEN.outline(ev.track); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.x[i]); x1 = Math.max(x1, T.x[i]); z0 = Math.min(z0, T.z[i]); z1 = Math.max(z1, T.z[i]); }
       const k = Math.min(150 / (x1 - x0), 84 / (z1 - z0)), ox = (170 - (x1 - x0) * k) / 2 - x0 * k, oz = (96 - (z1 - z0) * k) / 2 - z0 * k; let d = ''; for (let i = 0; i < T.N; i += 3) d += (i ? 'L' : 'M') + (T.x[i] * k + ox).toFixed(1) + ' ' + (T.z[i] * k + oz).toFixed(1);
       Object.defineProperty(ev, 'T', { value: { d: d + 'Z', km: T.L / 1000, turns: T.corners.length, sx: T.x[0] * k + ox, sz: T.z[0] * k + oz }, enumerable: false, configurable: true }); }
     return ev.T;

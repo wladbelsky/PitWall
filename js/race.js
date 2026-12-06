@@ -7,6 +7,7 @@
    `to` a place on the road it wants: that is how it attacks, yields and avoids. A car that slides is a free body in the world until it stands still.
    Flags: R.flag green | fcy (everybody slowly, the gaps stay) | sc (safety car) | in (it comes in at the end of this lap) | end (the race is over).
    R.ev: what happened, newest last: { t, k, a, b, s } — pass touch spin off hit part out pit fcy sc in green start end.                          */
+const TIE_W = 8;   // rad/s: how fast a car's tie to the line's movement follows what it should be (RACE.race)
 const RACE = {
   dt: 0.04, PARTS: { front: 1, rear: 2, wing: 3, wheel: 4 },   // parts are the bits of `off` (CARS.PART); wheels 4 … 7: front right, front left, rear right, rear left
   K: { slip: 1, spin: 0.55, hit: 0.5 },                             // how often drivers make mistakes: ×1 a lively race
@@ -70,14 +71,14 @@ const RACE = {
   gone() {}, out(R, c) { c.v = 0; },
 
   /* ---- on the track ---- */
-  join(R, c, u = 0) { c.mode = 'race'; c.D = c.o - this.at(R.T, R.T.line, c.s); c.u = u; c.itch = 0; c.al = 0; c.tie = undefined; },
+  join(R, c, u = 0) { c.mode = 'race'; c.D = c.o - this.at(R.T, R.T.line, c.s); c.u = u; c.itch = 0; c.al = 0; c.tie = undefined; c.tr = 0; },
   /* across the road. r: where the car should be, r1 r2 how that place itself moves (m/s, m/s²): it goes with it, and steers for it with no more than A m/s² — so its way has no corners in it. u: how fast it crosses */
   /* across the road: towards r, which itself moves at r1 and changes at r2. How fast a car may cross: 0.3 of its speed by itself, and as fast
      as what it follows does — the line through a tight chicane crosses the road at up to 40° (the user: held to 0.3 the cars fell a metre
      and more behind it, then jerked after it and over the kerb on to the grass) */
   /* (the step by the mean of the speed across before and after it: by the new one alone a car fell 7 cm a step behind a line that bends as
      in a tight chicane, a metre in all, and took another, sharper way through) */
-  steer(c, dt, r, r1, r2, A, k = 2.1) { const m = Math.max(0.3 * c.v + 0.25, Math.min(Math.abs(r1) * 1.1 + 0.25, 0.8 * c.v), Math.abs(c.u) - 14 * dt, c.wait > 0 && c.v < 4 ? 0.9 : 0);   // (a limit that falls — the car leaves the line for a rival — takes the speed across down at 14 m/s², not at once)
+  steer(c, dt, r, r1, r2, A, k = 2.1) { const m = Math.max(0.3 * c.v + 0.25, Math.min(Math.abs(r1) * 1.1 + 0.25, 0.8 * c.v), Math.min(Math.abs(c.u) - 14 * dt, 0.8 * c.v + 0.25), c.wait > 0 && c.v < 4 ? 0.9 : 0);   // (a limit that falls — the car leaves the line for a rival — takes the speed across down at 14 m/s², not at once; never more than the car's speed allows: one that stopped kept moving sideways)
     const u0 = c.u; c.u = clamp(c.u + (r2 + clamp(k * k * (r - c.o) + 2 * k * (r1 - c.u), -A, A)) * dt, -m, m); c.o += (u0 + c.u) / 2 * dt; c.h = lerp(c.h || 0, Math.asin(clamp(c.u / Math.max(c.v, 2.5), -0.9, 0.9)), 1 - Math.pow(0.5, dt / this.dt)); },
   race(R, c, dt) {
     const T = R.T, Q = T.race, i = c.k, L = T.L, w = T.w[i] / 2, line = this.at(T, T.line, c.s), K = T.K[i], yellow = R.flag === 'sc' || R.flag === 'in' || R.flag === 'fcy', calm = yellow || R.flag === 'end' || R.flag === 'grid' || c.sc, vp = lerp(this.at(T, T.v, c.s), this.at(T, Q.vw, c.s), R.wet);
@@ -116,17 +117,27 @@ const RACE = {
     //       bend, the slope again by how `al` changes, and how the tie does. (Only a car alone on the line did: with a rival beside it in a
     //       chicane, where the line crosses the road at 40°, it was left to go on as it went, over the next apex and on to the grass — the
     //       user.) Not a car that makes for a place of its own (`c.to`: round a wreck, at a rival, out of a faster car's way, the lanes of
-    //       a start): tied to the line as well those ran into one another, half as many spins again. The tie changes no faster than moves
-    //       the car across at 20 m/s² (a rival comes beside from one step to the next), 8 a second at the most
+    //       a start): tied to the line as well those ran into one another, half as many spins again. The tie follows what it should be as a
+    //       critically damped spring (TIE_W): a rival comes beside from one step to the next, and a tie held to a rate of change by a limit
+    //       jolted the car as the limit took hold and let go (the user: cars jerking through a chicane)
     const was = c.p, n = Math.abs(T.k[i] * c.o) > 0.25 || Math.abs(c.u) > 0.3 * c.v ? 3 : Math.abs(T.k[i] * c.o) > 0.1 || Math.abs(c.u) > 0.15 * c.v ? 2 : 1, h = dt / n, A = (beside ? 11 : 7.5) * g; let ln = line;
     for (let q = 0; q < n; q++) {
       const al = Math.sqrt(Math.max(c.v * c.v - c.u * c.u, 0.3 * c.v * c.v)) / Math.max(0.5, 1 - this.at(T, T.k, c.s) * c.o), al0 = c.al || al; c.al = al; c.p += al * h; this.fix(R, c);
-      let r1 = 0, r2 = 0, tq = tie; if (c.to === null) { const sl = this.at(T, Q.slope, c.s), t0 = c.tie === undefined ? tie : c.tie, rate = Math.min(8, 20 / (Math.abs(sl * al) + 0.1)) * h; tq = t0 + clamp(tie - t0, -rate, rate); r1 = sl * al * tq; r2 = (this.at(T, Q.bend, c.s) * al * al + sl * clamp((al - al0) / h, -150, 150)) * tq + sl * al * (tq - t0) / h; const l1 = this.at(T, T.line, c.s); want += (l1 - ln) * tq; ln = l1; } else tq = 0; c.tie = tq;
+      let r1 = 0, r2 = 0, tq = tie; if (c.to === null) { const sl = this.at(T, Q.slope, c.s), w = TIE_W; if (c.tie === undefined) { c.tie = tie; c.tr = 0; } c.tr += (w * w * (tie - c.tie) - 2 * w * c.tr) * h; c.tie = clamp(c.tie + c.tr * h, 0, 1); if (c.tie === 0 || c.tie === 1) c.tr = 0; tq = c.tie; r1 = sl * al * tq; r2 = (this.at(T, Q.bend, c.s) * al * al + sl * clamp((al - al0) / h, -150, 150)) * tq + sl * al * c.tr; const l1 = this.at(T, T.line, c.s); want += (l1 - ln) * tq; ln = l1; } else { c.tie = 0; c.tr = 0; }
       this.steer(c, h, want, r1, r2, A, beside ? 2.8 : 2.1);
     }
     this.lapped(R, c, was); if (c.mode !== 'race') return;
-    c.st = lerp(c.st, clamp(T.K[c.k] * 2.8 + (c.v > 3 ? clamp(want - c.o, -1, 1) * 0.02 : 0), -0.5, 0.5), 0.35); c.ay = c.v * c.v * T.K[c.k]; this.pose(R, c); c.surf = Math.abs(c.o) > w + 0.6 + (c.o > 0 ? kr : kl) ? 1 : 0;
+    c.st = lerp(c.st, clamp(T.K[c.k] * 2.8 + (c.v > 3 ? clamp(want - c.o, -1, 1) * 0.02 : 0), -0.5, 0.5), 0.35); c.ay = c.v * c.v * T.K[c.k]; this.pose(R, c); this.head(R, c); c.surf = Math.abs(c.o) > w + 0.6 + (c.o > 0 ? kr : kl) ? 1 : 0;
     const P = T.pit; if (pits) { c.att = -1; if (c.ss > P.a0 - 2) { c.mode = 'pit'; c.pit = 0; c.hold = c.sc ? 1e9 : c.call ? c.call.hold : 12; this.slot(R, c); if (!c.sc) this.say(R, 'pit', c); } }
+  },
+  /* where a racing car points (the user: in a chicane the cars jerked). Its heading is the road's at its place and its angle to the road,
+     asin(u/v). Deep in a tight corner and crossing the road steeply the two run at 150°/s and more, against each other, and the car's
+     itself is slow: smoothing the angle to the road (it was) put a step's lag on one of them, the drawn heading led the path by 0.2 s and
+     jumped a step to the next. So the angle without lag, and the heading smoothed in the world (half a step's way, as the angle was): a
+     touch from a rival still turns it softly. A car hardly moving turns no faster than on a radius of 3 m (one in a pile-up swung ±60°) */
+  head(R, c) {
+    const tg = c.a - (c.h || 0) + Math.asin(clamp(c.u / Math.max(c.v, 2.5), -0.9, 0.9)), y = (c.v / 3 + 0.15) * this.dt;
+    c.a = c.hwT !== undefined && R.t - c.hwT < 1.5 * this.dt ? c.hw + clamp(angleWrap(tg - c.hw) * 0.5, -y, y) : tg; c.hw = c.a; c.hwT = R.t;
   },
   /* what the driver is up to: attack, yield, avoid, or just the line */
   plan(R, c, dt, q) {
@@ -135,13 +146,16 @@ const RACE = {
     const stop = q.wreck || (f && f.mode === 'race' && f.v < 5 && fg < 30 && R.t > R.go + 20 ? f : null); if (stop) { const sg = stop.o > 0 ? -1 : 1; go(clamp(stop.o + sg * 3.4, -w + 1.1, w - 1.1)); c.wait = 1; return; }   // round a car that stands in the road
     if (R.flag === 'grid' && c.launch) { go(c.launch[0]); return; }   // a rolling start's formation: two by two
     if (c.launch) { const L0 = c.launch; if (calm || c.p >= L0[2] || R.t > R.go + 60) c.launch = null; else { go(lerp(L0[0], line, smoothstep(L0[1], L0[2], c.p))); return; } }   // the start: its lane, then over to the line
-    if (calm) { c.att = -1; c.itch = 0; c.D *= Math.exp(-dt * 0.9); return; }
+    // an offset from the line (after a move, a mistake) fades as it did, and faster where the line itself crosses the road: through a tight
+    // chicane the line goes from one edge to the other, and a car kept 4 m beside it was pressed to an edge or dragged across (the user:
+    // the cars jerked; 15 % of the time in tight chicanes, 2 % before the line cut them)
+    const fade = Math.abs(this.at(T, T.race.slope, c.s)) * c.v / 3; if (calm) { c.att = -1; c.itch = 0; c.D *= Math.exp(-dt * (0.9 + fade)); return; }
     if (q.chase && q.cg < 26 && q.chase.p - c.p > S * 0.55 && q.chase.mode === 'race') { const sg = line > 0 ? -1 : 1; go(clamp(line + sg * 3, -w + 1.2, w - 1.2)); c.itch = 0; c.att = -1; c.slow = 1; return; }   // blue flags
     if (mine) {
       const g = this.apart(T, c.s, mine.s), past = g < -7, lost = g > 24 || c.attT < 0 && g > 3 || mine.mode !== 'race'; if (past || lost) { c.att = -1; c.itch = past ? 0 : -2.5; return; }
       const room = w - 1.08, to = clamp(mine.o + c.side * 2.75, -room, room); if (Math.abs(to - mine.o) < 2.25 && Math.abs(g) > 6) { c.att = -1; c.itch = -1.5; return; } go(to); return;
     }
-    c.D *= Math.exp(-dt * 0.8); if (!f || fg > 22 || f.mode !== 'race') { c.itch = Math.max(0, c.itch - dt * 0.3); return; }
+    c.D *= Math.exp(-dt * (0.8 + fade)); if (!f || fg > 22 || f.mode !== 'race') { c.itch = Math.max(0, c.itch - dt * 0.3); return; }
     // stuck behind somebody: it itches, the more the faster one could go; then a move where there is room for one
     c.itch += dt * (0.18 + clamp(q.vfree - f.v, 0, 8) * 0.16 + (f.slow ? 2 : 0)); if (c.itch < lerp(2.6, 0.7, c.nerve)) return; const to = this.ahead(T, c.k, C.i0), near = to * T.ds < 260 || C.n * T.ds > 0 && to > T.N / 2; if (T.w[c.k] < 10.2 || Math.abs(q.K) > 0.012) return;
     if (!(near && C.pass > 0.3 || q.vfree > f.v + 1.2 && Math.abs(q.K) < 0.004)) return; const inside = Math.sign(C.ang), room = w - 1.08, can = sg => Math.abs(clamp(f.o + sg * 2.75, -room, room) - f.o) > 2.35; const sg = can(inside) ? inside : can(-inside) && this.rnd(R) < 0.4 ? -inside : 0; if (!sg) return;

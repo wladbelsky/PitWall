@@ -11,8 +11,9 @@ test('a long race: everybody stops for fuel and tyres, never runs dry, hands the
 test('rain: slicks come off for rain tyres', () => { test.setTimeout(60000); const T = track(14), R = race(T, 14, { mins: 40 }); R.w.plan = [[0, 'clear'], [600, 'storm']]; SIM.ahead(R, 1500); const on = R.cars.filter(c => c.mode === 'race'); expect(on.filter(c => c.tyre === 'W').length / on.length).toBeGreaterThan(0.8); });
 test('the race worked out lap by lap goes as fast as the one on the screen', () => {
   test.setTimeout(90000); const T = track(3), a = race(T, 3, { mins: 20 }), b = race(T, 3, { mins: 20 }), K = RACE.K, alarm = RACE.alarm; RACE.K = { slip: 0, spin: 0, hit: 0 }; RACE.alarm = () => {}; try { for (let i = 0; i < 600 / RACE.dt; i++) RACE.step(a); SIM.ahead(b, 600 - b.t); } finally { RACE.K = K; RACE.alarm = alarm; }   // nobody errs and no flag is shown (a touch can still shed a part): it is the speed that is compared, not who met a safety car
-  const lead = R => R.cars.reduce((m, c) => Math.max(m, c.p), 0), mean = R => R.cars.filter(c => c.mode === 'race').reduce((s, c) => s + c.p, 0) / R.cars.filter(c => c.mode === 'race').length;
-  expect(Math.abs(lead(b) / lead(a) - 1)).toBeLessThan(0.03); expect(Math.abs(mean(b) / mean(a) - 1)).toBeLessThan(0.04);
+  // the mean over the cars that on the screen lost no part and made no stop (a touch can still cost a wing and a stop for it: luck, not speed)
+  const lead = R => R.cars.reduce((m, c) => Math.max(m, c.p), 0), fair = a.cars.map((c, i) => c.mode === 'race' && b.cars[i].mode === 'race' && !c.stops && !c.off), mean = R => R.cars.filter((c, i) => fair[i]).reduce((s, c) => s + c.p, 0) / fair.filter(Boolean).length;
+  expect(fair.filter(Boolean).length).toBeGreaterThan(8); expect(Math.abs(lead(b) / lead(a) - 1)).toBeLessThan(0.03); expect(Math.abs(mean(b) / mean(a) - 1)).toBeLessThan(0.04);
   for (const c of b.all) expect(Number.isFinite(c.x + c.z + c.o)).toBe(true); const on = b.cars.filter(c => c.mode === 'race'); for (const c of on) for (const d of on) if (c !== d) expect(Math.abs(RACE.apart(T, c.s, d.s)) > 6 || Math.abs(c.o - d.o) > 2).toBe(true);
   for (let i = 0; i < 30 / RACE.dt; i++) RACE.step(b); expect(b.cars.filter(c => c.mode === 'race').length).toBeGreaterThan(20);   // and the screen goes on from there
 });

@@ -1,7 +1,7 @@
 // The race without a screen, in Node: js/race.js is pure
 const fs = require('fs'), path = require('path'); const { test, expect } = require('@playwright/test');
 const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue', 'brands', 'bodywork', 'entry', 'race', 'sim'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join(String.fromCharCode(10)), M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in a race'); };
-const { TRACKGEN, MAP, ENTRY, RACE } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE };')(M);
+const { TRACKGEN, MAP, ENTRY, RACE, angleWrap } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE, angleWrap };')(M);
 function run(seed, mins, wet = 0, start) {
   const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), { seed, mins, wet, start }), n = {}; let over = 0, still = 0, off = 0, sum = 0; const say = RACE.say; RACE.say = function (R, k, ...a) { n[k] = (n[k] || 0) + 1; return say.call(this, R, k, ...a); };
   try { for (let i = 0; !R.over && R.t < mins * 60 + 900; i++) { RACE.step(R); if (i % 25) continue; for (const a of R.cars) { sum += a.x + a.z; if (a.mode === 'race' && a.v < 2 && R.t > R.go + 15) still++; if (a.mode === 'race' && !a.err && Math.abs(a.o) > T.w[a.k] / 2 + 0.8 + (T.kerbW ? T.kerbW[a.o > 0 ? 1 : 0][a.k] : 0)) off++; for (const b of R.cars) if (a.i < b.i && a.mode === 'race' && b.mode === 'race' && Math.abs(RACE.apart(T, a.s, b.s)) < 4 && Math.abs(a.o - b.o) < 1.4) over++; } } } finally { RACE.say = say; }
@@ -28,6 +28,20 @@ test('the cars follow the line: near it, without jolts, and not over the kerbs o
   }
   // (in these three races, then: 0.45 % of the steps a jolt, 0.35 m off the line, a wheel 2 m past a kerb 0.22 %; now 0.10 %, 0.19 m, 0.06 %)
   expect(jolts / steps, 'jolts').toBeLessThan(0.002); expect(dev / hot, 'm off the line').toBeLessThan(0.3); expect(far / all, 'a wheel 2 m past a kerb').toBeLessThan(0.001);
+});
+/* the user, 2026-12-06: through a chicane a car jerked. A car alone, without mistakes, round ten circuits: its heading (what the screen
+   turns the body by) changes its rate of turning by more than 25°/s from a step to the next almost never — 0.106 % of the steps when the
+   line first cut the chicanes (its angle to the road smoothed with a step's lag, against a road that turns at 150°/s under it), 0.007 % now */
+test('a car alone turns smoothly: no jolt in its heading, in tight chicanes too', () => {
+  test.setTimeout(180000); const dare = RACE.dare; RACE.dare = () => {}; let n = 0, kinks = 0;
+  try {
+    for (let seed = 1; seed <= 10; seed++) {
+      const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), { seed, mins: 30 }), c = R.cars[0], A = [];
+      for (const e of R.cars) if (e !== c) { e.mode = 'gone'; e.p = -1e6; } R.all = [c];
+      while (R.t < 200) { RACE.step(R); if (c.mode !== 'race' || R.t < R.go + 20) continue; A.push(c.a); if (A.length > 3) A.shift(); if (A.length < 3) continue; n++; if (Math.abs(angleWrap(A[2] - A[1]) - angleWrap(A[1] - A[0])) / RACE.dt * 180 / Math.PI > 25) kinks++; }
+    }
+  } finally { RACE.dare = dare; }
+  expect(kinks / n).toBeLessThan(0.0003);
 });
 /* repairs are not left to luck (the review: a short race may have no wreck at all): a car hurt mid-race comes in, is mended, goes on */
 test('a car badly hurt comes in for repairs', () => {

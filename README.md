@@ -73,5 +73,5 @@ as the fallback) is vendored. Tests: `powershell -ExecutionPolicy Bypass -File t
 ## Licence
 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) (`LICENSE.md`): free to use, change and share
 for any noncommercial purpose — playing it, personal projects, study, hobby, nonprofits; any commercial use needs the author's permission.
-Versions published before 2026-12-06 were under GPL-3.0. The parts by others keep their own licences: three.js and qrcode-generator (MIT,
+The parts by others keep their own licences: three.js and qrcode-generator (MIT,
 above), and the letters of the mark (`favicon.svg`, `icons/`) drawn from Titillium Web (SIL Open Font License 1.1).

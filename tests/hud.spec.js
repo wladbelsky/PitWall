@@ -58,7 +58,8 @@ test('drivers’ labels: over the cars in the picture, off when asked, the playe
   expect(hid, 'boxes under the table').toBe(0); expect(shown, 'labels still shown beside it').toBeGreaterThan(0); await wp.run(() => { document.querySelector('#hud .tower').style.cssText = ''; });
   await wp.run(() => wallpaperPropertyListener.applyUserProperties({ labels: { value: false } })); await wp.sim(0.6); expect((await seen()).length).toBe(0);
   await wp.run(() => wallpaperPropertyListener.applyUserProperties({ camera: { value: 'over' } })); await wp.sim(0.6);
-  const o = await seen(); expect(o.length).toBe(2); expect(o.every(l => l.me)).toBe(true);
+  // every one of the player's cars still running (one may have crashed out by now: the race is a real one)
+  const o = await seen(), mine = await wp.run(() => CARS.list.filter(v => v.c && v.c.mine && !v.gone && v.c.mode !== 'out').length); expect(mine).toBeGreaterThan(0); expect(o.length).toBe(mine); expect(o.every(l => l.me)).toBe(true);
   await wp.run(() => wallpaperPropertyListener.applyUserProperties({ hud: { value: false } })); await wp.sim(0.6); expect((await seen()).length).toBe(0);
 });
 

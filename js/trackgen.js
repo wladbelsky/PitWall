@@ -19,6 +19,7 @@ const TG = {
   wmin: [8.4, 8.8], wmax: 19,
   wantCorners: cx => lerp(1.7, 4, cx),       // a km
   wantSlow: cx => lerp(0.16, 0.46, cx),        // the share of corners under SLOW_R
+  line: [[12, 4000], [6, 1600], [3, 500]], omega: 1.25,   // the racing line's solver: [samples a step, iterations] coarse to fine; its over-relaxation
   taut: 0,                 // how taut the racing line is pulled against how little it bends (per m²): a chicane cut from apex to apex
   tries: 260, good: 9
 };
@@ -171,15 +172,15 @@ function findCorners(T) {
    run over (`TRACKGEN.kerbRoom`) ---- */
 function racingLine(T, margin = 1.35, room = null) {
   const { N } = T; let o = null, M = 0;
-  for (const st of [12, 6, 3]) {
+  for (const [st, its] of TG.line) {
     const n = Math.floor(N / st), q = new Float64Array(n), ix = new Int32Array(n), lim = new Float64Array(n), lo = new Float64Array(n);
     for (let i = 0; i < n; i++) { ix[i] = Math.round(i * N / n) % N; lim[i] = T.w[ix[i]] / 2 - margin; lo[i] = -lim[i] - (room ? room[0][ix[i]] : 0); lim[i] += room ? room[1][ix[i]] : 0; q[i] = o ? (() => { const f = i * M / n, a = Math.floor(f) % M; return lerp(o[a], o[(a + 1) % M], f - Math.floor(f)); })() : 0; }
     const X = new Float64Array(n), Z = new Float64Array(n), rx = new Float64Array(n), rz = new Float64Array(n), mu = TG.taut * (st * T.ds) ** 2;
     for (let i = 0; i < n; i++) { rx[i] = -T.tz[ix[i]]; rz[i] = T.tx[ix[i]]; X[i] = T.x[ix[i]] + rx[i] * q[i]; Z[i] = T.z[ix[i]] + rz[i] * q[i]; }
-    for (let it = 0, its = st === 12 ? 4000 : st === 6 ? 1600 : 500; it < its; it++) for (let i = 0; i < n; i++) {
+    for (let it = 0; it < its; it++) for (let i = 0; i < n; i++) {
       const a = (i + n - 2) % n, b = (i + n - 1) % n, c = (i + 1) % n, d = (i + 2) % n;
       const gx = (4 * (X[b] + X[c]) - X[a] - X[d] + mu * (X[b] + X[c])) / (6 + 2 * mu) - X[i], gz = (4 * (Z[b] + Z[c]) - Z[a] - Z[d] + mu * (Z[b] + Z[c])) / (6 + 2 * mu) - Z[i];   // the point that bends the line least and keeps it taut, its neighbours held
-      const v = clamp(q[i] + (gx * rx[i] + gz * rz[i]) * 1.25, lo[i], lim[i]); q[i] = v; X[i] = T.x[ix[i]] + rx[i] * v; Z[i] = T.z[ix[i]] + rz[i] * v;
+      const v = clamp(q[i] + (gx * rx[i] + gz * rz[i]) * TG.omega, lo[i], lim[i]); q[i] = v; X[i] = T.x[ix[i]] + rx[i] * v; Z[i] = T.z[ix[i]] + rz[i] * v;
     }
     o = q; M = n;
   }
@@ -310,9 +311,13 @@ const TRACKGEN = {
   pitOut(T, s) { const P = T.pit, f = smoothstep(P.s0 - 34, P.s0 - 9, s) * smoothstep(P.s1 + 34, P.s1 + 9, s); return Math.max(lerp(this.pitLane(T, s) + PIT.half + 1.6 * smoothstep(0, 34, Math.min(s - P.a0, P.a1 - s)), P.D, f), 0.1); },
   /* how far past the edge a car's middle may go over a kerb, each side ([left, right]): 0.85 of the kerb, eased in and out over 8 m — the inner
      wheels on it, the outer ones on the track */
+  /* only where a driver would put the wheels there: round a corner's apex on the inside, and after it on the outside, the way out (the user:
+     along the whole of a long bend the line rode the kerb, as on a rail) */
   kerbRoom(T) {
-    const { N } = T, K = [new Float32Array(N), new Float32Array(N)], e = 4;
-    for (const k of T.kerbs) { const A = K[k.side > 0 ? 1 : 0]; for (let j = 0; j <= k.n; j++) { const i = (k.i0 + j) % N; A[i] = Math.max(A[i], k.wide * 0.85 * smoothstep(0, e, j) * smoothstep(0, e, k.n - j)); } }
+    const { N, ds } = T, K = [new Float32Array(N), new Float32Array(N)], e = 4, M = [new Float32Array(N), new Float32Array(N)];
+    for (const c of T.corners) { const ins = c.ang > 0 ? 1 : 0, a = Math.round(Math.max(10, c.n * ds * 0.25) / ds), x = Math.round((c.n * ds * 0.5 + 25) / ds); for (let k = -a; k <= a; k++) M[ins][(c.ia + k + N) % N] = 1; for (let k = Math.round(c.n * 0.15); k <= x; k++) M[1 - ins][(c.ia + k + N) % N] = 1; }
+    for (const m of [0, 1]) M[m] = smoothLoop(M[m], 3);
+    for (const k of T.kerbs) { const s = k.side > 0 ? 1 : 0, A = K[s]; for (let j = 0; j <= k.n; j++) { const i = (k.i0 + j) % N; A[i] = Math.max(A[i], k.wide * 0.85 * smoothstep(0, e, j) * smoothstep(0, e, k.n - j) * Math.min(1, M[s][i])); } }
     return K;
   },
   /* kerbs lie where the cars put their wheels: where the racing line comes to the edge of the track at a corner */

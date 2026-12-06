@@ -49,8 +49,10 @@ test('people: hiring, training, fatigue, and what they do in a race', () => {
   for (let k = 0; k < 4; k++) PEOPLE.after(t, { mins: 20 }); expect(PEOPLE.canTrain(t, p)).toBe(true);
   expect(PEOPLE.fire(t, spare.id)).toBe(true); expect(PEOPLE.fire(t, D[0].id)).toBe(false);   // two drivers stay
   // a strong line-up beats a weak one in the same field
-  const T = track(5), race2 = (q) => { const E = ENTRY.roll(5, 24, [0.5, 0.5]); for (const e of E) if (e.mine) Object.assign(e, { dv: [{ pace: 0.5, cons: q, rain: q, night: q, stam: q, fat: 0 }], kit: { speed: q, care: q, setup: q, tyres: q, strat: q } }); const R = RACE.start(T, E, { seed: 5, mins: 40, weather: 'clear' }); SIM.ahead(R, 2700); return R.cars.filter(c => c.mine).reduce((a, c) => a + c.p, 0); };   // metres driven: places are too coarse a measure
-  expect(race2(0.95)).toBeGreaterThan(race2(0.05));
+  // metres driven, nobody erring: what the people give is a few tenths of a per cent of pace, and one mistake more or less drowns it (the
+  // review of 2026-12-06: it passed by a weak car's crash)
+  const race2 = (q, sd) => { const T = track(sd), E = ENTRY.roll(sd, 24, [0.5, 0.5]); for (const e of E) if (e.mine) Object.assign(e, { dv: [{ pace: 0.5, cons: q, rain: q, night: q, stam: q, fat: 0 }], kit: { speed: q, care: q, setup: q, tyres: q, strat: q } }); const K = RACE.K; RACE.K = { slip: 0, spin: 0, hit: 0 }; try { const R = RACE.start(T, E, { seed: sd, mins: 40, weather: 'clear' }); SIM.ahead(R, 2700); return R.cars.filter(c => c.mine).reduce((a, c) => a + c.p, 0); } finally { RACE.K = K; } };
+  for (const sd of [5, 7, 9]) expect(race2(0.95, sd), 'seed ' + sd).toBeGreaterThan(race2(0.05, sd));
 });
 
 /* the base: a building costs, takes its hours, and gives what it says */

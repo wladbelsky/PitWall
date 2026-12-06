@@ -36,6 +36,9 @@ const HUD = {
   /* a car's team: its three letters, its name (the career; a free race has no teams) */
   team(c) { const t = GAME.team; return t && t.world && c.tid >= 0 ? WORLD.team(t, c.tid) : null; },
   tag(c) { const q = this.team(c); return q ? q.tag : ''; },
+  /* the driver at the wheel by the surname (the user: in the order beside the team), and its three letters on a telephone */
+  sur(c) { const n = this.who(c, true) || '', p = n.split(' '); return (p.length > 1 ? p.slice(1).join(' ') : n).toUpperCase(); },
+  drv(c) { const s = this.sur(c); return `<span class="dn">${s}</span><span class="dc">${s.slice(0, 3)}</span>`; },
   /* a driver's name; one with none (a free race's field) is given one by the car's number, the same every time it is asked */
   who(c, plain) { const d = c.dv && c.dv[c.dr], n = d && d.n || this.anon(c); return plain ? n : n.toUpperCase(); },
   anon(c) { const k = c.no * 31 + c.dr, m = this.names || (this.names = new Map()); if (!m.has(k)) m.set(k, PEOPLE.name(mulberry32(c.no * 7919 + c.dr * 131 + 17))); return m.get(k); },
@@ -114,7 +117,7 @@ const HUD = {
     for (const i of ids) {
       const c = A[i], was = this.prev.get(c.i); if (was !== undefined && was !== c.pos && R.flag !== 'grid') this.arrow.set(c.i, { d: was > c.pos ? 1 : -1, t: R.t }); this.prev.set(c.i, c.pos); if (last >= 0 && i > last + 1) h += '<div class="gapr">···</div>'; last = i;
       const ar = this.arrow.get(c.i), up = ar && R.t - ar.t < 5 ? ar.d : 0, st = !this.live(c) ? '<span class="x out">OUT</span>' : c.done ? '<span class="x fin" title="Took the flag"></span>' : c.mode === 'pit' ? '<span class="x pit">PIT</span>' : up ? `<span class="x ${up > 0 ? 'up' : 'dn'}">${up > 0 ? '▲' : '▼'}</span>` : '<span class="x"></span>';
-      h += `<div class="r${c.mine ? ' me' : ''}${this.live(c) ? '' : ' dead'}"><b class="p">${c.pos}</b><i style="background:${this.hue(c)}"></i><span class="n">${c.no}</span><span class="tg">${this.tag(c)}</span><span class="g">${i ? this.behind(R, c) : 'LEADER'}</span><span class="ty" style="color:${this.TC[c.tyre]}">${c.tyre}</span>${st}</div>`;
+      h += `<div class="r${c.mine ? ' me' : ''}${this.live(c) ? '' : ' dead'}"><b class="p">${c.pos}</b><i style="background:${this.hue(c)}"></i><span class="n">${c.no}</span><span class="tg">${this.tag(c)}</span>${this.drv(c)}<span class="g">${i ? this.behind(R, c) : 'LEADER'}</span><span class="ty" style="color:${this.TC[c.tyre]}">${c.tyre}</span>${st}</div>`;
     }
     for (const c of A) this.prev.set(c.i, c.pos); this.morph(this.q('.tower'), h);
   },
@@ -137,10 +140,10 @@ const HUD = {
   talk(R) { this.radio = this.radio.filter(m => R.t - m.t < RADIO_SHOW + RADIO_FADE && R.t >= m.t); const h = this.radio.slice().reverse().map(m => { const age = R.t - m.t, a = clamp((RADIO_SHOW + RADIO_FADE - age) / RADIO_FADE, 0, 1); return `<div class="m ${m.who}" style="opacity:${a.toFixed(2)}"><b>${m.who === 'rc' ? 'RACE CONTROL' : m.who === 'mo' ? 'MOMENT' : 'PIT WALL'}</b>${m.col ? `<i style="background:${m.col}"></i>` : ''}<span>${m.text}</span></div>`; }).join(''); this.morph(this.q('.radio'), h); },
 
   /* ---- the result, and the time away ---- */
-  table(rows) { let last = 0; return '<div class="res">' + rows.map(r => (r.pos > last + 1 ? '<div class="gapr">···</div>' : '') + (last = r.pos, '') + `<div class="r${r.mine ? ' me' : ''}"><b class="p">${r.pos}</b><i style="background:${r.col}"></i><span class="n">${r.no}</span><span class="tg">${r.tag || ''}</span><span class="g">${r.gap}</span><span class="b">${r.best ? this.tm(r.best, 1) : '—'}</span><span class="s">${r.stops}</span></div>`).join('') + '</div>'; },
+  table(rows) { let last = 0; return '<div class="res">' + rows.map(r => (r.pos > last + 1 ? '<div class="gapr">···</div>' : '') + (last = r.pos, '') + `<div class="r${r.mine ? ' me' : ''}"><b class="p">${r.pos}</b><i style="background:${r.col}"></i><span class="n">${r.no}</span><span class="tg">${r.tag || ''}</span>${r.dn || ''}<span class="g">${r.gap}</span><span class="b">${r.best ? this.tm(r.best, 1) : '—'}</span><span class="s">${r.stops}</span></div>`).join('') + '</div>'; },
   result(R) {
     const A = (R.rank || R.cars).slice(), w = A[0], L = w ? w.lap : 0;
-    return A.map((c, i) => ({ pos: i + 1, no: c.no, tag: this.tag(c), mine: c.mine, col: this.hue(c), best: c.best, stops: c.stops, gap: !c.done && !this.live(c) ? 'DNF' : i === 0 ? this.tm(c.endT - R.go, 1) : c.lap < L ? '+' + (L - c.lap) + (L - c.lap > 1 ? ' LAPS' : ' LAP') : '+' + (c.endT - w.endT).toFixed(1) + 's' }));
+    return A.map((c, i) => ({ pos: i + 1, no: c.no, tag: this.tag(c), dn: this.drv(c), mine: c.mine, col: this.hue(c), best: c.best, stops: c.stops, gap: !c.done && !this.live(c) ? 'DNF' : i === 0 ? this.tm(c.endT - R.go, 1) : c.lap < L ? '+' + (L - c.lap) + (L - c.lap > 1 ? ' LAPS' : ' LAP') : '+' + (c.endT - w.endT).toFixed(1) + 's' }));
   },
   /* what the race did to the series' table, in a line or two */
   series(Q) { if (!Q || !GAME.team.world) return ''; const t = GAME.team, P = WORLD.place(t); return `<div class="tot"><span>Series <b>+${Q.pts} pts</b></span><span>Table <b>P${Q.season ? Q.season.place : P}</b></span>${Q.rival ? `<span>${Q.beat ? 'Ahead of' : 'Behind'} <b class="${Q.beat ? 'ok' : 'no'}">${Q.rival}</b></span>` : ''}</div>` + (Q.season ? `<div class="tot"><span>Season ${Q.season.season} is over: <b>P${Q.season.place}</b>, champions ${Q.season.champ}${Q.season.prize ? ' · ' + CAREER.money(Q.season.prize) : ''}</span></div>` : ''); },

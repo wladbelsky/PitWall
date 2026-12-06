@@ -189,7 +189,8 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 #paddock.aside .body.garage { overflow: hidden; }
 
 /* ---- stage 12: teams, moments, the series ---- */
-#hud .tower { width: 262px; } #hud .r .tg { width: 34px; font-size: 10px; letter-spacing: .06em; color: var(--dim); }
+#hud .tower { width: 322px; } #hud .r .tg { width: 34px; font-size: 10px; letter-spacing: .06em; color: var(--dim); }
+#hud .r .dn { width: 88px; padding-right: 4px; font-size: 11px; font-weight: 700; letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #hud .r .dc { display: none; }   /* the driver: the surname; on a telephone its three letters */
 #hud .radio .m.mo b { background: #eef1f4; color: #111; } #hud .radio .m.mo { background: rgba(60, 20, 18, 0.85); }
 #hud .ban { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); white-space: nowrap; } #hud .ban span { display: block; padding: 6px 16px; background: #eef1f4; color: #111; font-size: 15px; font-weight: 800; font-style: italic; letter-spacing: .04em; border-left: 6px solid var(--acc); box-shadow: 0 2px 12px rgba(0,0,0,.4); animation: hudBan .35s ease-out; }
 @keyframes hudBan { from { transform: translateY(-8px); opacity: 0; } }
@@ -245,7 +246,7 @@ body.phone #hud .top .wx { flex: 1; min-width: 0; display: block; line-height: 2
 body.phone #hud .top .flag.end::after { inset: 3px 5px; }
 body.phone #hud .tower { top: calc(var(--st) + 32px); left: var(--sx); width: 204px; }
 body.phone #hud .r { height: 19px; } body.phone #hud .r i { height: 14px; margin-right: 6px; }
-body.phone #hud .r .p { width: 22px; } body.phone #hud .r .n { width: 24px; } body.phone #hud .r .tg { width: 30px; font-size: 9px; }
+body.phone #hud .r .p { width: 22px; } body.phone #hud .r .n { width: 24px; } body.phone #hud .r .tg { width: 26px; font-size: 9px; } body.phone #hud .r .dn { display: none; } body.phone #hud .r .dc { display: block; width: 28px; padding-left: 3px; font-size: 10px; font-weight: 700; }
 body.phone #hud .r .ty { width: 14px; } body.phone #hud .r .x { width: 26px; font-size: 10px; } body.phone #hud .r .x.pit { width: 22px; margin: 0 2px; }
 body.phone #hud .gapr { height: 10px; line-height: 6px; }
 body.phone #hud .map { left: auto; bottom: auto; right: var(--sr); top: calc(var(--st) + 32px); width: min(200px, calc(100vw - 236px)); height: 150px; }

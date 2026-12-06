@@ -1,6 +1,7 @@
 {
   "name": "pit-wall-tests",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "description": "Automated tests for the Pit Wall wallpaper (the wallpaper itself has no build step)",
   "scripts": {
     "test": "playwright test"

@@ -43,6 +43,16 @@ test('a car alone turns smoothly: no jolt in its heading, in tight chicanes too'
   } finally { RACE.dare = dare; }
   expect(kinks / n).toBeLessThan(0.0003);
 });
+/* the user, 2026-12-06: crashes — "let us bring survival to 90 %". Ten minutes on six circuits without a driver's mistake: the cars that come
+   through with no part lost and no stop. 96 % with the line before it cut the corners, 78 % then (the car behind did not see the one it would
+   meet on the line as it braked; the line pulled cars into the one beside them), 94 % now; the passes stay */
+test('without mistakes nine cars in ten come through a race undamaged, and they still pass', () => {
+  test.setTimeout(240000); const K = RACE.K, alarm = RACE.alarm, say = RACE.say; let cars = 0, clean = 0, passes = 0; RACE.K = { slip: 0, spin: 0, hit: 0 }; RACE.alarm = () => {}; RACE.say = function (R, k, ...a) { if (k === 'pass') passes++; return say.call(this, R, k, ...a); };
+  try {
+    for (const seed of [3, 5, 14, 21, 27, 33]) { const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), { seed, mins: 20 }); for (let i = 0; i < 600 / RACE.dt; i++) RACE.step(R); for (const c of R.cars) { cars++; if (c.mode === 'race' && !c.stops && !c.off) clean++; } }
+  } finally { RACE.K = K; RACE.alarm = alarm; RACE.say = say; }
+  expect(clean / cars).toBeGreaterThanOrEqual(0.9); expect(passes).toBeGreaterThan(200);
+});
 /* repairs are not left to luck (the review: a short race may have no wreck at all): a car hurt mid-race comes in, is mended, goes on */
 test('a car badly hurt comes in for repairs', () => {
   test.setTimeout(60000); const p = TRACKGEN.roll(5), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(5, 26, [0.4, 0.4]), { seed: 5, mins: 30 });

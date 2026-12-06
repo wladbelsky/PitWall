@@ -85,11 +85,21 @@ const RACE = {
     // how fast: the profile, the driver, the day; off the line the corner is tighter
     c.form += ((this.rnd(R) - 0.5) * 0.006 - c.form * 0.02) * dt; const skill = SIM.pace(R, c) + clamp(c.form * 6, -0.004, 0.004) - c.hurt * 0.07, dev = Math.abs(c.o - line); let vt = vp * skill * (1 - Math.min(0.13, dev / (2 * w) * Math.min(1, Math.abs(K) * 60) * 0.2)), vmax = 1e9;
     // who is near
-    const KR = T.kroom, kl = KR ? KR[0][i] : 0, kr = KR ? KR[1][i] : 0; let lo = -w + 1.02 - kl, hi = w - 1.02 + kr, front = null, fg = 1e9, beside = false, chase = null, cg = 1e9, wreck = null, wg = 140;
+    const KR = T.kroom, kl = KR ? KR[0][i] : 0, kr = KR ? KR[1][i] : 0; let lo = -w + 1.02 - kl, hi = w - 1.02 + kr, loU = 0, hiU = 0, front = null, fg = 1e9, beside = false, chase = null, cg = 1e9, wreck = null, wg = 140;
     for (const e of R.all) {
       if (e === c || e.mode === 'gone' || e.mode === 'grid' && e.v === 0 && R.t > R.go + 8) continue; let g = this.apart(T, c.s, e.s); if (g > 190 || g < -60) continue; const q = e.o - c.o, m = Math.abs(q); if (Math.abs(e.o) > w + 3.4) continue; if (g > 4 && g < wg && e.v < 9 && Math.abs(e.o) < w + 1 && (e.mode === 'out' || e.mode === 'free' || e.mode === 'back')) { wg = g; wreck = e; }
-      if (Math.abs(g) < 5.4) { if (m < 3.8 && (m > 1 || g > 0)) { beside = true; if (q > 0) hi = Math.min(hi, e.o - 2.5); else lo = Math.max(lo, e.o + 2.5); } if (m < 2.15 && g > 0) vmax = Math.min(vmax, e.v - 1.2); }
-      else if (g > 0) { if (e.mode !== 'race' && m >= 2.35 && m < 3.2 && g < 40) vmax = Math.min(vmax, 13); if (m < 2.35) { const r = g - 5.9 - e.v * 0.025 - (calm ? 3 + c.v * 0.22 : 0); vmax = Math.min(vmax, r > 0 ? Math.sqrt(e.v * e.v + 2 * (calm ? 4 : 8) * r) : Math.max(0, e.v + r * 1.6)); if (g < fg) { fg = g; front = e; } } }
+      // loU, hiU: how fast what holds it on that side moves across (a car beside: its speed across; the road's edge: not at all)
+      if (Math.abs(g) < 5.4) { if (m < 3.8 && (m > 1 || g > 0)) { beside = true; if (q > 0) { if (e.o - 2.5 < hi) { hi = e.o - 2.5; hiU = e.mode === 'race' ? e.u : 0; } } else if (e.o + 2.5 > lo) { lo = e.o + 2.5; loU = e.mode === 'race' ? e.u : 0; } } if (m < 2.15 && g > 0) vmax = Math.min(vmax, e.v - 1.2); }
+      else if (g > 0) {
+        if (e.mode !== 'race' && m >= 2.35 && m < 3.2 && g < 40) vmax = Math.min(vmax, 13);
+        // a car ahead is in front if it is in this one's lane now, or will be when this one gets there (m2: where this one means to be at its
+        // place, against where it is). The line goes from edge to edge before a corner and two cars on it converge as they brake: seen only
+        // when already in one lane, the one behind came at 80 km/h more and could not stop (the user: crashes; half the damage of a race)
+        let m2 = c.v > e.v - 1 && g < 2.2 * c.v + 20 ? Math.abs((c.to !== null ? c.to : this.at(T, T.line, e.s) + c.D) - e.o) : 9;
+        // or it goes for the gap it is already in, as a driver would: close (25 m), faster, off a corner, the place beside it on the road, and
+        // its own movement across able to stop there (a car crossing the road with the line ran 3 m past the spot and over the kerb)
+        if (m >= 2.35 && m2 < 2.35 && g < 25 && c.att < 0 && !calm && !c.err && e.mode === 'race' && c.v > e.v + 2 && Math.abs(K) < 0.004) { const sd = Math.sign(c.o - e.o) || 1, spot = e.o + sd * 2.75, halt = c.o + c.u * Math.abs(c.u) / 15; if (Math.abs(spot) < w - 1.08 && Math.abs(halt) < w - 0.5) { c.att = e.i; c.side = sd; c.attT = 5; c.itch = 0; m2 = 9; } }
+        if (m < 2.35 || m2 < 2.35) { const r = g - 5.9 - e.v * 0.025 - (calm ? 3 + c.v * 0.22 : 0); vmax = Math.min(vmax, r > 0 ? Math.sqrt(e.v * e.v + 2 * (calm ? 4 : 8) * r) : Math.max(0, e.v + r * 1.6)); if (g < fg) { fg = g; front = e; } } }
       else if (-g < cg && m < 8) { cg = -g; chase = e; }
     }
     // the tow: less air to push behind another car on a straight
@@ -105,7 +115,7 @@ const RACE = {
     // `tie`: how much of the line's own movement across the road the car's place takes part in — all of it while there is room, none where
     // it is held (the road's edge, a rival beside), and in between it comes to the limit gently (over 0.6 m: KNEE each way, past where the
     // line itself ever lies), not into a wall
-    const free = c.to === null ? line + c.D : c.to, w2 = Math.min(w, this.at(T, T.w, c.s + c.v * 0.5) / 2) - 0.98, KNEE = 0.3; let want = free, tie = 1;
+    const free = c.to === null ? line + c.D : c.to, w2 = Math.min(w, this.at(T, T.w, c.s + c.v * 0.5) / 2) - 0.98, KNEE = 0.3; let want = free, tie = 1, up = free > (lo + hi) / 2;
     if (!c.err) { lo = Math.max(lo, -w2 - kl); hi = Math.min(hi, w2 + kr); if (lo >= hi) { want = (lo + hi) / 2; tie = 0; } else { const h = Math.min(KNEE, (hi - lo) / 4), t = clamp(Math.max(free - hi, lo - free) / (2 * h) + 0.5, 0, 1); tie = 1 - t; if (t > 0) want = free > (lo + hi) / 2 ? hi - h + 2 * h * (t - t * t / 2) : lo + h - 2 * h * (t - t * t / 2); } } if (c.wait > 0) c.wait -= dt;
     // along the road: what of its speed is not spent across it, and on the inside of a corner the same metres are more of the lap (`al`: metres
     // of the lap a second — what the line's slope and bend are multiplied by; they were by the speed, short by half at the inside of a tight corner)
@@ -119,11 +129,14 @@ const RACE = {
     //       user.) Not a car that makes for a place of its own (`c.to`: round a wreck, at a rival, out of a faster car's way, the lanes of
     //       a start): tied to the line as well those ran into one another, half as many spins again. The tie follows what it should be as a
     //       critically damped spring (TIE_W): a rival comes beside from one step to the next, and a tie held to a rate of change by a limit
-    //       jolted the car as the limit took hold and let go (the user: cars jerking through a chicane)
+    //       jolted the car as the limit took hold and let go (the user: cars jerking through a chicane). But towards the side that holds the car
+    //       the line pulls it no more than the tie it should have, at once, and for the rest of it the car moves as what holds it does (the car
+    //       beside: its speed across; the road's edge: none): the line went on pulling a car into the one beside it while the spring let go,
+    //       and two side by side met a metre inside the 2.5 m kept between them (the user: crashes)
     const was = c.p, n = Math.abs(T.k[i] * c.o) > 0.25 || Math.abs(c.u) > 0.3 * c.v ? 3 : Math.abs(T.k[i] * c.o) > 0.1 || Math.abs(c.u) > 0.15 * c.v ? 2 : 1, h = dt / n, A = (beside ? 11 : 7.5) * g; let ln = line;
     for (let q = 0; q < n; q++) {
       const al = Math.sqrt(Math.max(c.v * c.v - c.u * c.u, 0.3 * c.v * c.v)) / Math.max(0.5, 1 - this.at(T, T.k, c.s) * c.o), al0 = c.al || al; c.al = al; c.p += al * h; this.fix(R, c);
-      let r1 = 0, r2 = 0, tq = tie; if (c.to === null) { const sl = this.at(T, Q.slope, c.s), w = TIE_W; if (c.tie === undefined) { c.tie = tie; c.tr = 0; } c.tr += (w * w * (tie - c.tie) - 2 * w * c.tr) * h; c.tie = clamp(c.tie + c.tr * h, 0, 1); if (c.tie === 0 || c.tie === 1) c.tr = 0; tq = c.tie; r1 = sl * al * tq; r2 = (this.at(T, Q.bend, c.s) * al * al + sl * clamp((al - al0) / h, -150, 150)) * tq + sl * al * c.tr; const l1 = this.at(T, T.line, c.s); want += (l1 - ln) * tq; ln = l1; } else { c.tie = 0; c.tr = 0; }
+      let r1 = 0, r2 = 0, tq = tie; if (c.to === null) { const sl = this.at(T, Q.slope, c.s), w = TIE_W; if (c.tie === undefined) { c.tie = tie; c.tr = 0; } c.tr += (w * w * (tie - c.tie) - 2 * w * c.tr) * h; c.tie = clamp(c.tie + c.tr * h, 0, 1); if (c.tie === 0 || c.tie === 1) c.tr = 0; tq = up === (sl > 0) ? Math.min(c.tie, tie) : c.tie; r1 = sl * al * tq + (1 - tq) * (up ? hiU : loU); r2 = (this.at(T, Q.bend, c.s) * al * al + sl * clamp((al - al0) / h, -150, 150)) * tq + sl * al * c.tr; const l1 = this.at(T, T.line, c.s); want += (l1 - ln) * tq; ln = l1; } else { c.tie = 0; c.tr = 0; }
       this.steer(c, h, want, r1, r2, A, beside ? 2.8 : 2.1);
     }
     this.lapped(R, c, was); if (c.mode !== 'race') return;

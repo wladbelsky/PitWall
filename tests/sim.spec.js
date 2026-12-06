@@ -57,6 +57,16 @@ test('people: hiring, training, fatigue, and what they do in a race', () => {
 });
 
 /* the base: a building costs, takes its hours, and gives what it says */
+/* fatigue: two drivers in sprints stood at 100 and nothing brought it down (the user) — they rest between two races too; a better manager's
+   logistics and the motorhome make them rest sooner (logistics did the opposite) */
+test('people: drivers rest between races, sooner with logistics and the motorhome', () => {
+  const t = CAREER.team(11), D = PEOPLE.of(t, 'driver'); D.forEach(p => { p.fat = 1; });
+  for (let k = 0; k < 30; k++) PEOPLE.after(t, { mins: 20 }); for (const p of D) { expect(p.fat).toBeGreaterThan(0.15); expect(p.fat).toBeLessThan(0.6); }
+  const after = (logis, mh) => { const u = CAREER.team(11), q = PEOPLE.of(u, 'driver')[0]; PEOPLE.of(u, 'mgr').forEach(x => { x.s.logis = logis; }); u.hq = Object.assign(u.hq || {}, { motorhome: mh }); q.seat = -1; q.fat = 1; PEOPLE.after(u, { mins: 20 }); return q.fat; };
+  expect(after(0.2, 0)).toBeLessThan(0.9); expect(after(0.8, 0)).toBeLessThan(after(0.2, 0) - 0.05); expect(after(0.2, 3)).toBeLessThan(after(0.2, 0) - 0.05);
+  const u = CAREER.team(11), q = PEOPLE.of(u, 'driver')[0]; q.seat = -1; q.fat = 1; for (let k = 0; k < 4; k++) PEOPLE.after(u, { mins: 20 }); expect(q.fat).toBeLessThan(0.5);   // a resting one is fresh in a few races
+});
+
 test('the base: building takes money and time; the levels count', () => {
   const t = CAREER.team(2); t.money = 1e6; expect(BASE.lv(t, 'workshop')).toBe(1); expect(BASE.lv(t, 'sim')).toBe(0);
   const k0 = PEOPLE.lineup(t, 0).kit; expect(BASE.build(t, 'sim', 0)).toBe(true); expect(t.money).toBe(1e6 - HQ.sim.cost[1]); expect(BASE.build(t, 'tyres', 0)).toBe(false);   // one at a time

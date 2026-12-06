@@ -16,7 +16,9 @@ const STAFF = {
   sign: 2, part: 1,                           // days of wage to sign someone, to let them go
   train: { days: 1.5, cool: 3, gain: [0.012, 0.035], tire: 0.12 },   // its price in days of wage, races between two, what it gives, what it costs a driver
   xp: 0.006,                                  // a stat a race grows by, × √hours, up to pot
-  drive: 0.2, rest: 300,                      // fatigue an hour at the wheel (× how little stamina); minutes for half of it to go
+  drive: 0.2, rest: 300,                      // fatigue an hour at the wheel (× how little stamina); minutes for half of it to go (× the manager's logistics, the motorhome)
+  gap: [60, 0.25],                            // the rest between two races, in minutes: an hour, and a quarter of the race's length more (two drivers in sprints
+                                              // stood at 100 with rest only in the race; the user). Two in 20 / 30 / 60-minute races settle near 35 / 45 / 65
   market: 5, start: [0.3, 0.27]               // people on the market after every race; the first two drivers
 };
 const NONE = { speed: 0.1, care: 0.1, setup: 0.1, tyres: 0.1, strat: 0.1, deals: 0.1, scout: 0.1, logis: 0.1 };   // nobody in the role
@@ -72,13 +74,14 @@ const PEOPLE = {
   },
   seat(t, id) { const p = t.staff.find(q => q.id === id); if (!p || p.role !== 'driver') return; p.seat = p.seat === 0 ? 1 : p.seat === 1 ? -1 : 0; this.seats(t); },
 
-  /* ---- after a race of mins minutes: wages paid, fatigue, a little experience ---- */
+  /* ---- after a race of mins minutes: wages paid, fatigue, a little experience. Fatigue halves in STAFF.rest minutes, sooner with a better
+     manager's logistics (it worked the other way round) and the motorhome: in the race for those who rest, then for all to the next one ---- */
   after(t, ev) {
-    const m = ev.mins + 10, h = ev.mins / 60, H = BASE.rest(t), X = BASE.train(t), rest = Math.exp(-m * Math.LN2 / (STAFF.rest * (0.8 + 0.5 * this.best(t, 'mgr', 'logis')) / H.rest)), wages = Math.round(this.wages(t) * m / 1440);
+    const m = ev.mins + 10, h = ev.mins / 60, H = BASE.rest(t), X = BASE.train(t), T = STAFF.rest / ((0.8 + 0.8 * this.best(t, 'mgr', 'logis')) * H.rest), rest = Math.exp(-m * Math.LN2 / T), gap = Math.exp(-(STAFF.gap[0] + STAFF.gap[1] * ev.mins) * Math.LN2 / T), wages = Math.round(this.wages(t) * m / 1440);
     const n = ev.mins > 360 ? 3 : ev.mins > 120 ? 2 : 1, drove = new Set(); for (const k of [0, 1]) this.of(t, 'driver').filter(p => p.seat === k).sort((a, b) => a.fat - b.fat).slice(0, n).forEach(p => drove.add(p.id));   // the freshest of a car drive (PEOPLE.lineup), the others rest
     for (const p of t.staff) {
       p.tr = Math.max(0, p.tr - 1); p.races++; const R = ROLE[p.role], on = p.role !== 'driver' || p.seat >= 0;
-      if (p.role === 'driver') { const share = drove.has(p.id) ? h / Math.max(1, Math.min(this.of(t, 'driver').filter(q => q.seat === p.seat).length, n)) : 0; p.fat = clamp(p.fat * rest + share * STAFF.drive * H.drive * (1.4 - p.s.stam), 0, 1); }
+      if (p.role === 'driver') { const share = drove.has(p.id) ? h / Math.max(1, Math.min(this.of(t, 'driver').filter(q => q.seat === p.seat).length, n)) : 0; p.fat = clamp(p.fat * rest + share * STAFF.drive * H.drive * (1.4 - p.s.stam), 0, 1) * gap; }   // the race, then the days to the next
       if (on) for (const k of R.stats) p.s[k] = +Math.min(Math.max(p.s[k], p.pot), p.s[k] + STAFF.xp * X.xp * Math.sqrt(h) * 0.5 * (p.s[k] < p.pot ? 1 : 0)).toFixed(3);
     }
     t.money -= wages; this.market(t); return wages;

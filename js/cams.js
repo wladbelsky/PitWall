@@ -53,7 +53,7 @@ const CAMS = {
      instead lags behind by speed × time: at every blow, and with every uneven frame, the car then jumps about in the picture.) */
   update(dt) {
     const R = ACTION.R, T = R.T, cam = camera, t = VIEW.tgt, p = cam.position; let S = this.shot;
-    if (CFG.cam === 'car') { const v = CARS.list.find(q => q.c && q.c.mine && q.c.mode !== 'gone' && q.c.mode !== 'out') || CARS.list[0]; if (!S || S.k !== 'own' || S.v !== v) this.shot = { k: 'own', v, age: 0 }; } else if (!S || this.over(S, dt)) this.cut();
+    if (CFG.cam === 'car') { const m = RACE.mine(R), v = m ? CARS.list[m.i] : CARS.list[0]; if (!S || S.k !== 'own' || S.v !== v) this.shot = { k: 'own', v, age: 0 }; } else if (!S || this.over(S, dt)) this.cut();
     S = this.shot; const N = !S.run, v = S.v, c = v.c, k = r => N ? 1 : 1 - Math.exp(-dt * r), O = this.off, Q = this.fly; S.run = true; S.y = N ? v.y : lerp(S.y, v.y, k(7)); S.h = N ? v.a : S.h + angleWrap(v.a - S.h) * k(c.mode === 'free' ? 0.4 : 5); t.set(v.x, S.y + 0.7, v.z); let fov = 34, near = 1;
     const ahead = m => { O.x = lerp(O.x, Math.cos(S.h) * m, k(3)); O.y = 0; O.z = lerp(O.z, Math.sin(S.h) * m, k(3)); this.aim.copy(t).add(O); };
     if (S.k === 'post') { p.set(S.post.x, S.post.y, S.post.z); ahead(c.mode === 'race' ? 1.6 : 0); const d = p.distanceTo(t); fov = clamp(2 * Math.atan(lerp(8, 13, smoothstep(40, 200, d)) / 2 / Math.max(d, 4)) / DEG, 4.5, 46); near = 0.8; }

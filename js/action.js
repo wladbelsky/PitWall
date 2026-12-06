@@ -10,6 +10,7 @@
    reload. ?seed ?t ?fresh: a free race on one track, again and again, nothing saved (?career=1: the career anyway; ?race=1: a new
    career starts with a race, not at the base). */
 const HOME_T = 30;   // seconds a race's result stays up before the paddock opens
+const AWAY_MAX = 86400;   // seconds of time away worked out at the most: a day (the user; it was three). The base's buildings go by the clock all the same
 const GAME = {
   p: null, saveT: 15, away: 0, free: !QS.has('career') && (QS.has('seed') || QS.has('t') || QS.has('fresh')), team: null, event: null, offer: null, sum: null, log: null, waitT: 0, homeT: HOME_T, mode: 'race', catching: false, leaving: false,
   load() { if (QS.has('fresh') || QS.has('seed') || QS.has('t')) return null; try { SAVE.use(localStorage); const r = SAVE.load(Date.now(), SIM.valid); return r.state; } catch (e) { return null; } },
@@ -64,7 +65,7 @@ const GAME = {
   /* s seconds the screen did not see: a minute or so step by step, more lap by lap; past the end of the race, home and event after event */
   catchUp(s, log) {
     if (this.mode === 'base') { this.atBase(s, log); return; }
-    const R = ACTION.R; s = Math.min(s, 3 * 86400); const races = log ? log.races.slice() : [], all = (log ? log.s : 0) + Math.max(0, s), was = R.cars.filter(c => c.mine).map(c => ({ i: c.i, pos: c.pos, lap: c.lap, stops: c.stops }));
+    const R = ACTION.R; s = Math.min(s, AWAY_MAX); const races = log ? log.races.slice() : [], all = (log ? log.s : 0) + Math.max(0, s), was = R.cars.filter(c => c.mine).map(c => ({ i: c.i, pos: c.pos, lap: c.lap, stops: c.stops }));
     if (s > 1) {
       this.away += s; this.catching = true; const t0 = R.t; if (!R.over) { if (s < 90) for (let n = Math.round(s / RACE.dt); n > 0 && !R.over; n--) RACE.step(R); else SIM.ahead(R, s); }
       let r = s - (R.t - t0);
@@ -81,7 +82,7 @@ const GAME = {
   },
   /* the base, s seconds later: the paddock's clock ran on, perhaps the team manager picked and raced */
   atBase(s, log) {
-    s = Math.min(Math.max(0, s), 3 * 86400); this.log = log || null; BASE.tick(this.team, Date.now()); if (s < 1) return; this.away += s;
+    s = Math.min(Math.max(0, s), AWAY_MAX); this.log = log || null; BASE.tick(this.team, Date.now()); if (s < 1) return; this.away += s;
     const races = log ? log.races.slice() : [], all = (log ? log.s : 0) + s, r = s - this.waitT; if (r <= 0) { this.waitT -= s; return; }
     if (!this.chain(r, races, all)) { this.waitT = this.T(); this.log = { s: all, races }; }
   },
@@ -109,7 +110,7 @@ const ACTION = {
     this.hue = this.entries.map(e => { const c = new THREE.Color(); let b = 0, s = -1; (e.livery || LIVERY.roll(e.paint)).pal.slice(0, 3).forEach((h, i) => { const q = {}; c.setHex(h).getHSL(q); const v = q.s * (0.4 + q.l) - i * 0.12; if (v > s) { s = v; b = h; } }); return c.setHex(b).toArray(); }); this.hue.push([1, 0.5, 0.05]); this.pose(0);
   },
   restart(T = TRACK) { if (this.R && this.R.over && typeof HUD !== 'undefined') HUD.finish(this.R, GAME.catching); this.R = RACE.start(T, this.entries, { seed: this.seed++, mins: this.ev.mins, start: this.ev.test ? 'standing' : this.ev.start || (CFG.start === 'random' ? CAREER.start(this.ev) : CFG.start), wx: MAP.B.wx, weather: QS.get('weather') || undefined, wet: QS.has('wet') ? parseFloat(QS.get('wet')) : undefined, dark: this.dark(this.ev.mins * 60) }); this.acc = 0; this.pits = null; },
-  step(dt) { const R = this.R; if (GAME.mode === 'base' && typeof PADDOCK !== 'undefined') { const c = R.cars.find(e => e.mine && e.mode !== 'out'); if (c) RACE.show(R, c, !!PADDOCK.aside); }   // the paint: the car before its garage
+  step(dt) { const R = this.R; if (GAME.mode === 'base' && typeof PADDOCK !== 'undefined') { const c = RACE.mine(R); if (c) RACE.show(R, c, !!PADDOCK.aside); }   // the paint: the car before its garage
     this.acc = Math.min(this.acc + dt * this.rate, 0.4); while (this.acc >= RACE.dt) { RACE.step(R); this.acc -= RACE.dt; } this.u = this.acc / RACE.dt; MOMENTS.scan(R, dt); if (R.over) GAME.over(R); GAME.tick(dt); if (typeof PADDOCK !== 'undefined') PADDOCK.update(dt); this.pose(dt); if (typeof BOARD !== 'undefined') BOARD.update(dt); if (typeof HUD !== 'undefined') HUD.update(dt); },
   /* how dark it will be, every ten minutes of a race starting now (the race itself knows no clock) */
   dark(len) { const t0 = getNow().getTime(), out = []; for (let s = 0; s <= len + 1800; s += 600) out.push(+smoothstep(3, -6, sunPosition(new Date(t0 + s * 1000), CFG.lat, CFG.lon).elev).toFixed(2)); return out; },

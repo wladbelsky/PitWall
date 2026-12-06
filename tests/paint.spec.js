@@ -9,6 +9,11 @@ test('the paint at the base: the car before its garage, the camera round it, on 
   await wp.run(() => document.querySelector('#paddock .turn [data-k="1"]').click()); await wp.sim(2); const b = await at(); const turned = Math.abs(Math.atan2(Math.sin(b.a - a.a), Math.cos(b.a - a.a)));
   expect(turned).toBeGreaterThan(0.6); expect(turned).toBeLessThan(0.95);   // an eighth of the way round: 0.79
   expect(await wp.run(() => { const R = ACTION.R, o = R.cars.find(e => e.mine && !(e.call && e.call.show)); return SIM.plan(R, o); })).toBe(null);
+  // the team mate still comes in while the paint is open (it may stay open for hours): it stops at its place beside the shown car, never in it, and goes
+  const mate = await wp.run(() => { const R = ACTION.R, s = RACE.mine(R), o = R.cars.find(e => e.mine && e !== s), plan = SIM.plan; SIM.plan = (R, c) => c === o ? { why: ['tyres'], tyre: 'M', fuel: 10, swap: false, slip: false, hold: 6 } : plan(R, c);
+    let near = 1e9, stopped = false, out = false; for (let i = 0; i < 20 * 300 && !out; i++) { step(0.05); if (o.mode === 'pit') { const a = CARS.list[s.i], b = CARS.list[o.i]; near = Math.min(near, Math.hypot(a.x - b.x, a.z - b.z)); if (o.pit === 1) stopped = true; } if (stopped && o.mode === 'race') out = true; }
+    SIM.plan = plan; return { near, stopped, out, show: !!(s.call && s.call.show) }; });
+  expect([mate.stopped, mate.out, mate.show]).toEqual([true, true, true]); expect(mate.near).toBeGreaterThan(3);
   // one half of the panel at a time, each inside it: Wallpaper Engine has no scrolling
   const fits = () => wp.run(() => { const b = document.querySelector('#paddock .body.garage'); return [b.scrollHeight <= b.clientHeight + 1, !!b.querySelector('.paint'), !!b.querySelector('[data-act=up]')]; });
   expect(await fits()).toEqual([true, true, false]); await wp.run(() => document.querySelector('#paddock [data-act=half][data-k=cars]').click()); expect(await fits()).toEqual([true, false, true]);

@@ -110,10 +110,13 @@ test('floodlights: less of a long twisty track lit, the pits and the line always
   const level = (len, cx) => mean(Array.from({ length: 300 }, (_, k) => G.TRACKGEN.lit({ seed: 100 + k, len, cx })));
   const a = level(2.5, 0.2), b = level(5, 0.5), c = level(9, 0.9); expect(a).toBeGreaterThan(0.9); expect(b).toBeLessThan(a - 0.15); expect(c).toBeLessThan(b - 0.15); expect(c).toBeLessThan(0.3);
   expect(G.TRACKGEN.lit({ seed: 7, len: 5, cx: 0.5 })).toBe(G.TRACKGEN.lit({ seed: 7, len: 5, cx: 0.5 }));
-  for (const [seed, len, cx] of [[11, 2.5, 0.2], [12, 5, 0.6], [13, 8, 0.9]]) {
+  const named = new Set(); for (const [seed, len, cx] of [[11, 2.5, 0.2], [12, 5, 0.6], [13, 8, 0.9], [21, 9.5, 1], [22, 9.5, 0.95], [23, 2.2, 0.05]]) {
     const T = G.TRACKGEN.build({ seed, len, elev: 0.5, cx }), P = T.pit, at = s => ((Math.round(s / T.ds) % T.N) + T.N) % T.N, k = `seed ${seed} level ${T.light} share ${T.litShare.toFixed(2)}`;
     expect(T.light, k).toBe(G.TRACKGEN.lit({ seed, len, cx })); expect([T.lit[at(0)], T.lit[at(P.s0)], T.lit[at(P.s1)]], k).toEqual([1, 1, 1]);
-    expect(T.litShare, k).toBeGreaterThanOrEqual(T.light - 0.06); expect(T.litShare, k).toBeLessThanOrEqual(Math.max(T.light + 0.06, 0.35));
-    if (T.litShare < 0.9) { const brk = on => mean(Array.from(T.brk).filter((_, i) => T.lit[i] === on)); expect(brk(1), k).toBeGreaterThan(brk(0)); }   // the braking lit before the straights
+    const name = G.TRACKGEN.litName(T.light), pits = Array.from(T.lit).every((on, i) => { const s = (i > T.N / 2 ? i - T.N : i) * T.ds; return !on || s > P.a0 - 140 && s < P.a1 + 140; });   // lit only about the pits
+    if (name === 'Full') expect(T.litShare, k).toBe(1); else if (name === 'Pits only') expect(pits, k).toBe(true); else { expect(pits, k).toBe(false); expect(Math.abs(T.litShare - T.light), k).toBeLessThan(0.06); }
+    if (name === 'Partial') { const brk = on => mean(Array.from(T.brk).filter((_, i) => T.lit[i] === on)); expect(brk(1), k).toBeGreaterThan(brk(0)); }   // the braking lit before the straights
+    named.add(name);
   }
+  expect([...named].sort()).toEqual(['Full', 'Partial', 'Pits only']);   // the six above meet all three
 });

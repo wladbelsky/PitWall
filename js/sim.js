@@ -64,7 +64,7 @@ const SIM = {
   plan(R, c) {
     // the flag taken, the lap after it driven slowly: into its garage, and there it stays — the paddock may wait a long while (the user, 2026-12-05)
     if (c.done && !c.sc && R.flag === 'end') return { why: ['park'], tyre: null, fuel: 0, swap: false, slip: false, hold: 1e9, park: true };
-    if (c.done || c.sc || R.flag === 'grid' || R.flag === 'end' || R.show >= 0) return null; const T = R.T, left = R.len - (R.t - R.go), lap = T.lap / Math.max(0.8, this.pace(R, c)), wet = R.w.wet, cheap = R.flag === 'sc' || R.flag === 'fcy' || R.flag === 'in', sp = c.kit || { speed: 0.5, care: 0.5, strat: 0.5 }, st = sp.strat;
+    if (c.done || c.sc || R.flag === 'grid' || R.flag === 'end') return null; const T = R.T, left = R.len - (R.t - R.go), lap = T.lap / Math.max(0.8, this.pace(R, c)), wet = R.w.wet, cheap = R.flag === 'sc' || R.flag === 'fcy' || R.flag === 'in', sp = c.kit || { speed: 0.5, care: 0.5, strat: 0.5 }, st = sp.strat;
     if (left < lap * 0.6 && c.fuel > T.L * this.burn(c) * 0.7 && (1 - c.wear) * TYRE[c.tyre].km * 1000 / T.L / this.rub(R, c) > 2) return null;   // the last lap: whatever it takes
     // fuel for what is left and the lap after it, and never less than two laps: past the end a stop for fuel put in none and came again every lap (2026-12-05)
     const fuel = c.fuel / (T.L * this.burn(c)), tyre = (1 - c.wear) * TYRE[c.tyre].km * 1000 / T.L / this.rub(R, c), slicks = c.tyre !== 'W', why = [];

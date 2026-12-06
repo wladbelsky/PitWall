@@ -76,6 +76,13 @@ test('"while you were away" only after ten minutes', async ({ wp }) => {
   await wp.run(() => GAME.catchUp(700)); await wp.sim(0.5); expect(await wp.run(() => !!document.querySelector('#hud .panel.away'))).toBe(true);
 });
 
+/* time away is worked out for a day at the most (the user; it was three days); the base's building is finished by the clock all the same */
+test("time away: a day at the most, the base's building by the clock", async ({ wp }) => {
+  await wp.boot({ query: '?cam=over&hour=12' });
+  const r = await wp.run(() => { const t = GAME.team, a = GAME.away; t.money += 1e6; BASE.build(t, 'sim', Date.now() - 5 * 86400e3); GAME.atBase(5 * 86400); return { away: GAME.away - a, log: GAME.log && GAME.log.s, built: !t.build && t.hq.sim >= 1 }; });
+  expect(r).toEqual({ away: 86400, log: 86400, built: true });
+});
+
 /* back after a short while, the race over meanwhile: no "while you were away", but its result (the review of 2026-12-05) */
 test('a race that ended in a short absence still shows its result', async ({ wp }) => {
   await wp.boot({ query: '?seed=9&mins=4&t=200&cam=tv&hud=1' }); await wp.sim(0.5);

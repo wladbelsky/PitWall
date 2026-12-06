@@ -382,12 +382,13 @@ const TRACKGEN = {
   lit(p) { const L = TG.light, r = mulberry32((p.seed | 0) ^ 0x11f7)(); return +clamp(L.base - L.km * ((p.len || 3) - 2) - L.cx * (p.cx === undefined ? 0.5 : p.cx) + (r - 0.5) * L.spread, 0, 1).toFixed(2); },
   litName: k => TG.light.names.find(n => k >= n[0])[1],
   /* the stretches lit (T.lit, a sample each; T.litShare of the lap): the pits and the line always, then those with the hardest braking and the
-     tightest bends, the straights last — as many as the level asks */
+     tightest bends, the straights last — as many as the level asks. What the card's name says is what there is: Full, all of it; Pits only,
+     nothing else (a level of 0.2 lit some braking too, and 0.9 left a stretch dark) */
   lights(T) {
     const { N, ds } = T, P = T.pit, seg = Math.max(1, Math.round(TG.light.seg / ds)), n = Math.ceil(N / seg), score = new Float64Array(n), on = new Uint8Array(n);
     for (let k = 0; k < n; k++) for (let i = k * seg; i < Math.min(N, (k + 1) * seg); i++) score[k] = Math.max(score[k], T.brk[i] + Math.abs(T.k[i]) * 30);
     for (let s = P.a0 - 60; s < P.a1 + 60; s += ds) score[Math.floor((((Math.round(s / ds) % N) + N) % N) / seg)] = 99;
-    [...score.keys()].sort((a, b) => score[b] - score[a]).forEach((k, j) => { if (j < Math.round(n * T.light) || score[k] >= 99) on[k] = 1; });
+    const N2 = TG.light.names, q = T.light >= N2[0][0] ? n : T.light < N2[1][0] ? 0 : Math.round(n * T.light); [...score.keys()].sort((a, b) => score[b] - score[a]).forEach((k, j) => { if (j < q || score[k] >= 99) on[k] = 1; });
     T.lit = new Uint8Array(N); let m = 0; for (let i = 0; i < N; i++) m += T.lit[i] = on[Math.floor(i / seg)]; T.litShare = m / N;
   },
   stats(T) {

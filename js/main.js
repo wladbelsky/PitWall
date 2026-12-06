@@ -72,9 +72,10 @@ function spot(out) {
    along the surface's normal 1.5 of the cascade's texels: enough at any height of the sun, and it never lifts a shadow off its car */
 const SHADOW_BIAS = -0.000002, SHADOW_NB = 1.5, SH_P = new V3(), SH_F = new V3(), SH_D = new V3(), SH_UP = new V3(0, 1, 0), SH_O = new THREE.Matrix4(), SH_I = new THREE.Matrix4();
 /* which cascades draw their map this frame: moving, the near one every frame, the next every second, the far one every fourth; after a cut all three.
-   The two far ones leave the cars out (CARS.LAYER): those are CARSH's */
+   The two far ones leave the cars out (CARS.LAYER): those are CARSH's — but from overhead, where CARSH is off and a car is a few pixels long, a shadow a
+   frame or three late is not seen: there they keep them (else the cars far off had none) */
 function shadowsDue(cut, live, moved) {
-  csm.lights.forEach((l, i) => { l.shadow.autoUpdate = false; if (i) l.shadow.camera.layers.mask = 1 | 1 << 30; if (cut || (live || moved) && VIEW.n % (1 << i) === 0) l.shadow.needsUpdate = true; l.shadow.normalBias = SHADOW_NB * (l.shadow.camera.right - l.shadow.camera.left) / l.shadow.mapSize.width; });   // (a mask of layer 0 alone would be taken for "the camera's")
+  csm.lights.forEach((l, i) => { l.shadow.autoUpdate = false; if (i) l.shadow.camera.layers.mask = CFG.cam === 'over' ? 1 | 1 << 30 | 1 << CARS.LAYER : 1 | 1 << 30; if (cut || (live || moved) && VIEW.n % (1 << i) === 0) l.shadow.needsUpdate = true; l.shadow.normalBias = SHADOW_NB * (l.shadow.camera.right - l.shadow.camera.left) / l.shadow.mapSize.width; });   // (a mask of layer 0 alone would be taken for "the camera's")
   CARSH.fit();
 }
 /* the cars' own shadow map. The user, 2026-12-06: shadows jumped back and forth under some cars — the cascades past the near one are drawn every second and fourth
@@ -106,8 +107,12 @@ const CARSH = {
     }
     if (z1 === -Infinity) return;
     const h = Math.ceil((Math.max(x1 - x0, y1 - y0) / 2 + 3.5) / 8) * 8, t = 2 * h / S.mapSize.width, c = S.camera;   // 3.5 m: half a car and some; the half-width in steps of 8 m
-    SH_P.set(Math.floor((x0 + x1) / 2 / t) * t, Math.floor((y0 + y1) / 2 / t) * t, z1 + 900).applyMatrix4(SH_O); L.position.copy(SH_P); L.target.position.copy(SH_P).add(SH_D); L.updateMatrixWorld(); L.target.updateMatrixWorld();
-    c.left = c.bottom = -h; c.right = c.top = h; c.updateProjectionMatrix(); S.normalBias = SHADOW_NB * t; S.needsUpdate = true; this.on.value = 1;
+    const cx = Math.floor((x0 + x1) / 2 / t) * t, cy = Math.floor((y0 + y1) / 2 / t) * t; SH_P.set(cx, cy, z1 + 900).applyMatrix4(SH_O); L.position.copy(SH_P); L.target.position.copy(SH_P).add(SH_D); L.updateMatrixWorld(); L.target.updateMatrixWorld();
+    c.left = c.bottom = -h; c.right = c.top = h; c.updateProjectionMatrix(); S.normalBias = SHADOW_NB * t; this.on.value = 1;
+    // drawn again only when something in it moved, or the box or the sun did: still cars (parked after the race, the one being painted) cost no pass a frame
+    let k = cx * 7.1 + cy * 3.3 + h * 1.7 + Math.round(SH_D.x * 2000) * 11 + Math.round(SH_D.y * 2000) * 13 + Math.round(SH_D.z * 2000) * 17;
+    for (const v of CARS.list) { if (v.gone || v.y === undefined) continue; SH_P.set(v.x, v.y, v.z).applyMatrix4(SH_I); if (Math.abs(SH_P.x - cx) < h + 4 && Math.abs(SH_P.y - cy) < h + 4) k += v.x * 1.31 + v.y * 2.07 + v.z * 0.73 + (v.a || 0) * 5.3 + (v.off || 0) * 0.37; }
+    if (k !== this.key) { this.key = k; S.needsUpdate = true; }
   }
 };
 function placeCamera(dt) {

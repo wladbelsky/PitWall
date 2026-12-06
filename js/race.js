@@ -261,15 +261,17 @@ const RACE = {
   parked: c => !!(c.call && c.call.park && c.call.slot >= 0),
   /* the paint at the base (PADDOCK.aside): the car stands before its garage, out in the lane so that a camera goes round it (CAMS); let go,
      it drives on from there (call.shown: not first over to the garages, sideways at a standstill). SHOW: m from the track's edge (the garages'
-     fronts at PIT.front). R.show: the car shown, the others not called in meanwhile (SIM.plan) — one would stop in it */
+     fronts at PIT.front): its team mate still comes in and stops at its place beside it (16 m), the crew between them (the paint may stay open
+     for hours: a car never let in ran dry). Put there from the box's place behind it, never a lap on (the lap would count undriven) */
   SHOW: 12.4,
   show(R, c, on) {
-    if (!!(c.call && c.call.show) === !!on) { if (on) R.show = c.i; return; } if (!on) { if (c.pit === 3) c.pit = 2; c.call = { why: ['show'], tyre: null, fuel: 0, swap: false, slip: false, hold: 0, shown: true }; R.show = -1; return; }
-    const T = R.T, b = this.box(R, c); c.call = { why: ['show'], tyre: null, fuel: 0, swap: false, slip: false, hold: 1e9, show: true }; R.show = c.i; c.mode = 'pit'; c.p = Math.floor(c.p / T.L) * T.L + b + (b < 0 ? T.L : 0); this.fix(R, c);
+    if (!!(c.call && c.call.show) === !!on) return; if (!on) { if (c.pit === 3) c.pit = 2; c.call = { why: ['show'], tyre: null, fuel: 0, swap: false, slip: false, hold: 0, shown: true }; return; }
+    const T = R.T, b = this.box(R, c); c.call = { why: ['show'], tyre: null, fuel: 0, swap: false, slip: false, hold: 1e9, show: true }; c.mode = 'pit'; c.p = Math.floor(c.p / T.L) * T.L + b; this.fix(R, c);
     Object.assign(c, { pit: 3, v: 0, stop: 0, err: null, att: -1, wait: 0, vx: 0, vz: 0, w: 0, u: 0, D: 0, h: 0, st: 0, ax: 0, ay: 0, brk: 0 }); c.o = this.lane(R, c, c.ss); this.pose(R, c); c.px = c.x; c.pz = c.z; c.pa = c.a;
   },
   slot(R, c) { if (c.call && c.call.park && !(c.call.slot >= 0)) c.call.slot = R.cars.filter(e => e !== c && this.parked(e)).length; },
   box(R, c) { const P = R.T.pit; if (this.parked(c)) return this.park(R, c)[0]; return c.sc ? Math.min(P.s1 + 16, P.a1 - P.t - 4) : this.garage(R, c.team); },
+  mine: R => R.cars.find(c => c.mine && c.mode !== 'out' && c.mode !== 'gone'),   // the player's first car still in it: the one shown, the one the camera takes
   garage(R, k) { const P = R.T.pit; return P.s0 + (Math.floor((k + 0.5) * P.n / Math.max(13, Math.ceil(R.cars.length / 2))) + 0.5) * PIT.box; },   // team k's garage: s of its middle
   pit(R, c, dt) {
     const T = R.T, P = T.pit, b = this.box(R, c), lim = 20; let vt = 46, vmax = 1e9; const ss = c.ss, inn = P.s0 - 24, out = P.s1 + 24; if (ss < inn) vt = Math.min(vt, Math.sqrt(lim * lim + 2 * 7 * (inn - ss))); else if (ss < out) vt = lim; if (ss < P.a0 + P.t) vt = Math.min(vt, 27); if (ss > P.a1 - P.t - 20) vt = Math.min(vt, 30);

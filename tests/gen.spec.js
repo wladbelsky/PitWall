@@ -103,3 +103,17 @@ for (const biome of G.BIOME_KEYS) test(`biome ${biome}: nothing on the track, no
     for (const L of M.lakes) expect(M.sample(M.room, L.x, L.z), at).toBeLessThan(-20);
   }
 });
+
+/* the floodlights (the user): a long, twisty track less lit than a short, simple one; the pits and the line lit always; as much of the lap lit
+   as the level asks, the hardest braking first */
+test('floodlights: less of a long twisty track lit, the pits and the line always', () => {
+  const level = (len, cx) => mean(Array.from({ length: 300 }, (_, k) => G.TRACKGEN.lit({ seed: 100 + k, len, cx })));
+  const a = level(2.5, 0.2), b = level(5, 0.5), c = level(9, 0.9); expect(a).toBeGreaterThan(0.9); expect(b).toBeLessThan(a - 0.15); expect(c).toBeLessThan(b - 0.15); expect(c).toBeLessThan(0.3);
+  expect(G.TRACKGEN.lit({ seed: 7, len: 5, cx: 0.5 })).toBe(G.TRACKGEN.lit({ seed: 7, len: 5, cx: 0.5 }));
+  for (const [seed, len, cx] of [[11, 2.5, 0.2], [12, 5, 0.6], [13, 8, 0.9]]) {
+    const T = G.TRACKGEN.build({ seed, len, elev: 0.5, cx }), P = T.pit, at = s => ((Math.round(s / T.ds) % T.N) + T.N) % T.N, k = `seed ${seed} level ${T.light} share ${T.litShare.toFixed(2)}`;
+    expect(T.light, k).toBe(G.TRACKGEN.lit({ seed, len, cx })); expect([T.lit[at(0)], T.lit[at(P.s0)], T.lit[at(P.s1)]], k).toEqual([1, 1, 1]);
+    expect(T.litShare, k).toBeGreaterThanOrEqual(T.light - 0.06); expect(T.litShare, k).toBeLessThanOrEqual(Math.max(T.light + 0.06, 0.35));
+    if (T.litShare < 0.9) { const brk = on => mean(Array.from(T.brk).filter((_, i) => T.lit[i] === on)); expect(brk(1), k).toBeGreaterThan(brk(0)); }   // the braking lit before the straights
+  }
+});

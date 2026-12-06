@@ -13,8 +13,9 @@ const LIGHTS = {
   place(T) {
     const N = T.N, rng = mulberry32(T.seed ^ 0x119), step = Math.round(lerp(46, 58, rng()) / T.ds); this.masts = []; this.lamps = [];
     for (let i = 0, k = 0; i < N - step / 2; i += step, k++) for (const sg of k % 2 ? [1, -1] : [-1, 1]) {   // from side to side; where there is no room on one, the other
+      if (T.lit && !T.lit[i]) break;   // a stretch the track has no lights on (TRACKGEN.lights)
       const o = sg * (T.w[i] / 2 + (sg > 0 ? T.runR[i] : T.runL[i]) + 4.4), x = T.x[i] - T.tz[i] * o, z = T.z[i] + T.tx[i] * o, r = MAP.sample(MAP.room, x, z); if (r > -0.8 || MAP.posts.some(q => Math.hypot(q.x - x, q.z - z) < 4.5) || MAP.spans.some(q => [q.a, q.b].some(e => Math.hypot(e[0] - x, e[1] - z) < 7)) || MAP.wet(x, z, 0.4) || MAP.sample(MAP.trap, x, z) > -1 || MAP.sample(MAP.tar, x, z) > -1) continue;
-      const e = sg * (T.w[i] / 2 - 2); this.masts.push({ x, z, y: groundH(x, z), a: Math.atan2(T.tx[i] * -sg, -T.tz[i] * -sg), h: lerp(13, 20, clamp((Math.abs(o) - 14) / 30, 0, 1)), px: T.x[i] - T.tz[i] * e, pz: T.z[i] + T.tx[i] * e }); break;
+      const e = sg * (T.w[i] / 2 - 2); this.masts.push({ i, x, z, y: groundH(x, z), a: Math.atan2(T.tx[i] * -sg, -T.tz[i] * -sg), h: lerp(13, 20, clamp((Math.abs(o) - 14) / 30, 0, 1)), px: T.x[i] - T.tz[i] * e, pz: T.z[i] + T.tx[i] * e }); break;
     }
     for (const L of MAP.lanes) for (let i = 0, s = 12; i < L.length - 1; i++) { const [ax, az] = L[i], [bx, bz] = L[i + 1], l = Math.hypot(bx - ax, bz - az) || 1; for (; s < l; s += 34) { const x = lerp(ax, bx, s / l) - (bz - az) / l * 3.6, z = lerp(az, bz, s / l) + (bx - ax) / l * 3.6; if (MAP.towns.some(t => Math.hypot(t.x - x, t.z - z) < t.R * 1.05) && MAP.sample(MAP.room, x, z) < -4) this.lamps.push({ x, z, y: groundH(x, z) }); } s -= l; }
   },

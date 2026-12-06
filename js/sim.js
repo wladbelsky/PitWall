@@ -50,7 +50,8 @@ const SIM = {
   /* the driver at the wheel: pace is the rating; the wet, the dark, fatigue and the car's setup move it */
   drv(c) { return c.dv && c.dv[c.dr] || null; },
   pace(R, c) {
-    const d = this.drv(c), k = c.kit, tired = 0.004 * Math.min(c.stint / STINT, 2.5) ** 2 * (d ? 1.6 - 1.2 * d.stam : 1), eff = c.rating + (d ? (d.rain - 0.5) * 0.16 * R.wet + (d.night - 0.5) * 0.2 * (R.dark || 0) - d.fat * 0.15 : 0) + (k ? (k.setup - 0.5) * 0.06 + (k.pace === undefined ? 0 : (k.pace - 0.5) * 0.5) : 0);
+    // the dark counts as much as the track is unlit (T.litShare, the user): under floodlights all the way a driver's night is worth a fifth
+    const d = this.drv(c), k = c.kit, tired = 0.004 * Math.min(c.stint / STINT, 2.5) ** 2 * (d ? 1.6 - 1.2 * d.stam : 1), eff = c.rating + (d ? (d.rain - 0.5) * 0.16 * R.wet + (d.night - 0.5) * 0.2 * (R.dark || 0) * (1 - 0.8 * (R.T.litShare === undefined ? 1 : R.T.litShare)) - d.fat * 0.15 : 0) + (k ? (k.setup - 0.5) * 0.06 + (k.pace === undefined ? 0 : (k.pace - 0.5) * 0.5) : 0);
     return (0.972 + 0.028 * eff) * this.grip(R, c) * (1 - FUEL.kg * c.fuel) - tired;
   },
   /* how much likelier a mistake is: slicks in the wet, worn tyres */

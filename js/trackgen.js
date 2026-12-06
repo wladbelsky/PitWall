@@ -20,7 +20,10 @@ const TG = {
   wantCorners: cx => lerp(1.7, 4, cx),       // a km
   wantSlow: cx => lerp(0.16, 0.46, cx),        // the share of corners under SLOW_R
   line: [[12, 2000], [6, 800], [3, 300], [1, 80]], omega: 1.25,   // the racing line's solver: [samples a step, iterations] coarse to fine (the last at every sample: between nodes 6 m apart the line kept the road's own bend, and a tight chicane has a radius of 13 m); its over-relaxation
-  tries: 260, good: 9
+  tries: 260, good: 9,
+  // the floodlights (the user): a level 0…1 rolled from the seed, lower the longer (a km over 2) and the twistier the track, so many of its
+  // stretches lit; `seg` m a stretch; the names the race's card gives the level
+  light: { base: 1.15, km: 0.09, cx: 0.35, spread: 0.5, seg: 80, names: [[0.9, 'Full'], [0.25, 'Partial'], [-1, 'Pits only']] }
 };
 const SLOW_R = 42;
 /* the pits across, m from the track's edge: the wall, the pit lane's middle, where the garages begin; how deep they are; the paddock's far edge; m a garage is wide */
@@ -372,8 +375,20 @@ const TRACKGEN = {
   outline(p) { const T = this.plan(p.seed, p.len, p.cx); this.start(T); return T; },
   build(p) {
     const T = this.outline(p), vary = p.vary === undefined ? this.vary(p.seed) : p.vary; this.dress(T, p.seed, !!(p.biome && BIOMES[p.biome].street), vary);
-    T.seed = p.seed; T.params = { seed: p.seed, len: p.len, elev: p.elev, cx: p.cx, vary };
+    T.seed = p.seed; T.params = { seed: p.seed, len: p.len, elev: p.elev, cx: p.cx, vary }; T.light = this.lit(p); this.lights(T);
     return T;
+  },
+  /* how much of a track is floodlit (TG.light), from its dials alone: the race's card says it before the track is built */
+  lit(p) { const L = TG.light, r = mulberry32((p.seed | 0) ^ 0x11f7)(); return +clamp(L.base - L.km * ((p.len || 3) - 2) - L.cx * (p.cx === undefined ? 0.5 : p.cx) + (r - 0.5) * L.spread, 0, 1).toFixed(2); },
+  litName: k => TG.light.names.find(n => k >= n[0])[1],
+  /* the stretches lit (T.lit, a sample each; T.litShare of the lap): the pits and the line always, then those with the hardest braking and the
+     tightest bends, the straights last — as many as the level asks */
+  lights(T) {
+    const { N, ds } = T, P = T.pit, seg = Math.max(1, Math.round(TG.light.seg / ds)), n = Math.ceil(N / seg), score = new Float64Array(n), on = new Uint8Array(n);
+    for (let k = 0; k < n; k++) for (let i = k * seg; i < Math.min(N, (k + 1) * seg); i++) score[k] = Math.max(score[k], T.brk[i] + Math.abs(T.k[i]) * 30);
+    for (let s = P.a0 - 60; s < P.a1 + 60; s += ds) score[Math.floor((((Math.round(s / ds) % N) + N) % N) / seg)] = 99;
+    [...score.keys()].sort((a, b) => score[b] - score[a]).forEach((k, j) => { if (j < Math.round(n * T.light) || score[k] >= 99) on[k] = 1; });
+    T.lit = new Uint8Array(N); let m = 0; for (let i = 0; i < N; i++) m += T.lit[i] = on[Math.floor(i / seg)]; T.litShare = m / N;
   },
   stats(T) {
     const s = { km: T.L / 1000, corners: T.corners.length, slow: T.corners.filter(c => c.R < SLOW_R).length, minR: 1 / T.k.reduce((a, k) => Math.max(a, Math.abs(k)), 0), straight: T.straight.L, full: T.full, lap: T.lap, vmax: T.v.reduce((a, b) => Math.max(a, b), 0) * 3.6, wide: [T.w.reduce((a, b) => Math.min(a, b)), T.w.reduce((a, b) => Math.max(a, b))], spots: T.spots.length };

@@ -67,6 +67,13 @@ test('people: drivers rest between races, sooner with logistics and the motorhom
   const u = CAREER.team(11), q = PEOPLE.of(u, 'driver')[0]; q.seat = -1; q.fat = 1; for (let k = 0; k < 4; k++) PEOPLE.after(u, { mins: 20 }); expect(q.fat).toBeLessThan(0.5);   // a resting one is fresh in a few races
 });
 
+/* the dark counts as much as the track is unlit: under floodlights all the way a good driver in the dark gains little, on a dark track a lot */
+test('a driver good in the dark gains most where the track is unlit', () => {
+  const T = track(5), R = race(T, 5, { mins: 20 }), q = R.cars[3], d = (n) => ({ pace: 0.5, cons: 0.5, rain: 0.5, night: n, stam: 0.5, fat: 0 }); R.dark = 1;
+  const gain = share => { T.litShare = share; q.dv = [d(0.9)]; q.dr = 0; const hi = SIM.pace(R, q); q.dv = [d(0.1)]; return hi / SIM.pace(R, q) - 1; };
+  const lit = gain(1), dark = gain(0.05); expect(dark).toBeGreaterThan(lit * 3); expect(lit).toBeGreaterThan(0); R.dark = 0; expect(gain(0.05)).toBeCloseTo(0, 6);
+});
+
 test('the base: building takes money and time; the levels count', () => {
   const t = CAREER.team(2); t.money = 1e6; expect(BASE.lv(t, 'workshop')).toBe(1); expect(BASE.lv(t, 'sim')).toBe(0);
   const k0 = PEOPLE.lineup(t, 0).kit; expect(BASE.build(t, 'sim', 0)).toBe(true); expect(t.money).toBe(1e6 - HQ.sim.cost[1]); expect(BASE.build(t, 'tyres', 0)).toBe(false);   // one at a time

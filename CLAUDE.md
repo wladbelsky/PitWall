@@ -282,6 +282,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   The shaders of the other grains compile when first seen: warm them up once the camera can cut (stage 5).
 - **The lamps are not lights**: `LIGHTS` bakes a map from above and one directional light straight down takes its colour from it, so
   anything lit gets it (cars too) at the cost of one texture read.
+- **Not every track is lit all the way** (the user): `TRACKGEN.lit(p)` rolls a level 0…1 from the seed, lower the longer and the twistier the track (`TG.light`: about 1 for 2.5 km and cx 0.2, half for 8 km and 0.9); `TRACKGEN.lights` lights the pits and the line always, then 80 m stretches by their hardest braking and tightest bends, the straights last (`T.lit` a sample each, `T.litShare`). Masts stand only on lit stretches. In the race the dark counts as much as the track is unlit (`SIM.pace`: × 1 − 0.8 · `litShare`), so a driver's night matters on a dark track; the race's card says Full / Partial / Pits only (`TRACKGEN.litName`).
 
 ## Running & testing
 - **The save out and in** (the user, 2026-12-05: as `../Motherbase`, without its Google Drive): `GAME.exportCode` (`PW1.<base64>.<sum>`), `GAME.importCode` (the present career kept as a snapshot `import.…`, the new one written with `at` = now — the time since the export is not worked out — and the page loaded on it behind the wipe, "SAVE IMPORTED"). `SAVEIO` asks first (`#ask`). The QR code holds `PW3.<digits>` (deflated, as digits) behind `SAVEIO.URL` (the hosted page): a race under way does not fit (~4.7 kB packed, a code holds ~2.9), so between races a finished race is left out (`slim`: the paddock opens over a fresh one). Where: the paddock's SERIES panel (in Wallpaper Engine the only way out: copy, QR), and the browser's settings. WE imports through the properties `savecode` / `saveqr`, each value once (`pw.prop.*`), offered when the picture is up (`SAVEIO.tick` in `step`).
@@ -297,7 +298,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=92`.
+  (WE's CEF caches aggressively). Current: `v=93`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

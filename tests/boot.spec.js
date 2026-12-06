@@ -96,3 +96,13 @@ test('the frame limit: never over it, even where it can be, nothing lost on a sl
   expect(r['165'].gaps).toEqual([3]); expect(r['165'].fps).toBeCloseTo(55, 0);   // 165 Hz: every third, 55 even rather than 60 uneven
   expect(r.slow.fps, 'a frame of 35 ms at 60 Hz and a limit of 30: every third frame of the screen, not every fourth').toBeGreaterThanOrEqual(19.9); expect(r.none.fps).toBeGreaterThan(164.8);
 });
+
+/* the floodlights (the user): masts only on the stretches the track has lit — on a long twisty one not all of them — and the race's card says how lit */
+test('floodlights stand only where the track is lit; the race card says how much', async ({ wp }) => {
+  test.setTimeout(300000); await wp.boot({ query: '?seed=13&len=8&cx=0.9&elev=0.3&biome=desert&hour=23&cam=over' });
+  const r = await wp.run(() => ({ level: TRACK.light, share: TRACK.litShare, masts: LIGHTS.masts.length, dark: LIGHTS.masts.filter(m => !TRACK.lit[m.i]).length, laps: TRACK.L }));
+  expect(r.level).toBeLessThan(0.6); expect(r.masts).toBeGreaterThan(3); expect(r.dark).toBe(0); expect(r.masts).toBeLessThan(r.laps / 46 * (r.share + 0.1));
+  await wp.boot({ query: '?hour=12&cam=over' });
+  const c = await wp.run(() => { document.querySelector('#paddock [data-act=tab][data-tab=race]').click(); PADDOCK.draw(); return [...document.querySelectorAll('#paddock .ev')].map(e => [...e.querySelectorAll('.kv')].find(k => /Floodlights/.test(k.textContent))?.querySelector('b').textContent); });
+  expect(c.length).toBeGreaterThan(0); for (const x of c) expect(['Full', 'Partial', 'Pits only']).toContain(x);
+});

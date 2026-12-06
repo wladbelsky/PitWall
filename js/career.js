@@ -63,7 +63,7 @@ const CAREER = {
   settle(t, ev, res) {
     const out = { prize: 0, rep: 0, pay: 0, wages: 0, bonus: [], ended: [], best: Math.min(...res.map(c => c.done ? c.pos : 99)), res: res.map(c => c.done ? c.pos : 0) }, k = Math.sqrt(ev.mins / PURSE.mins) * (0.6 + ev.str);
     for (const c of res) if (c.done) { out.prize += this.paid(ev, c.pos); out.rep += Math.round((ev.n - c.pos) / (ev.n - 1) * REP.car * k + (c.pos === 1 ? REP.win : c.pos <= 3 ? REP.podium : 0) * k); }
-    GARAGE.names(t); const main = t.main;   // the name on the doors and the hood is paid for
+    GARAGE.names(t); const main = t.main;   // the name on the doors (the one that pays most) is paid for them
     for (const s of t.sponsors) {
       out.pay += Math.round(s.per * (s.name === main ? PAINT.main : 1)); s.left--; if (!s.got && this.met(s.goal, res)) { s.have++; if (s.have >= s.goal.need) { s.got = true; out.bonus.push({ name: s.name, sum: s.bonus }); out.rep += 3; } }
       if (s.left <= 0) out.ended.push(s.name);

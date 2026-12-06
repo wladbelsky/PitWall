@@ -49,7 +49,9 @@ test("Wallpaper Engine's properties are obeyed", async ({ wp }) => {
   expect(r).toEqual({ cam: 'over', hud: 'none', manager: 'off', T: 200, hour: 22, sound: true, perf: true });
 });
 test('five minutes of a race, drawn: nothing piles up', async ({ wp }) => {
-  test.setTimeout(300000); const errs = []; wp.page.on('pageerror', e => errs.push(e.message)); await wp.boot({ query: '?seed=5&len=3&hour=14&cam=tv&hud=1&mins=30&t=30' });
+  // a small picture and the low preset: what is counted here does not hang on the size, and SwiftShader took 5-38 s a frame at 1280 × 720
+  // (thirty frames past the time left; drawn without waiting they piled up behind the test and hung the next one's browser in CI)
+  test.setTimeout(300000); const errs = []; wp.page.on('pageerror', e => errs.push(e.message)); await wp.page.setViewportSize({ width: 480, height: 270 }); await wp.boot({ query: '?seed=5&len=3&hour=14&cam=tv&hud=1&mins=30&t=30&q=low' });
   const r = await wp.run(() => { const mem = () => ({ g: renderer.info.memory.geometries, t: renderer.info.memory.textures, n: document.querySelectorAll('*').length }); const lap = n => { for (let s = 0; s < n; s++) { for (let i = 0; i < 200; i++) step(0.05); __t.render(); } }; lap(20); const a = mem(); lap(10); return { a, b: mem(), t: ACTION.R.t }; });   // time for the director to have shown the track round once (geometries are counted when first drawn), then as much again
   expect(r.t).toBeGreaterThan(300); expect(r.b.g).toBeLessThanOrEqual(r.a.g + 12); expect(r.b.t).toBeLessThanOrEqual(r.a.t + 6); expect(r.b.n).toBeLessThan(r.a.n + 150); expect(errs).toEqual([]);
 });

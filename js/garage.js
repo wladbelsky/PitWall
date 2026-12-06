@@ -49,14 +49,18 @@ const GARAGE = {
   ink(h) { return ((h >> 16) * 0.3 + (h >> 8 & 255) * 0.59 + (h & 255) * 0.11) / 255 > 0.55 ? 0x17191d : 0xf4f4f0; },
   colour(t, i, h) { const p = t.paint; p.pal[i] = h; p.pal[3] = this.ink(p.pal[0]); t.col = p.pal[0]; },
   scheme(t, s) { t.paint.scheme = s; },
-  /* the same scheme drawn another way */
-  vary(t) { const r = CAREER.rng(t, 6); t.paint.r = Array.from({ length: 12 }, r); },
-  /* the names on the car, the one in the main place first; none signed: none on it */
-  names(t) { const S = t.sponsors.map(s => s.name); if (!S.includes(t.main)) t.main = S[0] || ''; return S.sort((a, b) => (b === t.main) - (a === t.main)); },
-  /* the livery LIVERY.draw wants: brands by place — 0 doors and hood, 1 sills and tail deck, 2 nose, 3 by the rear wheel, 4 the back */
-  livery(t) { const S = this.names(t).map(n => BRANDS.findIndex(b => b.name === n)), g = i => S.length ? S[Math.min(i, S.length - 1)] : -1, p = t.paint; return { pal: p.pal, scheme: p.scheme, r: p.r, gloss: p.gloss, brands: [g(0), g(1), g(2), g(1), g(2)] }; }
+  /* the scheme's variant, one of eight (LIVERY.draw reads it from r[11]): the arrows in the paint */
+  cutOf: p => Math.floor((p.r[11] || 0) * 8) % 8,
+  cut(t, d) { const p = t.paint, v = (this.cutOf(p) + d + 8) % 8; p.r = p.r.slice(); p.r[11] = (v + 0.5) / 8; },
+  /* the names on the car, the one that pays most first: it has the doors, and pays PAINT.main more for them (the user: no choosing) */
+  names(t) { const S = t.sponsors.slice().sort((a, b) => b.per - a.per).map(s => s.name); t.main = S[0] || ''; return S; },
+  /* where each goes, by how many there are (the places LIVERY.draw knows: doors, hood, sills, by the front wheel, by the rear one, nose, tail,
+     the deck over it): one is everywhere (the user), two share the car out, three and four take a place each and share the rest */
+  SPOTS: [[0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 1, 0, 1, 0, 1, 0], [0, 1, 2, 2, 1, 1, 0, 2], [0, 1, 2, 3, 3, 1, 0, 2]],
+  PLACE: ['doors', 'hood', 'sills', 'front wings', 'rear quarters', 'nose', 'tail', 'rear deck'],
+  livery(t) { const S = this.names(t).map(n => BRANDS.findIndex(b => b.name === n)), p = t.paint, q = S.length ? this.SPOTS[Math.min(S.length, 4) - 1] : null; return { pal: p.pal, scheme: p.scheme, r: p.r, gloss: p.gloss, brands: q ? q.map(k => S[k]) : Array(8).fill(-1) }; }
 };
 /* a first livery for a new team, rolled without the canvas (LIVERY, js/livery.js, is not pure) */
 function LIVERY_ROLL(seed) { const r = mulberry32(seed * 7919 + 13); return { pal: GARAGE_PAL[Math.floor(r() * GARAGE_PAL.length)], scheme: GARAGE_SCHEMES[Math.floor(r() * GARAGE_SCHEMES.length)], r: Array.from({ length: 12 }, r), gloss: r() < 0.16 ? 0.15 : 1 }; }
-const GARAGE_SCHEMES = ['stripes', 'sweep', 'bars', 'two', 'shards', 'dots', 'hoop', 'fade', 'waves', 'split'];
+const GARAGE_SCHEMES = ['stripes', 'sweep', 'two', 'hoop', 'sash', 'bars', 'chevrons', 'fade', 'dots', 'checks', 'pixels', 'hex', 'shards', 'flames', 'waves'];   // LIVERY.draw draws them; split gone (the user), a scheme no longer here is drawn as 'two'
 const GARAGE_PAL = [[0xc8201c, 0xf4f4f0, 0x17191d, 0xf4f4f0], [0x123a6e, 0xf0b21a, 0xf4f4f0, 0xf4f4f0], [0xf4f4f0, 0x1f5fb8, 0xc8201c, 0x17191d], [0x17191d, 0xf0b21a, 0x8a8f96, 0xf0b21a], [0xf0741a, 0x17314e, 0xf4f4f0, 0xf4f4f0], [0x0f5a3c, 0xd8c078, 0xf4f4f0, 0xf4f4f0], [0xf2c21a, 0x17191d, 0xc8201c, 0x17191d], [0x2f9be0, 0xf4f4f0, 0x123a6e, 0xf4f4f0]];

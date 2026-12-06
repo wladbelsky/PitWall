@@ -80,21 +80,23 @@ function shadowsDue(cut, live, moved) {
 /* the cars' own shadow map. The user, 2026-12-06: shadows jumped back and forth under some cars — the cascades past the near one are drawn every second and fourth
    frame, and through a long lens a car 40–400 m off is in them: its shadow stayed 1–3 frames behind it, 3 m at 200 km/h. Drawing those cascades every frame
    cost the UHD 770 a sixth of a frame (the woods and the land are in them). So the cars are left out of them and drawn every frame into a map of their own,
-   fitted to the cars on the screen past the near cascade (which keeps them, drawn every frame): a few draws. Read past where the near cascade fades out, in its box only */
+   fitted to the cars on the screen past the near cascade (which keeps them, drawn every frame): a few draws. Read past where the near cascade begins to fade, in its
+   box only, the darker of it and the cascades' (as one light's two pictures of the same shade: a product counted a car twice where the cascades blend, light in
+   the middle, and over a building's shade too); its strength the sun's, which the weather turns down (it was cloned once) */
 const CARSH = {
   init(cs) {
     const T = THREE.TSL, L = this.light = new THREE.Object3D(), G = T.renderGroup; L.target = new THREE.Object3D(); L.castShadow = true; L.shadow = sun.shadow.clone(); L.shadow.autoUpdate = false; L.shadow.camera.layers.set(CARS.LAYER); scene.add(L, L.target);
-    const car = T.shadow(L, L.shadow), M = T.uniform(L.shadow.matrix).setGroup(G); this.on = T.uniform(0).setGroup(G); this.a = T.uniform(1e9).setGroup(G); this.b = T.uniform(2e9).setGroup(G);
+    const car = T.shadow(L, L.shadow), M = T.uniform(L.shadow.matrix).setGroup(G); this.on = T.uniform(0).setGroup(G); this.a = T.uniform(1e9).setGroup(G);
     return T.Fn(() => {
       const r = cs.toVar(), d = T.positionView.z.negate();
-      T.If(this.on.greaterThan(0.5).and(d.greaterThan(this.a)), () => { const p = M.mul(T.vec4(T.positionWorld, 1)); T.If(p.x.greaterThan(0).and(p.x.lessThan(1)).and(p.y.greaterThan(0)).and(p.y.lessThan(1)), () => { r.mulAssign(T.mix(1, car, T.clamp(d.sub(this.a).div(this.b.sub(this.a)), 0, 1))); }); });
+      T.If(this.on.greaterThan(0.5).and(d.greaterThan(this.a)), () => { const p = M.mul(T.vec4(T.positionWorld, 1)); T.If(p.x.greaterThan(0).and(p.x.lessThan(1)).and(p.y.greaterThan(0)).and(p.y.lessThan(1)), () => { r.assign(T.min(r, car)); }); });
       return r;
     })();
   },
   /* every frame: the box over the cars on the screen past where the near cascade begins to fade, in the sun's frame as CSM makes it, snapped to its texels */
   fit() {
-    const L = this.light, S = L && L.shadow, Q = csm._cascades; if (!S) return; this.on.value = 0; if (!sun.castShadow || !Q.length || !CARS.list || CFG.cam === 'over') return;
-    const n = camera.near, f = Math.min(csm.maxFar, camera.far), y = Q[0].y, m = 0.25 * y * y, a = n + (y - m / 2) * (f - n), C = camera.position; this.a.value = a; this.b.value = n + (y + m / 2) * (f - n);
+    const L = this.light, S = L && L.shadow, Q = csm._cascades; if (!S) return; S.intensity = sun.shadow.intensity; this.on.value = 0; if (!sun.castShadow || !Q.length || !CARS.list || CFG.cam === 'over') return;
+    const n = camera.near, f = Math.min(csm.maxFar, camera.far), y = Q[0].y, m = 0.25 * y * y, a = n + (y - m / 2) * (f - n), C = camera.position; this.a.value = a;
     SH_D.subVectors(sun.target.position, sun.position).normalize(); SH_O.lookAt(sun.position, sun.target.position, SH_UP); SH_I.copy(SH_O).invert(); camera.getWorldDirection(SH_F);
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z1 = -Infinity;
     for (const v of CARS.list) {

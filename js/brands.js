@@ -1,20 +1,27 @@
 'use strict';
 /* ===== Companies of this world: all invented =====
-   Pure. On the boards round the track now; later the sponsors a team signs and the names on its cars. `mark` a simple logo
-   (0 none, 1 disc, 2 bars, 3 chevron, 4 square, 5 ring), `face` a lettering (KIT.atlas).                               */
+   Pure. On the boards round the track, the sponsors a team signs, the names on the cars. `L` the logo (js/logos.js): [a mark of
+   LOGO.M, a style: 0 the name alone, 1 a bar under it, 2 a frame, 3 a square after it]; `ac` the mark's colour where it is not fg;
+   `face` a lettering (LOGO.FACE). The first 24 are the old ones (the user: theirs a logo too), then twelve more.            */
 const BRANDS = [
-  { name: 'KORVEXA', what: 'tyres', bg: 0xf2c21a, fg: 0x14161a, mark: 5, face: 0 }, { name: 'OSTMERIN', what: 'bank', bg: 0x123a5e, fg: 0xf4f6f8, mark: 4, face: 2 },
-  { name: 'VELDRANE', what: 'fuel', bg: 0xd0241f, fg: 0xffffff, mark: 3, face: 1 }, { name: 'TANDRILO', what: 'tools', bg: 0x17191d, fg: 0xff7a1a, mark: 2, face: 0 },
-  { name: 'PELLWICKE', what: 'watches', bg: 0x0f3d2e, fg: 0xe8d9a8, mark: 1, face: 2 }, { name: 'BRUMLOO', what: 'drinks', bg: 0x2f9be0, fg: 0xffffff, mark: 1, face: 3 },
-  { name: 'NIMBRAQ', what: 'cloud', bg: 0xf4f6f8, fg: 0x2b4fd0, mark: 5, face: 1 }, { name: 'QUARZELLO', what: 'optics', bg: 0xf4f6f8, fg: 0x17191d, mark: 1, face: 2 },
-  { name: 'DRAYVONT', what: 'oil', bg: 0x0d4f9e, fg: 0xffd21a, mark: 2, face: 1 }, { name: 'SOLVIKKO', what: 'energy', bg: 0xff8a1f, fg: 0x17191d, mark: 1, face: 0 },
-  { name: 'MARROBEY', what: 'hotels', bg: 0x6a1f3c, fg: 0xf2e2cf, mark: 0, face: 2 }, { name: 'FENNIKKO', what: 'phones', bg: 0x17191d, fg: 0x52e0c0, mark: 4, face: 3 },
-  { name: 'RYDALINE', what: 'airline', bg: 0xf4f6f8, fg: 0xc01f34, mark: 3, face: 1 }, { name: 'TORVANTE', what: 'brakes', bg: 0xb8141c, fg: 0xffffff, mark: 0, face: 1 },
-  { name: 'GLIMWOODE', what: 'furniture', bg: 0x24583a, fg: 0xf4f6f8, mark: 2, face: 3 }, { name: 'HEXLEIGH', what: 'insurance', bg: 0x3a2a6a, fg: 0xf4f6f8, mark: 4, face: 2 },
-  { name: 'ZUNDARRO', what: 'coffee', bg: 0x3a2217, fg: 0xf0c98a, mark: 1, face: 0 }, { name: 'ARKTIVVA', what: 'outdoor', bg: 0xf4f6f8, fg: 0x0f6b5a, mark: 3, face: 0 },
-  { name: 'PIXMOORE', what: 'games', bg: 0x7a1fd0, fg: 0xffffff, mark: 4, face: 3 }, { name: 'LUMBRIKA', what: 'building', bg: 0xe8e2d4, fg: 0xb8441f, mark: 4, face: 0 },
-  { name: 'CADENZZO', what: 'audio', bg: 0x17191d, fg: 0xf4f6f8, mark: 2, face: 1 }, { name: 'WOLLSTRIM', what: 'electrics', bg: 0xffd21a, fg: 0x123a5e, mark: 3, face: 0 },
-  { name: 'YARRICKS', what: 'freight', bg: 0x1f6fb8, fg: 0xffffff, mark: 3, face: 1 }, { name: 'OLLIVERNE', what: 'food', bg: 0x7fb02a, fg: 0x14301a, mark: 1, face: 3 }
+  { name: 'KORVEXA', what: 'tyres', bg: 0xf2c21a, fg: 0x14161a, L: ['tyre', 0], face: 0 }, { name: 'OSTMERIN', what: 'bank', bg: 0x123a5e, fg: 0xf4f6f8, ac: 0xd9b45a, L: ['bank', 1], face: 2 },
+  { name: 'VELDRANE', what: 'fuel', bg: 0xd0241f, fg: 0xffffff, ac: 0xffd21a, L: ['flame', 0], face: 1 }, { name: 'TANDRILO', what: 'tools', bg: 0x17191d, fg: 0xff7a1a, L: ['gear', 3], face: 0 },
+  { name: 'PELLWICKE', what: 'watches', bg: 0x0f3d2e, fg: 0xe8d9a8, L: ['crown', 2], face: 2 }, { name: 'BRUMLOO', what: 'drinks', bg: 0x2f9be0, fg: 0xffffff, L: ['bubbles', 0], face: 3 },
+  { name: 'NIMBRAQ', what: 'cloud', bg: 0xf4f6f8, fg: 0x2b4fd0, ac: 0x52b8f0, L: ['cloud', 1], face: 1 }, { name: 'QUARZELLO', what: 'optics', bg: 0xf4f6f8, fg: 0x17191d, ac: 0x2b9bd0, L: ['eye', 0], face: 2 },
+  { name: 'DRAYVONT', what: 'oil', bg: 0x0d4f9e, fg: 0xffd21a, L: ['drop', 1], face: 1 }, { name: 'SOLVIKKO', what: 'energy', bg: 0xff8a1f, fg: 0x17191d, ac: 0xfff2c0, L: ['sun', 0], face: 0 },
+  { name: 'MARROBEY', what: 'hotels', bg: 0x6a1f3c, fg: 0xf2e2cf, ac: 0xe0b45a, L: ['star', 2], face: 2 }, { name: 'FENNIKKO', what: 'phones', bg: 0x17191d, fg: 0x52e0c0, L: ['signal', 3], face: 3 },
+  { name: 'RYDALINE', what: 'airline', bg: 0xf4f6f8, fg: 0xc01f34, ac: 0x123a6e, L: ['wing', 1], face: 1 }, { name: 'TORVANTE', what: 'brakes', bg: 0xb8141c, fg: 0xffffff, L: ['disc', 0], face: 1 },
+  { name: 'GLIMWOODE', what: 'furniture', bg: 0x24583a, fg: 0xf4f6f8, ac: 0x9bd06a, L: ['leaf', 0], face: 3 }, { name: 'HEXLEIGH', what: 'insurance', bg: 0x3a2a6a, fg: 0xf4f6f8, ac: 0xb8a6f0, L: ['hex', 2], face: 2 },
+  { name: 'ZUNDARRO', what: 'coffee', bg: 0x3a2217, fg: 0xf0c98a, L: ['bean', 3], face: 0 }, { name: 'ARKTIVVA', what: 'outdoor', bg: 0xf4f6f8, fg: 0x0f6b5a, L: ['mountain', 1], face: 0 },
+  { name: 'PIXMOORE', what: 'games', bg: 0x7a1fd0, fg: 0xffffff, ac: 0x52e0c0, L: ['pad', 3], face: 3 }, { name: 'LUMBRIKA', what: 'building', bg: 0xe8e2d4, fg: 0xb8441f, ac: 0x24272c, L: ['blocks', 1], face: 0 },
+  { name: 'CADENZZO', what: 'audio', bg: 0x17191d, fg: 0xf4f6f8, ac: 0xe0322a, L: ['eq', 0], face: 1 }, { name: 'WOLLSTRIM', what: 'electrics', bg: 0xffd21a, fg: 0x123a5e, L: ['bolt', 2], face: 0 },
+  { name: 'YARRICKS', what: 'freight', bg: 0x1f6fb8, fg: 0xffffff, ac: 0xffd21a, L: ['arrows', 0], face: 1 }, { name: 'OLLIVERNE', what: 'food', bg: 0x7fb02a, fg: 0x14301a, ac: 0xf4f6f8, L: ['olive', 1], face: 3 },
+  { name: 'AURELLIX', what: 'aerospace', bg: 0x0b1630, fg: 0xf4f6f8, ac: 0x52a8ff, L: ['orbit', 0], face: 1 }, { name: 'HALVORN', what: 'shipping', bg: 0xf4f6f8, fg: 0x0d3a6e, ac: 0xc8201c, L: ['anchor', 1], face: 2 },
+  { name: 'NAVORRI', what: 'navigation', bg: 0x0f5a4c, fg: 0xf4f6f8, ac: 0xf0c040, L: ['compass', 3], face: 0 }, { name: 'SKJOLDEN', what: 'security', bg: 0x24272c, fg: 0xf4f6f8, ac: 0x3fa0e0, L: ['shield', 2], face: 0 },
+  { name: 'GEMMARO', what: 'jewellery', bg: 0xf4f0e6, fg: 0x6a1f5c, ac: 0x2fa0c0, L: ['gem', 0], face: 2 }, { name: 'VORTELLA', what: 'cooling', bg: 0x5ec8e8, fg: 0x0b2a44, L: ['spiral', 1], face: 3 },
+  { name: 'DELTRAQ', what: 'engineering', bg: 0xe0322a, fg: 0xffffff, ac: 0x17191d, L: ['delta', 3], face: 0 }, { name: 'CASKOVA', what: 'racewear', bg: 0x17191d, fg: 0xf4c534, L: ['helmet', 0], face: 1 },
+  { name: 'VINDARRA', what: 'wine', bg: 0x4a1430, fg: 0xf2d9a8, ac: 0x9bd06a, L: ['grape', 2], face: 2 }, { name: 'AMPLOVA', what: 'charging', bg: 0x1fa86a, fg: 0xffffff, L: ['plug', 1], face: 3 },
+  { name: 'FALDRIX', what: 'couriers', bg: 0xff7a1a, fg: 0x17191d, L: ['bird', 0], face: 1 }, { name: 'MAREVO', what: 'surfwear', bg: 0xf4f6f8, fg: 0x1f6fb8, ac: 0x2fc0c0, L: ['wave', 3], face: 1 }
 ];
 /* the series everybody races in: its name and its two partners (BRANDS) are on the number plate of every car */
 const SERIES = { name: 'ORBENTA GT', bg: 0x14161a, fg: 0xffffff, mark: 0xe0301e, by: [0, 2] };

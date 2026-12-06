@@ -116,7 +116,7 @@ const RACE = {
     // it is held (the road's edge, a rival beside), and in between it comes to the limit gently (over 0.6 m: KNEE each way, past where the
     // line itself ever lies), not into a wall
     const free = c.to === null ? line + c.D : c.to, w2 = Math.min(w, this.at(T, T.w, c.s + c.v * 0.5) / 2) - 0.98, KNEE = 0.3; let want = free, tie = 1, up = free > (lo + hi) / 2;
-    if (!c.err) { lo = Math.max(lo, -w2 - kl); hi = Math.min(hi, w2 + kr); if (lo >= hi) { want = (lo + hi) / 2; tie = 0; } else { const h = Math.min(KNEE, (hi - lo) / 4), t = clamp(Math.max(free - hi, lo - free) / (2 * h) + 0.5, 0, 1); tie = 1 - t; if (t > 0) want = free > (lo + hi) / 2 ? hi - h + 2 * h * (t - t * t / 2) : lo + h - 2 * h * (t - t * t / 2); } } if (c.wait > 0) c.wait -= dt;
+    if (!c.err) { if (-w2 - kl > lo) { lo = -w2 - kl; loU = 0; } if (w2 + kr < hi) { hi = w2 + kr; hiU = 0; }   /* the road's edge holding it tighter than a car beside: it does not move across */ if (lo >= hi) { want = (lo + hi) / 2; tie = 0; } else { const h = Math.min(KNEE, (hi - lo) / 4), t = clamp(Math.max(free - hi, lo - free) / (2 * h) + 0.5, 0, 1); tie = 1 - t; if (t > 0) want = free > (lo + hi) / 2 ? hi - h + 2 * h * (t - t * t / 2) : lo + h - 2 * h * (t - t * t / 2); } } if (c.wait > 0) c.wait -= dt;
     // along the road: what of its speed is not spent across it, and on the inside of a corner the same metres are more of the lap (`al`: metres
     // of the lap a second — what the line's slope and bend are multiplied by; they were by the speed, short by half at the inside of a tight corner)
     // Along the road and across it, in two or three shorter steps where the road's frame itself turns fast under the car (deep on the inside
@@ -253,14 +253,24 @@ const RACE = {
 
   /* ---- the pits ---- */
   /* where a car in the pit lane drives: the lane's middle, and to its own place before the garages */
-  lane(R, c, ss) { const T = R.T, P = T.pit, b = this.box(R, c), A = smoothstep(b - 21, b - 4, ss) * smoothstep(b + 22, b + 4, ss), to = this.parked(c) ? this.park(R, c)[1] : 16; return P.side * (this.at(T, T.w, ss) / 2 + (to === null ? TRACKGEN.pitLane(T, ss) : lerp(TRACKGEN.pitLane(T, ss), to, A))); },
+  lane(R, c, ss) { const T = R.T, P = T.pit, b = this.box(R, c), A = smoothstep(b - 21, b - 4, ss) * smoothstep(b + 22, b + 4, ss), to = this.parked(c) ? this.park(R, c)[1] : c.call && (c.call.show || c.call.shown) ? this.SHOW : 16; return P.side * (this.at(T, T.w, ss) / 2 + (to === null ? TRACKGEN.pitLane(T, ss) : lerp(TRACKGEN.pitLane(T, ss), to, A))); },
   /* after the flag the cars park as they come into the pit lane (slot: the order they came in): before the garages from the far end, then
      in the lane itself, one behind another — a car never passes one that stands (the garages are 6 m apart: two of a team will not fit
      before their own). [s, o from the track's edge, or null: the lane's middle] */
   park(R, c) { const P = R.T.pit, k = c.call.slot; if (k < P.n) return [P.s0 + (P.n - 1 - k + 0.5) * PIT.box, 16]; return [Math.max(P.a0 + P.t + 6, P.a1 - P.t - 12 - (k - P.n) * 6.6), null]; },
   parked: c => !!(c.call && c.call.park && c.call.slot >= 0),
+  /* the paint at the base (PADDOCK.aside): the car stands before its garage, out in the lane so that a camera goes round it (CAMS); let go,
+     it drives on from there (call.shown: not first over to the garages, sideways at a standstill). SHOW: m from the track's edge (the garages'
+     fronts at PIT.front). R.show: the car shown, the others not called in meanwhile (SIM.plan) — one would stop in it */
+  SHOW: 12.4,
+  show(R, c, on) {
+    if (!!(c.call && c.call.show) === !!on) { if (on) R.show = c.i; return; } if (!on) { if (c.pit === 3) c.pit = 2; c.call = { why: ['show'], tyre: null, fuel: 0, swap: false, slip: false, hold: 0, shown: true }; R.show = -1; return; }
+    const T = R.T, b = this.box(R, c); c.call = { why: ['show'], tyre: null, fuel: 0, swap: false, slip: false, hold: 1e9, show: true }; R.show = c.i; c.mode = 'pit'; c.p = Math.floor(c.p / T.L) * T.L + b + (b < 0 ? T.L : 0); this.fix(R, c);
+    Object.assign(c, { pit: 3, v: 0, stop: 0, err: null, att: -1, wait: 0, vx: 0, vz: 0, w: 0, u: 0, D: 0, h: 0, st: 0, ax: 0, ay: 0, brk: 0 }); c.o = this.lane(R, c, c.ss); this.pose(R, c); c.px = c.x; c.pz = c.z; c.pa = c.a;
+  },
   slot(R, c) { if (c.call && c.call.park && !(c.call.slot >= 0)) c.call.slot = R.cars.filter(e => e !== c && this.parked(e)).length; },
-  box(R, c) { const P = R.T.pit; if (this.parked(c)) return this.park(R, c)[0]; return c.sc ? Math.min(P.s1 + 16, P.a1 - P.t - 4) : P.s0 + (Math.floor((c.team + 0.5) * P.n / Math.max(13, Math.ceil(R.cars.length / 2))) + 0.5) * PIT.box; },
+  box(R, c) { const P = R.T.pit; if (this.parked(c)) return this.park(R, c)[0]; return c.sc ? Math.min(P.s1 + 16, P.a1 - P.t - 4) : this.garage(R, c.team); },
+  garage(R, k) { const P = R.T.pit; return P.s0 + (Math.floor((k + 0.5) * P.n / Math.max(13, Math.ceil(R.cars.length / 2))) + 0.5) * PIT.box; },   // team k's garage: s of its middle
   pit(R, c, dt) {
     const T = R.T, P = T.pit, b = this.box(R, c), lim = 20; let vt = 46, vmax = 1e9; const ss = c.ss, inn = P.s0 - 24, out = P.s1 + 24; if (ss < inn) vt = Math.min(vt, Math.sqrt(lim * lim + 2 * 7 * (inn - ss))); else if (ss < out) vt = lim; if (ss < P.a0 + P.t) vt = Math.min(vt, 27); if (ss > P.a1 - P.t - 20) vt = Math.min(vt, 30);
     if (!c.pit) { const g = b - ss; if (g < 0.25) { c.v = 0; c.pit = c.call && c.call.park ? 3 : 1; c.stop = 0; } else vt = Math.min(vt, Math.sqrt(2 * (g < 24 ? 2.6 : 5) * g) + 0.15); }

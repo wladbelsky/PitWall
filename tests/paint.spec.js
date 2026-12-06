@@ -1,0 +1,37 @@
+const { test, expect } = require('./support/harness');
+/* the paint at the base (the user): the car stands before its garage and the arrows take the camera round it, an eighth at a time; it drives on
+   when the panel shuts, and the team mate does not stop in the garage meanwhile */
+test('the paint at the base: the car before its garage, the camera round it, on its way again after', async ({ wp }) => {
+  test.setTimeout(300000); const errs = []; wp.page.on('pageerror', e => errs.push(e.message)); await wp.boot({ query: '?hour=12' }); await wp.sim(2);
+  await wp.run(() => { document.querySelector('#paddock [data-act=tab][data-tab=cars]').click(); PADDOCK.draw(); }); await wp.sim(1.5);
+  const at = () => wp.run(() => { const c = ACTION.R.cars.find(e => e.mine), v = CARS.list[c.i], p = camera.position; return { mode: c.mode, pit: c.pit, show: !!(c.call && c.call.show), v: c.v, a: Math.atan2(p.z - v.z, p.x - v.x), d: Math.hypot(p.x - v.x, p.z - v.z), arrows: getComputedStyle(document.querySelector('#paddock .turn')).display, other: ACTION.R.cars.find(e => e.mine && e !== c) }; });
+  const a = await at(); expect([a.mode, a.pit, a.show, a.v, a.arrows]).toEqual(['pit', 3, true, 0, 'flex']); expect(a.d).toBeGreaterThan(3); expect(a.d).toBeLessThan(9);
+  await wp.run(() => document.querySelector('#paddock .turn [data-k="1"]').click()); await wp.sim(2); const b = await at(); const turned = Math.abs(Math.atan2(Math.sin(b.a - a.a), Math.cos(b.a - a.a)));
+  expect(turned).toBeGreaterThan(0.6); expect(turned).toBeLessThan(0.95);   // an eighth of the way round: 0.79
+  expect(await wp.run(() => { const R = ACTION.R, o = R.cars.find(e => e.mine && !(e.call && e.call.show)); return SIM.plan(R, o); })).toBe(null);
+  // one half of the panel at a time, each inside it: Wallpaper Engine has no scrolling
+  const fits = () => wp.run(() => { const b = document.querySelector('#paddock .body.garage'); return [b.scrollHeight <= b.clientHeight + 1, !!b.querySelector('.paint'), !!b.querySelector('[data-act=up]')]; });
+  expect(await fits()).toEqual([true, true, false]); await wp.run(() => document.querySelector('#paddock [data-act=half][data-k=cars]').click()); expect(await fits()).toEqual([true, false, true]);
+  // let go, it drives off from where it stands: not sideways first, towards the garages, at a standstill
+  await wp.run(() => document.querySelector('#paddock [data-act=shut]').click());
+  const side = await wp.run(() => { const c = ACTION.R.cars.find(e => e.mine), s0 = c.ss, o0 = c.o; let o = 0; for (let i = 0; i < 40 && Math.abs(c.ss - s0) < 0.5; i++) { step(0.05); o = Math.max(o, Math.abs(c.o - o0)); } return o; }); expect(side).toBeLessThan(0.05);
+  await wp.sim(3); const c = await at(); expect(c.show).toBe(false); expect(c.v).toBeGreaterThan(5); expect(c.arrows).toBe('none');
+  // the cars' own shadow map as strong as the sun's, which the weather turns down
+  expect(await wp.run(() => { sun.shadow.intensity = 0.55; CARSH.fit(); return CARSH.light.shadow.intensity; })).toBe(0.55); expect(errs).toEqual([]);
+});
+
+/* every scheme in its eight variants: each drawn without a fault, none the same as another (the user: a selector, not "another cut") */
+test('every scheme draws, and its eight variants differ', async ({ wp }) => {
+  test.setTimeout(300000); await wp.boot({ query: '?hour=12&cam=over' });
+  const r = await wp.run(() => GARAGE_SCHEMES.map(scheme => { const sums = new Set(); for (let v = 0; v < 8; v++) { const L = { pal: [0xf4f4f0, 0xc8201c, 0x17191d, 0x17191d], scheme, r: Array.from({ length: 12 }, (_, k) => k === 11 ? (v + 0.5) / 8 : 0.5), gloss: 1, brands: Array(8).fill(-1), type: 'box', no: 7 }, d = LIVERY.draw(L); let s = 0; for (let i = 0; i < d.length; i += 4 * 97) s = (s * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) % 1e9; sums.add(s); } return [scheme, sums.size]; }));
+  expect(r.length).toBe(15); expect(r.filter(([, n]) => n < 8)).toEqual([]);
+});
+
+/* every company has a logo (the old ones too: the user), drawn wherever it goes; the boards' picture holds them all above the small signs */
+test('every company has a logo, on the boards too', async ({ wp }) => {
+  test.setTimeout(300000); await wp.boot({ query: '?hour=12&cam=over' });
+  const r = await wp.run(() => { const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = 240; c.height = 60; const blank = [];
+    BRANDS.forEach((b, i) => { for (const o of [{}, { ink: '#f4f4f0', edge: { w: 3, c: '#000' } }]) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 240, 60); g.translate(120, 30); LOGO.draw(g, i, 230, 56, o); const d = g.getImageData(0, 0, 240, 60).data; let n = 0; for (let k = 3; k < d.length; k += 4) if (d[k] > 128) n++; if (n < 400 || !LOGO.M[b.L[0]]) blank.push(b.name); } });
+    return { n: BRANDS.length, names: new Set(BRANDS.map(b => b.name)).size, blank, top: Math.min(...BRANDS.map((_, i) => KIT.board(i)[1])), url: LOGO.url(0).length }; });
+  expect(r.n).toBeGreaterThanOrEqual(36); expect(r.names).toBe(r.n); expect(r.blank).toEqual([]); expect(r.top).toBeGreaterThanOrEqual(1 - 1536 / 2048); expect(r.url).toBeGreaterThan(1000);
+});

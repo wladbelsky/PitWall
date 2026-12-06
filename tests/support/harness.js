@@ -25,7 +25,11 @@ function initScript({ seed, we, keep }) {
   // in the page: __t.sim(sec) steps the world, __t.render() draws one frame as three's animation loop would
   window.__t = {
     sim(sec) { const n = Math.round(sec / 0.05); for (let i = 0; i < n; i++) { step(0.05); placeCamera(0.05); } return { steps: n, t: T }; },
-    render() { placeCamera(0); renderer._nodes.nodeFrame.update(); paint(); },
+    render() { placeCamera(0); renderer._nodes.nodeFrame.update(); paint(); this.finish(); },
+    /* wait for the frame to be drawn: a test's frames must not pile up in the GPU process behind it. SwiftShader drew them on after a test that
+       drew thirty without waiting, and the next test's browser context could not even be made for five minutes (CI, since the cars' own
+       shadow map made every frame dearer). A pixel read back is a wait the browser cannot skip (WebGL's finish() is a mere flush in Chromium) */
+    finish() { const g = this._g || (this._g = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })); g.drawImage(renderer.domElement, 0, 0, 1, 1); g.getImageData(0, 0, 1, 1); },
     jpeg(q) { this.render(); return renderer.domElement.toDataURL('image/jpeg', q || 0.92).split(',')[1]; },
     /* mean colour of the canvas (0–255) and how much it varies: a blank frame has spread 0 */
     stats() {

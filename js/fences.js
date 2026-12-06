@@ -8,7 +8,7 @@ const FENCES = {
   },
   wall(root, W, look, rng) {
     const n = W.n, Y = Float32Array.from({ length: n }, (_, m) => groundH(W.x[m], W.z[m])), ad = new Int8Array(n).fill(-1); W.y = Y;
-    for (let m = 4; m < n - 4;) { const run = 2 * (3 + Math.floor(rng() * 9)), b = Math.floor(rng() * 24), one = rng() < 0.45, p = W.kind[m] === WALL.fence ? 0 : W.net[m] ? 0.85 : 0.42; if (rng() < p) for (let k = 0; k < run && m + k < n - 3; k += 2) if (W.kind[m + k] !== WALL.tyres && W.kind[m + k + 1] !== WALL.tyres) ad[m + k] = one ? b : (b + k * 3) % 24; m += run + 2 * Math.floor(rng() * 8); }
+    for (let m = 4; m < n - 4;) { const run = 2 * (3 + Math.floor(rng() * 9)), b = Math.floor(rng() * BRANDS.length), one = rng() < 0.45, p = W.kind[m] === WALL.fence ? 0 : W.net[m] ? 0.85 : 0.42; if (rng() < p) for (let k = 0; k < run && m + k < n - 3; k += 2) if (W.kind[m + k] !== WALL.tyres && W.kind[m + k + 1] !== WALL.tyres) ad[m + k] = one ? b : (b + k * 3) % BRANDS.length; m += run + 2 * Math.floor(rng() * 8); }
     const q = m => ((m % n) + n) % n; KIT.at = (u, h, v) => { const i = q(Math.floor(u)), j = q(i + 1), t = u - Math.floor(u); return [lerp(W.x[i], W.x[j], t) + lerp(W.nx[i], W.nx[j], t) * v, lerp(Y[i], Y[j], t) + h, lerp(W.z[i], W.z[j], t) + lerp(W.nz[i], W.nz[j], t) * v]; };
     const at = KIT.at, K = KIT, steel = 0xb4babd; for (let s = 0; s < n; s += 40) {
       const e = Math.min(n, s + 40); K.open(); K.at = at;
@@ -26,7 +26,7 @@ const FENCES = {
   },
   /* a company's board over two panels of a barrier, read from the track */
   board(m, v, cell, W) {
-    const K = KIT, A = K.at(m, 0, v), B = K.at(m + 2, 0, v), nx = W.nx[m], nz = W.nz[m], right = (B[0] - A[0]) * nz - (B[2] - A[2]) * nx > 0, u0 = (cell % 2) / 2 + 0.002, u1 = u0 + 0.496, v0 = 1 - ((cell >> 1) + 1) / 16 + 0.002, v1 = v0 + 0.0585, U = t => lerp(u0, u1, right ? t : 1 - t), h = 0.28, t = 0.78;
+    const K = KIT, A = K.at(m, 0, v), B = K.at(m + 2, 0, v), nx = W.nx[m], nz = W.nz[m], right = (B[0] - A[0]) * nz - (B[2] - A[2]) * nx > 0, [u0, v0, u1, v1] = KIT.board(cell).map((q, k) => q + (k < 2 ? 0.002 : -0.002)), U = t => lerp(u0, u1, right ? t : 1 - t), h = 0.28, t = 0.78;
     for (const k of [0, 1]) { const P = [[m + k, h, v], [m + k + 1, h, v], [m + k + 1, h + t, v], [m + k, h + t, v]], Q = [[U(k / 2), v0], [U((k + 1) / 2), v0], [U((k + 1) / 2), v1], [U(k / 2), v1]]; if (!right) { P.reverse(); Q.reverse(); } K.face(P, 0xffffff, KIND.sign, Q); }
   },
   /* a marshals' post: a platform with a roof, the corner's number, a panel of lights; u looks at the track */
@@ -40,14 +40,14 @@ const FENCES = {
   over(s, T) { const [ax, az] = s.a, [bx, bz] = s.b, L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L; let vx = -uz, vz = ux; if (vx * T.tx[s.i] + vz * T.tz[s.i] < 0) { vx = -vx; vz = -vz; } KIT.frame(ax, s.y, az, ux, uz, vx, vz); return { L, fwd: [vx, vz], back: [-vx, -vz] }; },
   bridge(s, T, rng) {
     const K = KIT, { L, fwd, back } = this.over(s, T), H = 5.9, w = 3, c = rng() < 0.5 ? 0xd8dcde : SEATS_HUE[Math.floor(rng() * 8)], n = Math.max(3, Math.round(L / 3)), st = L / n; K.box(L / 2, H, 0, L + 2, 0.35, w, 0xb9bec2); for (const v of [-w / 2, w / 2]) { K.beam([-1, H + 1.5, v], [L + 1, H + 1.5, v], 0.16, c); K.beam([-1, H + 0.3, v], [L + 1, H + 0.3, v], 0.16, c); for (let i = 0; i < n; i++) K.beam([i * st, H + (i % 2 ? 1.5 : 0.3), v], [(i + 1) * st, H + (i % 2 ? 0.3 : 1.5), v], 0.1, c); }
-    const m = Math.max(1, Math.floor(L / 12)), bw = Math.min(11, L / m - 0.6), b = Math.floor(s.r * 24); for (const [d, v] of [[fwd, w / 2 + 0.12], [back, -w / 2 - 0.12]]) for (let k = 0; k < m; k++) { const u = L / 2 + (k - (m - 1) / 2) * (bw + 0.5); K.poster([u - bw / 2, H + 0.1, v], [u + bw / 2, H + 0.1, v], bw / 8, d, (b + k) % 24); }
+    const m = Math.max(1, Math.floor(L / 12)), bw = Math.min(11, L / m - 0.6), b = Math.floor(s.r * BRANDS.length); for (const [d, v] of [[fwd, w / 2 + 0.12], [back, -w / 2 - 0.12]]) for (let k = 0; k < m; k++) { const u = L / 2 + (k - (m - 1) / 2) * (bw + 0.5); K.poster([u - bw / 2, H + 0.1, v], [u + bw / 2, H + 0.1, v], bw / 8, d, (b + k) % BRANDS.length); }
     for (const [u, g, out] of [[0, s.yl - s.y, -1], [L, s.yr - s.y, 1]]) {   // the stairs: two flights in a frame of bars
       for (const v of [-w / 2, w / 2, w / 2 + 4.4]) for (const x of [0, out * 1.6]) K.beam([u + x, g - 0.5, v], [u + x, H + (v > w ? -2 : 1.5), v], 0.16, c); const h = (H - g) / 2; for (const [v0, v1, y0, y1, x] of [[w / 2 + 4, w / 2, g, g + h, 0.4], [w / 2, w / 2 + 4, g + h, H, 1.2]]) { for (let k = 0; k < 8; k++) { const p = k / 8, v = lerp(v0, v1, p), y = lerp(y0, y1, p + 0.125); K.box(u + out * x, y - 0.06, v + (v1 - v0) / 16, 0.8, 0.06, 0.5, 0xa4aaae); } K.beam([u + out * (x - 0.4), y0 + 1, v0], [u + out * (x - 0.4), y1 + 1, v1], 0.06, c); K.beam([u + out * (x - 0.4), y0, v0], [u + out * (x - 0.4), y1, v1], 0.12, c); } K.box(u + out * 0.8, g + h - 0.1, w / 2 - 0.3, 1.8, 0.1, 1.2, 0xa4aaae); K.box(u + out * 0.8, H, 0, 2, 0.35, w, 0xb9bec2);
     }
   },
   /* a bow over the track that carries one name */
   arch(s, T, rng) {
-    const K = KIT, { L, fwd, back } = this.over(s, T), n = 18, R = L / 2, H = Math.min(11, 5 + L * 0.16), b = Math.floor(s.r * 24), c = BRANDS[b].bg, d = 0.75, P = i => { const a = Math.PI * (1 - i / n); return [R + Math.cos(a) * R, Math.sin(a) ** 0.72 * H - 0.6, 0]; };
+    const K = KIT, { L, fwd, back } = this.over(s, T), n = 18, R = L / 2, H = Math.min(11, 5 + L * 0.16), b = Math.floor(s.r * BRANDS.length), c = BRANDS[b].bg, d = 0.75, P = i => { const a = Math.PI * (1 - i / n); return [R + Math.cos(a) * R, Math.sin(a) ** 0.72 * H - 0.6, 0]; };
     for (let i = 0; i < n; i++) K.rod(P(i), P(i + 1), d, d, 12, i % 4 === 1 ? BRANDS[b].fg : c, KIND.cloth); const w = Math.min(L * 0.62, 18), y = H - 0.6 - d - w / 8 - 0.15; K.box(R, y - 0.05, 0, w + 0.2, w / 8 + 0.1, 0.22, 0x2a2d31); K.poster([R - w / 2, y, 0.13], [R + w / 2, y, 0.13], w / 8, fwd, b); K.poster([R - w / 2, y, -0.13], [R + w / 2, y, -0.13], w / 8, back, b); for (const u of [-w / 2 + 0.6, w / 2 - 0.6]) K.beam([R + u, y + w / 8, 0], [R + u, H + 0.3 - d, 0], 0.08, 0x2a2d31);
   },
   /* a big screen on legs */

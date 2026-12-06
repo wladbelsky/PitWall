@@ -1,7 +1,7 @@
 // The race as a model, in Node: js/sim.js is pure
 const fs = require('fs'), path = require('path'); const { test, expect } = require('@playwright/test');
 const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue', 'brands', 'bodywork', 'entry', 'race', 'sim', 'save', 'people', 'career', 'base', 'garage', 'rivals'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join(String.fromCharCode(10)), M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in the model'); };
-const { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS };')(M);
+const { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS };')(M);
 const track = seed => { const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); return T; }, race = (T, seed, o) => RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), Object.assign({ seed, mins: 60, weather: 'clear' }, o));
 test('a long race: everybody stops for fuel and tyres, never runs dry, hands the car over to the next driver', () => {
   test.setTimeout(60000); const T = track(5), R = race(T, 5, { mins: 180 }); SIM.ahead(R, 3 * 3600 + 600);
@@ -84,9 +84,12 @@ test('the garage: upgrades, a new car, the paint', () => {
   const k1 = PEOPLE.lineup(t, 0).kit; expect(k1.pace).toBeGreaterThan(k0.pace + 0.3); expect(k1.soak).toBeGreaterThan(k0.soak); expect(PEOPLE.lineup(t, 1).kit.pace).toBe(MODEL.box.pace);
   // a fast car is faster, the driver the same (a race's result is too much at the mercy of a safety car to measure it by)
   const T = track(5), R = race(T, 5, { mins: 20 }), q = R.cars[3], kb = PEOPLE.lineup(t, 1).kit, ka = PEOPLE.lineup(t, 0).kit; q.kit = kb; const slow = SIM.pace(R, q); q.kit = ka; expect(SIM.pace(R, q)).toBeGreaterThan(slow * 1.004); expect(SIM.burn(q)).toBeGreaterThan(0);
-  // paint: a colour changes the ink with it; sponsors are the names, the main one first and paid more
-  GARAGE.colour(t, 0, 0xf4f4f0); expect(t.paint.pal[3]).toBe(0x17191d); GARAGE.colour(t, 0, 0x17191d); expect(t.paint.pal[3]).toBe(0xf4f4f0); expect(GARAGE.livery(t).brands).toEqual([-1, -1, -1, -1, -1]);
-  CAREER.pitches(t); CAREER.sign(t, 0); CAREER.sign(t, 0); const n = t.sponsors.map(q => q.name); t.main = n[1]; expect(GARAGE.names(t)[0]).toBe(n[1]); expect(GARAGE.livery(t).brands.every(b => b >= 0)).toBe(true);
+  // paint: a colour changes the ink with it; the variant goes round eight; sponsors are the names: one is all over the car, of more the one that pays
+  // most has the doors (and is paid more for them: nobody chooses, the user) and every one has a place
+  GARAGE.colour(t, 0, 0xf4f4f0); expect(t.paint.pal[3]).toBe(0x17191d); GARAGE.colour(t, 0, 0x17191d); expect(t.paint.pal[3]).toBe(0xf4f4f0); expect(GARAGE.livery(t).brands).toEqual(Array(8).fill(-1));
+  const v0 = GARAGE.cutOf(t.paint); GARAGE.cut(t, 1); expect(GARAGE.cutOf(t.paint)).toBe((v0 + 1) % 8); for (let k = 0; k < 2; k++) GARAGE.cut(t, -1); expect(GARAGE.cutOf(t.paint)).toBe((v0 + 7) % 8);
+  const idx = n => BRANDS.findIndex(b => b.name === n); CAREER.pitches(t); CAREER.sign(t, 0); expect(new Set(GARAGE.livery(t).brands)).toEqual(new Set([idx(t.sponsors[0].name)]));
+  CAREER.sign(t, 0); t.sponsors[0].per = 1000; t.sponsors[1].per = 9000; const n = t.sponsors.map(q => q.name), L = GARAGE.livery(t).brands; expect(GARAGE.names(t)[0]).toBe(n[1]); expect(t.main).toBe(n[1]); expect(L[0]).toBe(idx(n[1])); expect(new Set(L)).toEqual(new Set(n.map(idx)));
   const ev = CAREER.offers(t)[0], out = CAREER.settle(t, ev, [{ pos: 5, done: true }, { pos: 9, done: true }]), a = t.sponsors.concat([]).length; expect(out.pay).toBeGreaterThan(0);
 });
 

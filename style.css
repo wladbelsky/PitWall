@@ -185,10 +185,18 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 #paddock .sw { display: flex; align-items: center; gap: 4px; margin-top: 6px; } #paddock .sw span { width: 58px; font-size: 10px; color: var(--dim); letter-spacing: .08em; }
 #paddock .sw button { margin: 0; width: 20px; height: 20px; padding: 0; border: 2px solid transparent; outline: 1px solid rgba(255,255,255,.15); } #paddock .sw button.on { border-color: #fff; }
 #paddock .paint .act { display: flex; gap: 6px; margin-top: 8px; } #paddock .paint .act button { flex: 1; height: 28px; margin: 0; background: rgba(255,255,255,.1); }
+#paddock .paint .cut { flex: 1.6; display: flex; align-items: center; gap: 4px; } #paddock .paint .act .cut button { flex: none; width: 32px; padding: 0 0 3px; font-size: 19px; } #paddock .paint .cut b { flex: 1; text-align: center; font-size: 11px; letter-spacing: .08em; color: var(--dim); }   /* the scheme's variant, ‹ 3 / 8 › */
+#paddock .paint .on { display: flex; align-items: center; gap: 10px; margin-top: 6px; } #paddock .paint .on img { height: 26px; flex: none; } #paddock .paint .on span { font-size: 11px; color: var(--dim); } #paddock .paint .on i { font-style: normal; color: #f4c534; }   /* the sponsors: where each is on the car */
+#paddock .sp img.lg { height: 22px; display: block; margin-bottom: 3px; } #paddock .sp b { display: flex; align-items: flex-end; gap: 8px; } #paddock .sp b small { padding-bottom: 3px; }
 /* with the paint open at the base the panel stands aside: the car is looked at */
+#paddock .turn { display: none; position: fixed; left: 72vw; bottom: 28px; transform: translateX(-50%); gap: 150px; pointer-events: auto; z-index: 3; }   /* two arrows under the car: the camera goes round it (CAMS.spin) */
+#paddock.aside .turn { display: flex; }
+#paddock .turn button { width: 46px; height: 46px; margin: 0; padding: 0 0 5px; border: 0; border-radius: 50%; background: rgba(14,17,22,.8); color: var(--ink); font: 700 32px/1 system-ui, sans-serif; cursor: pointer; box-shadow: 0 2px 12px rgba(0,0,0,.45); }
+#paddock .turn button:hover { background: var(--acc); }
 #paddock.aside .wrap { justify-content: flex-start; padding-left: 16px; background: none; } #paddock.aside .pad { width: min(700px, 48vw); } #paddock.aside .body.garage { grid-template-columns: 1fr; overflow-y: auto; } #paddock.aside .models { grid-template-columns: repeat(2, 1fr); }
 #paddock .body.garage.one { grid-template-columns: 1fr; } #paddock .back { align-self: flex-start; margin-top: 8px; height: 30px; padding: 0 22px; background: rgba(255,255,255,.1); }
-#paddock.aside .body.garage { overflow: hidden; }
+#paddock.aside .body.garage { overflow-y: auto; overscroll-behavior: contain; }   /* one half at a time (PADDOCK.cars): it fits, nothing to scroll in Wallpaper Engine */
+#paddock .halves button { flex: 1; height: 30px; }
 
 /* ---- stage 12: teams, moments, the series ---- */
 #hud .tower { width: 322px; } #hud .r .tg { width: 34px; font-size: 10px; letter-spacing: .06em; color: var(--dim); }
@@ -309,6 +317,7 @@ body.phone #paddock .foot { padding: 8px 10px 10px; border-top: 1px solid rgba(2
 /* the paint at the base: the panel is the lower part of the screen, the car is looked at above it (main.js moves the picture up) */
 body.phone #paddock.aside .wrap { top: 50%; justify-content: stretch; padding: 0; }
 body.phone #paddock.aside .pad { width: 100%; }
+body.phone:not(.flat) #paddock .turn { left: 50%; bottom: auto; top: calc(50% - 56px); gap: 0; width: calc(100vw - 32px); justify-content: space-between; }   /* upright: either side of the car, over the panel */
 body.phone.flat #paddock .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
 body.phone.flat #paddock .strip .tabs { flex: 1 1 100%; } body.phone.flat #paddock .strip .clock { order: 0; margin-left: auto; }
 body.phone.flat #paddock .evs { flex-direction: row; } body.phone.flat #paddock .ev > svg { height: 56px; }

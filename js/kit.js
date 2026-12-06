@@ -39,7 +39,7 @@ const KIT = {
     for (const s of [-1, 1]) for (const h of [0, t]) this.beam(X(0, h, s), X(n, h, s), d, col); for (let i = 0; i < n; i++) { for (const s of [-1, 1]) this.beam(X(i, i % 2 ? t : 0, s), X(i + 1, i % 2 ? 0 : t, s), d * 0.6, col); this.beam(X(i, t, -1), X(i, t, 1), d * 0.6, col); }
   },
   /* a company's board, or one of the small signs (KIT.MARK); P: bottom left, bottom right, top right, top left as it is read */
-  sign(P, cell, small) { const [a, b, c, d] = small ? [(cell % 16) / 16, 1 - (13 + (cell >> 4)) / 16, (cell % 16 + 1) / 16, 1 - (12 + (cell >> 4)) / 16] : [(cell % 2) / 2, 1 - ((cell >> 1) + 1) / 16, (cell % 2 + 1) / 2, 1 - (cell >> 1) / 16], e = 0.002; this.face(P, 0xffffff, KIND.sign, [[a + e, b + e], [c - e, b + e], [c - e, d - e], [a + e, d - e]]); },
+  sign(P, cell, small) { const [a, b, c, d] = small ? [(cell % 16) / 16, 1 - (13 + (cell >> 4)) / 16, (cell % 16 + 1) / 16, 1 - (12 + (cell >> 4)) / 16] : this.board(cell), e = 0.002; this.face(P, 0xffffff, KIND.sign, [[a + e, b + e], [c - e, b + e], [c - e, d - e], [a + e, d - e]]); },
   MARK: { no: n => n - 1, 200: 32, 150: 33, 100: 34, 50: 35, right: 36, left: 37, check: 38, P: 39 },
   /* the geometry put together → a mesh (or just the geometry) */
   geo(b = this.b) { const g = new THREE.BufferGeometry(); for (const [n, a, m] of [['position', b.pos, 3], ['normal', b.nor, 3], ['color', b.col, 3], ['kit', b.kit, 4]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, m)); g.computeBoundingSphere(); return g; },
@@ -48,13 +48,12 @@ const KIT = {
   lod(near, far, a, b) { const s = (near || far).geometry.boundingSphere; this.list.push({ c: s.center, r: s.radius, near, far, a, b }); },
   see(cam, k) { for (const q of this.list) { const px = k / Math.max(1, q.c.distanceTo(cam) - q.r); if (q.near) q.near.visible = px > q.a; if (q.far) q.far.visible = px <= q.a && px > q.b; } },
 
-  /* ---- the boards, all on one picture: 24 companies (8 : 1), then 64 small signs ---- */
+  /* ---- the boards, all on one picture: the companies three a row (8 : 1, up to 54), then 64 small signs ---- */
+  board: i => { const u = (i % 3) / 3, v = 1 - (Math.floor(i / 3) + 1) / 24; return [u, v, u + 1 / 3, v + 1 / 24]; },   // a company's board on the picture: u0 v0 u1 v1
   atlas() {
-    if (this.tex) return this.tex; const S = 2048, c = document.createElement('canvas'), g = c.getContext('2d'), css = h => '#' + h.toString(16).padStart(6, '0'); c.width = c.height = S; g.textAlign = 'center'; g.textBaseline = 'middle'; const F = ['900 %px "Arial Black", Arial, sans-serif', 'italic 900 %px Arial, sans-serif', '700 %px Georgia, serif', '800 %px Verdana, "Trebuchet MS", sans-serif'];
-    BRANDS.forEach((b, i) => {
-      const x = (i % 2) * 1024, y = (i >> 1) * 128, m = b.mark ? 130 : 0; g.fillStyle = css(b.bg); g.fillRect(x, y, 1024, 128); g.fillStyle = css(b.fg); let s = 104; do { g.font = F[b.face].replace('%', s); s -= 2; } while (g.measureText(b.name).width > 860 - m); const w = g.measureText(b.name).width, x0 = x + 512 - (w + m) / 2; g.fillText(b.name, x0 + m + w / 2, y + 68);
-      const q = x0 + 46, r = y + 64; g.lineWidth = 15; g.strokeStyle = g.fillStyle; g.beginPath(); if (b.mark === 1) { g.arc(q, r, 40, 0, TAU); g.fill(); } else if (b.mark === 2) for (let k = 0; k < 3; k++) g.fillRect(q - 42 + k * 32, r - 40 + k * 12, 20, 80 - k * 24); else if (b.mark === 3) { for (const k of [0, 36]) { g.moveTo(q - 44 + k, r + 38); g.lineTo(q - 12 + k, r); g.lineTo(q - 44 + k, r - 38); } g.stroke(); } else if (b.mark === 4) { g.fillRect(q - 38, r - 38, 76, 76); g.fillStyle = css(b.bg); g.fillRect(q - 4, r - 4, 28, 28); } else if (b.mark === 5) { g.arc(q, r, 32, 0, TAU); g.stroke(); }
-    });
+    if (this.tex) return this.tex; const S = 2048, c = document.createElement('canvas'), g = c.getContext('2d'), css = LOGO.css; c.width = c.height = S; const F = LOGO.FACE;
+    BRANDS.forEach((b, i) => { const w = S / 3, h = S / 24, x = (i % 3) * w, y = Math.floor(i / 3) * h; g.fillStyle = css(b.bg); g.fillRect(x, y, w, h); g.save(); g.translate(x + w / 2, y + h / 2); LOGO.draw(g, i, w * 0.86, h * 0.74); g.restore(); });
+    g.textAlign = 'center'; g.textBaseline = 'middle';
     const cell = (k, f) => { g.save(); g.translate((k % 16) * 128, 1536 + (k >> 4) * 128); f(); g.restore(); }, text = (t, bg, fg, s) => { g.fillStyle = bg; g.fillRect(0, 0, 128, 128); g.fillStyle = fg; g.font = F[0].replace('%', s); g.fillText(t, 64, 70); };
     for (let n = 1; n <= 30; n++) cell(n - 1, () => text(n, '#f4f6f8', '#14161a', n > 9 ? 76 : 92)); for (const [n, s] of [[200, 54], [150, 54], [100, 54], [50, 72]]) cell(this.MARK[n], () => text(n, '#14161a', '#f4f6f8', s));
     for (const [k, d] of [[36, 1], [37, -1]]) cell(k, () => { g.fillStyle = '#c8201c'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#fff'; g.lineWidth = 26; g.beginPath(); for (const o of [-26, 26]) { g.moveTo(64 - d * 22 + o, 10); g.lineTo(64 + d * 22 + o, 64); g.lineTo(64 - d * 22 + o, 118); } g.stroke(); });

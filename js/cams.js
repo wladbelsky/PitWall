@@ -7,7 +7,9 @@
    car  behind the player's car: a camera of its own (the user: not one of the broadcast's), and the paint at the base.
    The whole track (over) and the two for looking about (fly, at) are in js/main.js. */
 const CAMS = {
-  posts: [], shot: null, aim: new V3(), off: new V3(), fly: new V3(), fov: 30, near: 1, sh: 400, far: 60, long: 0.5, rng: Math.random, last: -1, hot: 0,
+  posts: [], shot: null, aim: new V3(), off: new V3(), fly: new V3(), fov: 30, near: 1, sh: 400, far: 60, long: 0.5, rng: Math.random, last: -1, hot: 0, turn: 0,
+  /* the paint at the base: the arrows turn the camera round the car an eighth at a time */
+  spin(d) { this.turn += d * Math.PI / 4; }, R: 7.6,
   /* a lens is chosen for a wide screen: on one held upright the same shot shows nearly as much from side to side (a wider lens: what
      the shot is about stays as wide in the picture), not a sliver of it (the user's telephone) */
   wide(f) { const a = camera.aspect; return a >= 1.3 ? f : Math.max(f, Math.min(72, 2 * Math.atan(Math.tan(f / 2 * DEG) * Math.min(2.2, (1.3 / a) ** 0.7)) / DEG)); },
@@ -60,7 +62,13 @@ const CAMS = {
       const y = Math.max(S.y + S.high, groundH(x, z) + lerp(8, 27, smoothstep(6, -3, MAP.sample(MAP.wallRoom, x, z))), pits ? S.y + 12 : 0) - t.y; Q.set(N ? x - t.x : lerp(Q.x, x - t.x, k(1.6)), N ? y : lerp(Q.y, y, k(0.9)), N ? z - t.z : lerp(Q.z, z - t.z, k(1.6))); p.copy(t).add(Q); ahead(c.mode === 'race' ? 5 : 0); fov = clamp(2 * Math.atan(S.f / 2 / p.distanceTo(t)) / DEG, 12, 40); near = 2;
     } else if (S.k === 'grid') { const u = Math.min(1, S.age / Math.max(S.T, 1)); pt(lerp(1.5, 3.4, u), lerp(-2.5, 1.5, u), lerp(1.1, 5.4, u), p); pt(-42, 0, 1.2, this.aim); fov = lerp(46, 34, u); near = 0.6; }
     else if (S.k === 'pit') { const b = RACE.box(R, c); pt(b + 8, T.pit.side * (T.w[MAP.si(T, b)] / 2 + 5.8), 2.7, p); this.aim.copy(t); fov = 33; near = 0.4; }
+    else if (c.call && c.call.show && c.pit === 3) {   // the paint at the base: round the car before its garage (RACE.show), a front three-quarter first, from the lane
+      const gx = -T.tz[c.k] * T.pit.side, gz = T.tx[c.k] * T.pit.side, side = th => Math.cos(S.h + Math.PI + th) * gx + Math.sin(S.h + Math.PI + th) * gz; if (S.tw === undefined) { S.h = v.a; S.y = v.y; this.turn = side(0.75 * Math.PI) < 0 ? 0.75 * Math.PI : -0.75 * Math.PI; S.tw = this.turn; }
+      S.tw += (this.turn - S.tw) * k(3.5); const a = S.h + Math.PI + S.tw, ca = Math.cos(a), sa = Math.sin(a), q = ca * gx + sa * gz, room = PIT.front - 0.8 - (Math.abs(c.o) - T.w[c.k] / 2), r = q > 0 ? Math.min(this.R, room / q) : this.R;   // towards the garages only as far as their doors
+      p.set(v.x + ca * r, S.y + 1.35 + (this.R - r) * 0.3, v.z + sa * r); this.aim.set(v.x, S.y + 0.5, v.z); near = 0.3;
+      const part = VIEW.shift === 2 ? 0.8 : VIEW.shift ? 0.4 : 0.6; fov = clamp(2 * Math.atan(2.5 / r / part / cam.aspect) / DEG, 18, 80);   // the car across that part of the picture the panel leaves free (main.js: VIEW.shift)
+    }
     else { p.set(v.x - Math.cos(S.h) * 6.6, S.y + 2.15, v.z - Math.sin(S.h) * 6.6); p.y = Math.max(p.y, groundH(p.x, p.z) + 0.8); this.aim.set(v.x + Math.cos(S.h) * 7, S.y + 0.9, v.z + Math.sin(S.h) * 7); fov = 52; near = 0.4; }
-    this.fov = N ? fov : lerp(this.fov, fov, k(4)); cam.fov = this.wide(this.fov); cam.lookAt(this.aim); this.near = near; this.sh = Math.ceil((p.distanceTo(t) + 160) / 120) * 120; this.far = S.k === 'own' ? 110 : S.k === 'grid' ? 120 : p.distanceTo(t); this.long = S.k === 'grid' || S.k === 'own' ? 0.1 : S.k === 'pit' ? 0.5 : lerp(0.22, 1, smoothstep(32, 8, this.fov));
+    this.fov = N ? fov : lerp(this.fov, fov, k(4)); cam.fov = S.k === 'own' && c.call && c.call.show ? this.fov : this.wide(this.fov); cam.lookAt(this.aim); this.near = near; this.sh = Math.ceil((p.distanceTo(t) + 160) / 120) * 120; this.far = S.k === 'own' ? (c.call && c.call.show ? p.distanceTo(this.aim) : 110) : S.k === 'grid' ? 120 : p.distanceTo(t); this.long = S.k === 'grid' || S.k === 'own' ? 0.1 : S.k === 'pit' ? 0.5 : lerp(0.22, 1, smoothstep(32, 8, this.fov));
   }
 };

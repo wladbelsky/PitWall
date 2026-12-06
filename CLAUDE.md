@@ -294,7 +294,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=87`.
+  (WE's CEF caches aggressively). Current: `v=88`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

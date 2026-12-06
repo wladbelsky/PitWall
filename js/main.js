@@ -29,7 +29,7 @@ function init() {
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(30, 1, 1, 12000);
   hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1); scene.add(hemi);
   sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = CFG.shadows; sun.shadow.mapSize.set(CFG.shadowMap, CFG.shadowMap); sun.shadow.camera.near = 1; sun.shadow.camera.far = 9000; sun.shadow.bias = SHADOW_BIAS; scene.add(sun, sun.target);
-  csm = new THREE.CSMShadowNode(sun, { cascades: 3, maxFar: 4000, mode: 'practical', lightMargin: 900 }); csm.fade = true; sun.shadow.shadowNode = csm;
+  csm = new THREE.CSMShadowNode(sun, { cascades: 3, maxFar: 4000, mode: 'practical', lightMargin: 900 }); csm.fade = true; sun.shadow.shadowNode = CARSH.init(csm); camera.layers.enable(CARS.LAYER);
 
   const B = GAME.boot(), S = B.S, p = B.p; CFG.cars = B.ev.n;   // a race that was on goes on, on its own track; else the event picked, or a first one
   const t0 = performance.now(); TRACK = TRACKGEN.build(p); const t1 = performance.now(); MAP.build(TRACK, p); const t2 = performance.now();
@@ -70,7 +70,44 @@ function spot(out) {
    has the sun's shadow camera, 9000 m deep, and CSM multiplies the bias by the cascade's number: -0.0004 was 3.6, 7.2 and 10.8 m along the
    light, and the sun at 10° drew a shadow 20 m and more away from what cast it, its near part gone. Now next to nothing along the light, and
    along the surface's normal 1.5 of the cascade's texels: enough at any height of the sun, and it never lifts a shadow off its car */
-const SHADOW_BIAS = -0.000002, SHADOW_NB = 1.5;
+const SHADOW_BIAS = -0.000002, SHADOW_NB = 1.5, SH_P = new V3(), SH_F = new V3(), SH_D = new V3(), SH_UP = new V3(0, 1, 0), SH_O = new THREE.Matrix4(), SH_I = new THREE.Matrix4();
+/* which cascades draw their map this frame: moving, the near one every frame, the next every second, the far one every fourth; after a cut all three.
+   The two far ones leave the cars out (CARS.LAYER): those are CARSH's */
+function shadowsDue(cut, live, moved) {
+  csm.lights.forEach((l, i) => { l.shadow.autoUpdate = false; if (i) l.shadow.camera.layers.mask = 1 | 1 << 30; if (cut || (live || moved) && VIEW.n % (1 << i) === 0) l.shadow.needsUpdate = true; l.shadow.normalBias = SHADOW_NB * (l.shadow.camera.right - l.shadow.camera.left) / l.shadow.mapSize.width; });   // (a mask of layer 0 alone would be taken for "the camera's")
+  CARSH.fit();
+}
+/* the cars' own shadow map. The user, 2026-12-06: shadows jumped back and forth under some cars — the cascades past the near one are drawn every second and fourth
+   frame, and through a long lens a car 40–400 m off is in them: its shadow stayed 1–3 frames behind it, 3 m at 200 km/h. Drawing those cascades every frame
+   cost the UHD 770 a sixth of a frame (the woods and the land are in them). So the cars are left out of them and drawn every frame into a map of their own,
+   fitted to the cars on the screen past the near cascade (which keeps them, drawn every frame): a few draws. Read past where the near cascade fades out, in its box only */
+const CARSH = {
+  init(cs) {
+    const T = THREE.TSL, L = this.light = new THREE.Object3D(), G = T.renderGroup; L.target = new THREE.Object3D(); L.castShadow = true; L.shadow = sun.shadow.clone(); L.shadow.autoUpdate = false; L.shadow.camera.layers.set(CARS.LAYER); scene.add(L, L.target);
+    const car = T.shadow(L, L.shadow), M = T.uniform(L.shadow.matrix).setGroup(G); this.on = T.uniform(0).setGroup(G); this.a = T.uniform(1e9).setGroup(G); this.b = T.uniform(2e9).setGroup(G);
+    return T.Fn(() => {
+      const r = cs.toVar(), d = T.positionView.z.negate();
+      T.If(this.on.greaterThan(0.5).and(d.greaterThan(this.a)), () => { const p = M.mul(T.vec4(T.positionWorld, 1)); T.If(p.x.greaterThan(0).and(p.x.lessThan(1)).and(p.y.greaterThan(0)).and(p.y.lessThan(1)), () => { r.mulAssign(T.mix(1, car, T.clamp(d.sub(this.a).div(this.b.sub(this.a)), 0, 1))); }); });
+      return r;
+    })();
+  },
+  /* every frame: the box over the cars on the screen past where the near cascade begins to fade, in the sun's frame as CSM makes it, snapped to its texels */
+  fit() {
+    const L = this.light, S = L && L.shadow, Q = csm._cascades; if (!S) return; this.on.value = 0; if (!sun.castShadow || !Q.length || !CARS.list || CFG.cam === 'over') return;
+    const n = camera.near, f = Math.min(csm.maxFar, camera.far), y = Q[0].y, m = 0.25 * y * y, a = n + (y - m / 2) * (f - n), C = camera.position; this.a.value = a; this.b.value = n + (y + m / 2) * (f - n);
+    SH_D.subVectors(sun.target.position, sun.position).normalize(); SH_O.lookAt(sun.position, sun.target.position, SH_UP); SH_I.copy(SH_O).invert(); camera.getWorldDirection(SH_F);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (const v of CARS.list) {
+      if (v.gone || v.y === undefined) continue; const z = SH_F.x * (v.x - C.x) + SH_F.y * (v.y - C.y) + SH_F.z * (v.z - C.z); if (z < a - 6 || z > f + 6) continue;
+      SH_P.set(v.x, v.y + 0.6, v.z).project(camera); if (Math.abs(SH_P.x) > 1.3 || Math.abs(SH_P.y) > 1.3) continue;
+      SH_P.set(v.x, v.y, v.z).applyMatrix4(SH_I); x0 = Math.min(x0, SH_P.x); x1 = Math.max(x1, SH_P.x); y0 = Math.min(y0, SH_P.y); y1 = Math.max(y1, SH_P.y); z1 = Math.max(z1, SH_P.z);
+    }
+    if (z1 === -Infinity) return;
+    const h = Math.ceil((Math.max(x1 - x0, y1 - y0) / 2 + 3.5) / 8) * 8, t = 2 * h / S.mapSize.width, c = S.camera;   // 3.5 m: half a car and some; the half-width in steps of 8 m
+    SH_P.set(Math.floor((x0 + x1) / 2 / t) * t, Math.floor((y0 + y1) / 2 / t) * t, z1 + 900).applyMatrix4(SH_O); L.position.copy(SH_P); L.target.position.copy(SH_P).add(SH_D); L.updateMatrixWorld(); L.target.updateMatrixWorld();
+    c.left = c.bottom = -h; c.right = c.top = h; c.updateProjectionMatrix(); S.normalBias = SHADOW_NB * t; S.needsUpdate = true; this.on.value = 1;
+  }
+};
 function placeCamera(dt) {
   const over = CFG.cam === 'over', see = 1350 / WEATHER.cur.haze ** 0.35; U.veil.value = over ? 0 : 1 / see; let near = 1, far = LENS.tall || over ? 12000 : see * 2.2, sh = 900, focus = 90, long = 0.1; U.haze.value = (CFG.cam === 'over' ? 0.32 : 1) * WEATHER.cur.haze * MAP.B.air; const el = (CFG.el || (CFG.cam === 'over' ? MAP.B.el : 20)) * DEG;
   if (CFG.cam === 'over') {
@@ -97,10 +134,9 @@ function placeCamera(dt) {
   const cut = !dt || camera.position.distanceToSquared(VIEW.was) > 25 || Math.abs(camera.fov - (VIEW.wasFov || camera.fov)) > 4; VIEW.was.copy(camera.position); VIEW.wasFov = camera.fov;
   // from above (the whole track, the base) the cars' shadows are too small to see: there a still view draws its shadows once in SHADOW_T s
   const live = CFG.cam === 'tv' || CFG.cam === 'heli' || CFG.cam === 'car', moved = cut || camera.position.distanceToSquared(VIEW.pre || VIEW.was) > 1e-6 || (VIEW.shT -= dt) <= 0; (VIEW.pre || (VIEW.pre = new V3())).copy(camera.position); if (moved) VIEW.shT = SHADOW_T;
-  VIEW.n++; csm.lights.forEach((l, i) => { l.shadow.autoUpdate = false; if (cut || (live || moved) && VIEW.n % (1 << i) === 0) l.shadow.needsUpdate = true; l.shadow.normalBias = SHADOW_NB * (l.shadow.camera.right - l.shadow.camera.left) / l.shadow.mapSize.width; });   // moving: the near cascade every frame, the next every second, the far one every fourth
-  VIEW.rain = CFG.cam === 'over' ? near / 11 : 1; const H = renderer.domElement.height, f = 2 * Math.tan(camera.fov / 2 * DEG); U.ppm.value = H / f; U.px.value = H / 1080;
+  VIEW.n++; VIEW.rain = CFG.cam === 'over' ? near / 11 : 1; const H = renderer.domElement.height, f = 2 * Math.tan(camera.fov / 2 * DEG); U.ppm.value = H / f; U.px.value = H / 1080;
   const fl = 2 * Math.tan(Math.max(camera.fov, CFG.lodFov) / 2 * DEG);
-  camera.updateMatrixWorld(); TERRAIN.lod(camera.position, H, fl); TOWN.lod(camera.position, H / fl); KIT.see(camera.position, H / fl); CARS.update(camera.position, H / f); LABELS.update(dt);
+  camera.updateMatrixWorld(); shadowsDue(cut, live, moved); TERRAIN.lod(camera.position, H, fl); TOWN.lod(camera.position, H / fl); KIT.see(camera.position, H / fl); CARS.update(camera.position, H / f); LABELS.update(dt);
 }
 
 /* ---- the time of day ---- */

@@ -72,7 +72,8 @@ const HUD = {
     const f = R.first; if (!f || c === f) return 0; if (c.done && f.done) return c.endT - f.endT; const x = Math.max(0, c.p) / this.bit, b = Math.floor(x), a = this.st.get(b), n = this.st.get(b + 1);
     if (a !== undefined) return R.t - (n !== undefined ? a + (n - a) * (x - b) : a + (x - b) * this.bit / Math.max(10, f.v)); return null;
   },
-  behind(R, c) { const f = R.first, L = R.T.L; if (!f || c === f) return 'LEADER'; const n = Math.floor((f.p - c.p) / L); return R.flag === 'grid' ? '' : n >= 1 ? '+' + n + (n > 1 ? ' LAPS' : ' LAP') : '+' + (this.G.get(c.i) || 0).toFixed(1); },
+  /* the gap to the leader; laps down as "+2 LAPS", on a telephone "+2L" (the user: the word ran onto a second line over the rows below) */
+  behind(R, c) { const f = R.first, L = R.T.L; if (!f || c === f) return 'LEADER'; const n = Math.floor((f.p - c.p) / L); return R.flag === 'grid' ? '' : n >= 1 ? '+' + n + `<span class="lw">${n > 1 ? ' LAPS' : ' LAP'}</span><span class="l1">L</span>` : '+' + (this.G.get(c.i) || 0).toFixed(1); },
 
   /* ---- the radio: race control for everybody, the pit wall for the player's cars ---- */
   say(R, who, text, c) { this.radio.push({ t: R.t, who, text, col: c ? this.hue(c) : null }); if (this.radio.length > 5) this.radio.shift(); },

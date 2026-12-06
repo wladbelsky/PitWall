@@ -23,6 +23,10 @@ for (const [w, h, phone] of [[412, 915, 1], [360, 640, 1], [915, 412, 1], [800, 
   await wp.page.setViewportSize({ width: w, height: h }); await wp.boot({ query: '?seed=9&mins=20&t=200&cam=tv&hud=1' }); await wp.run(() => RACE.alarm(ACTION.R, null, 300)); await wp.sim(2);
   const r = await wp.run(() => { const B = ['.top', '.tower', '.map', '.side'].map(k => { const b = document.querySelector('#hud ' + k).getBoundingClientRect(); return [k, b.left, b.top, b.right, b.bottom]; }), hit = []; for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) { const a = B[i], b = B[j]; if (a[1] < b[3] - 1 && b[1] < a[3] - 1 && a[2] < b[4] - 1 && b[2] < a[4] - 1) hit.push(a[0] + ' over ' + b[0]); } return { hit, out: B.filter(b => b[1] < -1 || b[3] > innerWidth + 1 || b[4] > innerHeight + 1).map(b => b[0]), phone: document.body.classList.contains('phone'), zoom: +getComputedStyle(document.getElementById('hud')).zoom, font: parseFloat(getComputedStyle(document.querySelector('#hud .tower .r')).fontSize) }; });
   expect(r.hit).toEqual([]); expect(r.out).toEqual([]); expect(r.phone).toBe(!!phone); if (phone) { expect(r.zoom).toBe(1); expect(r.font).toBeGreaterThanOrEqual(12); }
+  // cars a lap and more down: the gap on its row's one line, the row inside the order (on a telephone "+1 LAP" ran onto a second line over the rows below)
+  const g = await wp.run(() => { const R = ACTION.R, A = R.rank || R.cars, L = R.T.L; [1.2, 2.3, 12.4].forEach((k, i) => { A[i + 1].p = A[0].p - k * L; }); HUD.gaps(R); HUD.tower(R);
+    return [...document.querySelectorAll('#hud .tower .r')].slice(1, 4).map(e => { const q = e.querySelector('.g'); return [q.innerText, q.getBoundingClientRect().height <= e.clientHeight, e.scrollWidth <= e.clientWidth]; }); });
+  expect(g).toEqual((phone ? ['+1L', '+2L', '+12L'] : ['+1 LAP', '+2 LAPS', '+12 LAPS']).map(t => [t, true, true]));
 });
 
 /* the base on a telephone: the strip at full size inside the screen, its buttons big enough for a finger, every panel under it and

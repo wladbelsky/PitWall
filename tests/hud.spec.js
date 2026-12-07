@@ -129,3 +129,10 @@ test('the start lights: one a second, out at the start, green at a rolling one',
   await wp.boot({ query: '?seed=7&mins=30&cam=tv&hud=1&start=rolling' }); for (let i = 0; i < 240 && (await wp.run(() => ACTION.R.flag)) === 'grid'; i++) await wp.sim(0.5);
   expect((await st()).slice(0, 3)).toEqual([false, 5, true]); await wp.sim(3); expect((await st())[0]).toBe(true);
 });
+
+/* the last race's money ends in a total, which is what the race did to the funds (the user) */
+test("the last race's money has a total", async ({ wp }) => {
+  await wp.boot({ query: '?cam=over&hour=12' });
+  const r = await wp.run(() => { const G = GAME, t = G.team, ev = G.offer.find(e => e.fee > 0) || G.offer[0]; t.money += ev.fee; const m1 = t.money; CAREER.enter(t, ev); G.event = ev; G.sum = CAREER.settle(t, ev, [{ pos: 2, done: true }, { pos: 30, done: false }]); G.sum.rows = []; PADDOCK.tab = 'race'; PADDOCK.open(); const b = document.querySelector('#paddock .last .money .sum b'); return { shown: b && b.textContent, want: (t.money > m1 ? '+' : '') + CAREER.money(t.money - m1), fee: ev.paid, last: [...document.querySelectorAll('#paddock .last .money > div')].pop().className }; });
+  expect(r.shown).toBe(r.want); expect(r.last).toBe('rep');
+});

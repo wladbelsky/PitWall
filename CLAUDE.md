@@ -210,6 +210,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 - `?dist=` the base camera's distance.
 - **Two faces in one plane flicker** (the user saw the offices' wall: the stairs' core stood flush with the glass): stand one part out of the other by a few cm, and on the ground 2 cm, not 2 mm — the base is seen from 250 m. The same was put right on the offices' fins, the trucks' wheels and their yard's lines, the coach's door and awning posts, the hospitality unit's terrace, and in the pit garages (the user: their walls inside flickered — each side wall lay in the plane of the pillar between two garages for its first 0.6 m, the ceiling in the plane of the fascia's underside: they begin behind them now).
 - **The forecast on an event's card is small cards** (the user: the bar of colours told nothing): an icon of the sky drawn here (`PADDOCK.icon`, no emoji, no font) and when it comes (`PADDOCK.sky`); the same sky twice in a row is one card; over six changes (a long race: up to ~30 in 24 h) the race in six equal parts, each with its main sky, rain when it has 15 % of the part. The line under them says only dry or wet: tyres and strategy hang on rain alone.
+- **The paddock's LAST RACE ends its money in a total** (the user; `PADDOCK.net`): prize, sponsors, bonuses, the season's prize, less wages and the entry fee — what the race did to the funds, green or red, above the reputation.
 - A trained person waits `STAFF.train.cool` races before the next training: the button says TRAIN AGAIN / AFTER n RACES (it said AGAIN IN n: the user could not tell what).
 
 ### The HUD
@@ -276,7 +277,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   (`MAP.harbour`) and a land that falls to it (`tilt`). Own circuits in that spirit, never a copy of a real one.
 - **Grass in tufts** (`TERRAIN.colour`, the high preset only; the user: the green looked flat): heights of tufts (~0.5–0.9 m, the noise's r) and clumps (~1–5 m, its g), each slope lit by the sun as Lambert would light it against flat ground, the hollows darker, what catches the sun warmer; each fades as a pixel grows past its size (`fwidth`). Seen along the ground grass is lighter and warmer (the blades' sides). Only on grass (`gm`: `B.tuft` — none in the desert, less in the Mediterranean — not fields, not the city, not a street circuit's paved verge); the layers over it (lanes, gravel, asphalt, rock) cover it as before.
 - Fields are one grid worked out twice from the same numbers: `MAP.fieldAt` (hedges) and the ground's shader. Change both.
-- `WEATHER.set(kind)`; `cur` eases to it. `wet` fills in rain and dries; `line` is how dry the racing line is. Later the race sets the weather.
+- `WEATHER.set(kind)`; `cur` eases to it. **A race met for the first time, or after a jump in time (`WEATHER.R` cleared in `GAME.catchUp`), is taken at once** (the user saw rain under CLEAR on the first race after a pick, gone after F5: `init` had rolled rain for the page, and the race's clear eased it out over a minute). `wet` fills in rain and dries; `line` is how dry the racing line is. Later the race sets the weather.
 - **Seen from the ground the land ends in haze** (`U.veil`; high hills rise out of it) and what is far behind the subject is out of focus (`LENS`; `?dof=0`; it must grow gently with distance, a wide view has next to none: the user): asked for by the user, so that coarse backdrops show less.
   The camera's far plane follows, so what the haze hides is not drawn. The whole-track view has neither. The blur costs under a millisecond on the UHD 770.
 - **Models are seen close** (the user: boxy yachts show): nothing near the track is a bare box. Detail costs nothing far away: `TOWN.lod` swaps to a plain shader, `TERRAIN.veg` / `pools` to coarser models.
@@ -299,7 +300,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=96`.
+  (WE's CEF caches aggressively). Current: `v=98`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

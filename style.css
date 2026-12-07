@@ -109,7 +109,7 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 #paddock .r.me { background: linear-gradient(90deg, var(--acc) 0 3px, var(--me) 3px); } #paddock .r.me .g { color: var(--ink); }
 #paddock .gapr { height: 10px; line-height: 6px; text-align: center; color: var(--dim); }
 #paddock .money { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; } #paddock .money div, #paddock .kv { display: flex; justify-content: space-between; gap: 8px; }
-#paddock .money span, #paddock .kv span { color: var(--dim); font-weight: 500; } #paddock .money .rep b { color: #f4c534; } #paddock .good b, #paddock .ok { color: #5ed17a; } #paddock .no { color: #ef4a3c; }
+#paddock .money span, #paddock .kv span { color: var(--dim); font-weight: 500; } #paddock .money .rep b { color: #f4c534; } #paddock .money .sum { margin-top: 3px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,.14); } #paddock .money .sum span { color: #fff; font-weight: 600; } #paddock .money .sum b { color: #5ed17a; } #paddock .money .sum.neg b { color: #ef4a3c; } #paddock .good b, #paddock .ok { color: #5ed17a; } #paddock .no { color: #ef4a3c; }
 #paddock .evs { display: flex; gap: 10px; }
 #paddock .ev { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 12px; background: var(--slab2); position: relative; }
 #paddock .ev .len { position: absolute; right: 10px; top: 10px; background: #eef1f4; color: #111; font-weight: 800; padding: 2px 7px; }

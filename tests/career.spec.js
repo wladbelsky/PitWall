@@ -34,3 +34,13 @@ test('a move shuts the wipe, the next page opens it', async ({ wp }) => {
   await wp.sim(1); expect(await wp.run(() => [document.documentElement.classList.contains('wiping'), document.getElementById('wipe').classList.contains('shut')])).toEqual([false, false]);
   await wp.page.waitForTimeout(1200); expect(await wp.run(() => document.getElementById('wipe').classList.contains('on'))).toBe(false); expect(errs).toEqual([]);
 });
+
+/* the player chooses what a training raises (the user: two trainings went to the weakest stat, the night and the rain): a stat clicked, the button names it */
+test('a training goes to the stat chosen', async ({ wp }) => {
+  await wp.boot({ query: '?cam=over&hour=12' });
+  const r = await wp.run(() => { const t = GAME.team; t.money += 1e6; GAME.save = () => {}; document.querySelector('#paddock [data-act=tab][data-tab=team]').click();
+    const row = document.querySelector('#paddock [data-act=tk][data-k=pace]'), id = +row.dataset.id, p = t.staff.find(q => q.id === id), before = { pace: p.s.pace, weak: PEOPLE.target(p) }, b0 = document.querySelector(`#paddock [data-act=train][data-id="${id}"]`), first = { label: b0.innerText, off: b0.disabled }; row.click();
+    const b = document.querySelector(`#paddock [data-act=train][data-id="${id}"]`), label = b.innerText, on = document.querySelector(`#paddock [data-act=tk][data-id="${id}"][data-k=pace]`).classList.contains('tk'); b.click();
+    return { first, weak: before.weak, tk: p.tk, label, on, grew: p.s.pace > before.pace }; });   // nothing chosen yet: the button asks for a skill (the user)
+  expect(r.first.off).toBe(true); expect(r.first.label).toMatch(/^PICK A SKILL/); expect(r.tk).toBe('pace'); expect(r.on).toBe(true); expect(r.label).toMatch(/^TRAIN PACE/); expect(r.grew).toBe(true);
+});

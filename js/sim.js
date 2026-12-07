@@ -22,7 +22,7 @@ const TYRE = {   // grip, km before they go off; W: rain tyres
 const FUEL = { tank: 110, burn: 0.00058, kg: 0.00027, rate: 2.6 };   // kg; kg a metre; of the pace a kg costs; kg a second at the pump
 const STINT = 70 * 60;   // s a driver may stay in the car
 const SIM = {
-  v: 7,
+  v: 8,
   /* what a race is given at the start: a crew for every car, tyres and fuel, the sky's plan */
   setup(R, list, opt) {
     const r = mulberry32((opt.seed || 1) * 977 + 5), long = R.len > 2.5 * 3600; R.must = R.len >= 25 * 60 ? 1 : 0; R.w = this.sky(R, opt, r); R.darkT = opt.dark || null; R.dark = R.darkT ? R.darkT[0] : 0;
@@ -135,6 +135,8 @@ const SIM = {
   valid: S => !!(S && S.v && S.track && S.team && (S.event || S.mode === 'base') && (S.race ? Array.isArray(S.race.cars) : true)),   // at the base before the first race there is no event yet
   /* 1 → 2: the career — a race of before goes on as the team's first event */
   MIGRATE: {
+    /* 7 → 8: the stat a person's training goes to, chosen by the player (none: the weakest, as before) */
+    7: S => { for (const p of (S.team && S.team.staff) || []) if (p.tk === undefined) p.tk = null; for (const p of (S.team && S.team.market) || []) if (p.tk === undefined) p.tk = null; S.v = 8; return S; },
     /* 6 → 7: rolling starts (R.rolling, a car's launch, an event's start) and a car parked after the flag as pit 3 */
     6: S => { if (S.race) { S.race.rolling = 0; for (const c of S.race.cars) { if (c.call && c.call.park && c.pit === 1) c.pit = 3; if (c.launch === undefined) c.launch = null; } if (S.event && !S.event.start) S.event.start = 'standing'; } S.v = 7; return S; },
     /* 5 → 6: the other teams, the series */

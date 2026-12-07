@@ -37,7 +37,7 @@ test('the career: licences widen the offers, races pay, sponsors sign, the forec
   expect(R.w.plan.filter(p => p[0] < R.len)).toEqual(CAREER.forecast(e));
   SAVE.use({ m: new Map(), getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }, setItem(k, v) { this.m.set(k, String(v)); }, removeItem(k) { this.m.delete(k); }, key(i) { return [...this.m.keys()][i]; }, get length() { return this.m.size; } });
   const R1 = RACE.start(T, ENTRY.roll(5, 26, [0.4, 0.4]), { seed: 5, mins: 30 }); SAVE.write({ v: 1, at: 0, track: { seed: 5, biome: 'woods' }, cars: 26, rating: 0.4, next: 6, race: SIM.save(R1) }, 1000);
-  const L = SAVE.load(2000, SIM.valid); expect(L.migrated).toBe(true); expect(L.state.v).toBe(SIM.v); expect(L.state.team.world.teams.length).toBe(18); expect(L.state.team.cars.length).toBe(2); expect(L.state.mode).toBe('race'); expect(L.state.team.hq.workshop).toBe(1); expect(L.state.team.money).toBeGreaterThan(0); expect(L.state.team.staff.filter(p => p.role === 'driver').map(p => p.s.pace)).toEqual([0.4, 0.4]); expect(L.state.event.mins).toBe(30);
+  const L = SAVE.load(2000, SIM.valid); expect(L.migrated).toBe(true); expect(L.state.v).toBe(SIM.v); expect(L.state.team.world.teams.length).toBe(18); expect(L.state.team.cars.length).toBe(2); expect(L.state.mode).toBe('race'); expect(L.state.team.hq.workshop).toBe(1); expect(L.state.team.money).toBeGreaterThan(0); expect(L.state.team.staff.filter(p => p.role === 'driver').map(p => p.s.pace)).toEqual([0.4, 0.4]); expect(L.state.event.mins).toBe(30); expect(L.state.team.staff.every(p => p.tk === null)).toBe(true);   // 7 → 8: nobody's training chosen yet
 });
 
 /* the people: hired, trained, tired by racing, rested; how they make a car faster */
@@ -46,6 +46,10 @@ test('people: hiring, training, fatigue, and what they do in a race', () => {
   expect(D.length).toBe(2); expect(D.map(p => p.seat).sort()).toEqual([0, 1]); expect(t.market.length).toBe(5);
   const i = t.market.findIndex(p => p.role === 'driver'); expect(PEOPLE.hire(t, i)).toBe(true); expect(PEOPLE.of(t, 'driver').length).toBe(3);
   const p = D[0], ov = PEOPLE.ov(p), g = PEOPLE.train(t, p.id); expect(g).not.toBe(null); expect(PEOPLE.ov(p)).toBeGreaterThan(ov); expect(PEOPLE.canTrain(t, p)).toBe(false);
+  // what a training raises (the user): with nothing chosen the weakest stat, as before; the one chosen while it is short of the potential; then the weakest again
+  { const q = PEOPLE.of(t, 'driver')[1], weak = Object.keys(q.s).reduce((a, b) => q.s[b] < q.s[a] ? b : a); expect(q.tk).toBe(null); expect(PEOPLE.target(q)).toBe(weak);
+    q.pot = 0.9; const s0 = q.s.pace, w0 = q.s[weak]; PEOPLE.aim(t, q.id, 'pace'); expect(PEOPLE.target(q)).toBe('pace'); expect(PEOPLE.train(t, q.id).k).toBe('pace'); expect(q.s.pace).toBeGreaterThan(s0); expect(q.s[weak]).toBe(w0);
+    PEOPLE.aim(t, q.id, 'speed'); expect(q.tk).toBe('pace'); q.s.pace = q.pot; expect(PEOPLE.target(q)).toBe(weak); PEOPLE.aim(t, q.id, 'pace'); expect(q.tk).toBe('pace'); }   // (another role's stat, or one at the potential, cannot be chosen)
   const ev = { name: 'x', mins: 360, n: 24, str: 0.3, purse: 50000, fee: 0, seed: 5 }; const f0 = p.fat; PEOPLE.after(t, ev); expect(p.fat).toBeGreaterThan(f0); const spare = PEOPLE.of(t, 'driver').find(q => q.seat < 0); expect(spare.fat).toBeLessThan(p.fat);
   for (let k = 0; k < 4; k++) PEOPLE.after(t, { mins: 20 }); expect(PEOPLE.canTrain(t, p)).toBe(true);
   expect(PEOPLE.fire(t, spare.id)).toBe(true); expect(PEOPLE.fire(t, D[0].id)).toBe(false);   // two drivers stay

@@ -41,6 +41,15 @@ Commits and pushes only when asked (the first commit was part of the approved pl
     - Measure with `perfReport(60)` as in the sibling wallpapers; port `PERF`, `perfFlags`, `perfReport` and `GPU` from `../Motherbase/js/main.js` (the same renderer): frames avg / p95 / max,
       hitches, CPU split into steps and drawing, GPU time (`perfFlags({ gputime: true })` + reload), draw calls, triangles. In WE: Settings → General → "CEF devtools port", open it in Chrome, type it in the console.
 
+### Before the release (the user, 2026-12-07): in this order, each with screenshots and a stop, pushed when the user says
+1. The cars at night: hot discs, pops from the pipes, lit number plates, the position's panel — **done**.
+2. The cars by day: dirt and wear over a race (a new part clean), a pearl paint.
+3. Marshals at their posts waving flags (yellow, blue, green, the safety car's board, the chequered at the line).
+4. The broadcast's helicopter seen in the sky, an airliner with its contrail.
+5. City circuits: the streets end at a road round the track (T-junctions), not cut off at it.
+6. A docks street circuit: a container terminal inside the loop, cranes and ships at the quay.
+7. An eighth car: a mid-engined GT in the spirit of the user's reference (a GT3 of the R8's kind) — our own lines, lamps and grille; no real marque.
+
 ### Ideas for later (not now)
 - **Records and history** (the user, 2026-12-07: write it down, do not make it yet): each circuit's lap record, the career's numbers (wins, podiums, poles, laps led), favourite circuits — and racing a liked seed again.
 
@@ -205,6 +214,18 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 - **A car's shadow keeps up with it** (the user, 2026-12-06, on the PC: shadows attached now, but jumping back and forth under some cars): the cascades past the near one are drawn every second and fourth frame, and a car in them — through a long lens one 40–400 m off — had its shadow 1–3 frames behind it, up to 3 m at 200 km/h. Now the cars are on a layer of their own (`CARS.LAYER`, the camera enables it), left out of those two cascades (their cameras' mask `1 | 1 << 30`: a mask of layer 0 alone three.js takes for "the camera's"), and `CARSH` (js/main.js) draws them every frame into a map of their own, fitted to the cars on the screen past where the near cascade begins to fade (in the sun's frame as CSM makes it, its half-width in steps of 8 m, snapped to its texels); the sun's shadow node is the darker of the CSM's and that map (not their product: where the cascades blend the car was counted twice and its shade paled mid-band), read only past where the near cascade begins to fade and inside its box; the map's strength follows the sun's, which the weather turns down; it is drawn again only when a car in its box, the box or the sun moved (still cars — parked after the race, the one being painted — cost no pass); from overhead (`CFG.cam` 'over', CARSH off) the far cascades keep the cars. The near cascade keeps the cars (drawn every frame). Measured on the UHD 770 (low, behind the player's car, blocks of frames in turn): +2.6 ms a frame; drawing the far cascades every frame instead cost +6. Nearly all of it is the extra pass itself (an empty one costs the same), not the cars in it.
 - **The lamps' glow** (`ACTION.lamps`): two at the front, two at the back, at the body's own lamps (`ACTION.lampAt`: the surface inside its `head` / `rear` boxes, found once a body), in the body's matrix (`v.b`), a step towards the camera; the user saw one glow in the middle of the nose.
 - `badge` (js/bodywork.js) says where a body takes names; a place off the body (`[0, -2, …]`, `tail: -2`) means none there.
+- **The cars at night** (the user, 2026-12-07, before the release):
+  - **Hot discs:** each wheel's disc heats by the power its car sheds braking (`ACTION.pose`, `v.heat`: `−ax · v / 1800` a second, the rear at 0.62 of the front) and cools over 3.2 s. A wheel's `car.y` carries it; the disc glows dark red, then orange, enough to bloom. The far grain (no spokes, the whole disc shows) glows at 0.35 (the disc slab's tone).
+  - **Pops from the pipes:** a lift into a braking above 30 m/s pops 1–3 times (75 %), and the shifts down through it now and then. `ACTION.pop` puts four `flame` puffs (FX: `hot`, `snap` at once at their brightest, `calm` no sideways jitter) at each pipe's end (`ACTION.pipeAt`, from `CARS.tailAt` and `pipe`). None with the rear bumper gone.
+  - **The number plates are lit from behind after dark:** their white glows, the digits stay dark.
+  - **The position's panel** (the user: as on the cars of the long races; then behind the windscreen, in its top corner on the passenger's side — the right, the driver sits on the left; then the driver's name too):
+    - 3 characters of 5 × 7 amber dots, behind the glass, read from ahead.
+    - It shows the place as three digits (`004`, the user) for `CARS.TAG_T` 4 s, then as long the first three letters of the surname of the driver now in the car (`CARS.who`, from `HUD.sur`; a free race has no names: the place only).
+    - The place on the glass is found once a body (`CARS.panelAt`, kept in `CARS.type(k).pan`, every vertex's `pan`).
+    - What each car shows is a texel of `CARS.tagTex` (codes: `CARS.code`, the font `CARS.FONT`), written only when it changes.
+    - Off for the safety car and a parked car.
+  - **A number per instance reaches the pixels interpolated** (3.9999 here, 4.0001 there): round it (`floor(x + 0.5)`), never floor it. A floored place drew its digits as noise.
+  - Review: `-g "night cars|dusk cars"` (a career race, a car followed from beside, behind, ahead, the panel close); the showroom takes `?heat=1.2&tag=004`.
 - **A line comment in the middle of a long line hides the rest of the line** (it cost five bugs, and two in the tests: an `expect` and a `wp.sim`): put the note on a line of its own. `tests/repo.spec.js` looks for it in `js/` and `tests/`.
 
 ### The base's grounds
@@ -319,7 +340,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=116`.
+  (WE's CEF caches aggressively). Current: `v=122`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

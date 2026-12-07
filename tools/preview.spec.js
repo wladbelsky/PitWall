@@ -142,3 +142,19 @@ test('pit stop', async ({ wp }) => {
   for (let k = 0; k < 240 && !(await wp.run(() => __pc.pit === 1)); k++) await wp.sim(0.1);
   let n = 0; for (const dt of [0.1, 2.6, 0.25, 0.25, 0.25, 0.25, 6, 0.3, 0.3, 9, 0.3, 0.3]) { await wp.sim(dt); const st = await look(); await page2(wp, `review/pitstop-${++n}.jpg`); console.log(n, JSON.stringify(st)); }
 });
+/* the cars at night (… -g "night cars"): one car followed from beside as it brakes from speed — its discs glow, its pipes pop, its number
+   plates are lit and its side shows its place; then the same at dusk */
+for (const [name, hour] of [['night cars', 22.5], ['dusk cars', 20]]) test(name, async ({ wp }) => {
+  test.setTimeout(600000); fs.mkdirSync('review', { recursive: true }); const f = n => `review/${name.replace(/ /g, '-')}-${n}.jpg`;
+  await wp.boot({ query: `?career=1&race=1&hour=${hour}&weather=clear&cam=at&d=20&el=30&dof=0` }); await wp.sim(40);   /* a career's race: its drivers have names (the panel shows them) */
+  /* the camera and what it looks at in the car's own frame (x ahead, y up, z to its right); 'pan' the position's panel */
+  await wp.run(() => { window.__pc = ACTION.R.cars[3]; const pc = placeCamera, V = new V3(), W = (v, p, o) => o.set(v.x + Math.cos(v.a) * p[0] - Math.sin(v.a) * p[2], v.y + p[1], v.z + Math.sin(v.a) * p[0] + Math.cos(v.a) * p[2]);
+    placeCamera = dt => { pc(dt); const v = CARS.list[__pc.i], P = CARS.type(v.type).pan, [e, t] = window.__view.map(q => q === 'pan' ? P : q); W(v, e === P ? [P[0] + 1.3, P[1] + 0.2, P[2]] : e, camera.position); W(v, t, V); camera.lookAt(V); camera.fov = 44; camera.near = 0.1; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); CARS.update(camera.position, innerHeight / (2 * Math.tan(22 * DEG))); }; });   // the grains for this camera (placeCamera chose them for its own)
+  let n = 0; for (const view of [[[1.2, 1.1, 5.2], [-0.4, 0.45, 0]], [[-6.5, 1.2, -2.2], [-1.6, 0.4, 0]], [[7, 1.3, 2.5], [0, 0.6, 0]], ['pan', 'pan']]) {
+    await wp.run(v => { window.__view = v; }, view);
+    for (let k = 0; k < 600 && !(await wp.run(() => __pc.mode === 'race' && __pc.ax < -12 && __pc.v > 40)); k++) await wp.sim(0.05);
+    /* behind: a pop just made (ACTION.pop, as a lift makes one), or one would be caught only by luck */
+    for (const dt of [0.05, 0.35, 0.6, 1.2]) { await wp.sim(dt); if (view[0][0] < -3) { await wp.run(() => ACTION.pop(CARS.list[__pc.i])); await wp.sim(0.03); } await page2(wp, f(++n)); console.log(n, JSON.stringify(await wp.run(() => ({ v: +__pc.v.toFixed(1), ax: +__pc.ax.toFixed(1), pos: __pc.pos, heat: CARS.list[__pc.i].heat.map(h => +h.toFixed(2)), tag: [...CARS.tagTex().image.data.slice(__pc.i * 4, __pc.i * 4 + 4)] })))); }
+    await wp.sim(4);
+  }
+});

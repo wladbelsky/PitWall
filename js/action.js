@@ -143,6 +143,8 @@ const ACTION = {
       // the body leans out of a corner, dives when it brakes
       v.roll = lerp(v.roll || 0, clamp(c.ay, -20, 20) * 0.0021, Math.min(1, dt * 6)); v.dive = lerp(v.dive || 0, clamp(c.ax, -14, 6) * -0.0013, Math.min(1, dt * 6)); const j = c.surf && c.v > 4 ? (Math.random() - 0.5) * 0.016 : 0; E.set(-v.roll + j, 0, -v.dive + j); v.b.multiplyMatrices(v.m, Q.makeRotationFromEuler(E));
       v.steer = lerp(v.steer, c.st * 1.15, Math.min(1, dt * 12)); v.spin += c.mode === 'free' && c.brk ? 0 : c.v / BODY.R * dt; v.brake = c.brk; v.lights = 0; v.off = c.off; v.pull = up ? this.wheels(c) : null;
+      // the discs heat as the car brakes (by the power it sheds, the front more) and cool in a few seconds: they glow at night (the user)
+      const H = v.heat || (v.heat = [0, 0, 0, 0]), pw = c.brk && c.mode !== 'free' ? -Math.min(c.ax, 0) * c.v / 1800 * dt : 0, cool = Math.exp(-dt / 3.2); for (let k = 0; k < 4; k++) H[k] = Math.min(1.4, H[k] * cool + pw * (k < 2 ? 1 : 0.62));
     });
     CARS.bits = R.deb; this.fx(dt); this.lamps(); CREW.update(dt); this.beacon(); this.five.value = R.lights;
   },
@@ -156,10 +158,17 @@ const ACTION = {
       if (c.surf && c.v > 4) for (const w of [-0.8, 0.8]) if (go(22)) at(-1.4, w, c.surf === 2 ? 'dust' : 'grass', 0.35, 0.1, (1 - wet * 0.8) * Math.min(1, c.v / 14));
       if (wet > 0.12 && c.v > 12 && !c.surf) { for (let i = 0; i < 2; i++) if (go(30 * Math.min(1, c.v / 45))) at(-2.3, (Math.random() - 0.5) * 1.5, 'spray', 0.55, 0.3, wet * Math.min(1, c.v / 40)); }
       if ((c.off >> 4 || c.hurt > 0.8) && c.v > 5 && !c.surf && go(60)) at(c.off & 48 ? 1.3 : -1.3, c.off & 80 ? 0.8 : -0.8, 'spark', 0.6, 0.06);
+      // a lift off the throttle into a braking, and the shifts down through it, pop flames from the pipes (the user); not with the rear bumper gone
+      if (c.mode === 'race' && !c.sc && !(c.off & 4) && c.v > 18) { if ((v.ax0 === undefined ? 0 : v.ax0) > -1 && c.ax < -2.5 && c.v > 30) { if (Math.random() < 0.75) v.pops = (v.pops || 0) + 1 + Math.floor(Math.random() * 3); } else if (c.brk && go(0.8)) v.pops = (v.pops || 0) + 1; } v.ax0 = c.ax;
+      if (v.pops > 0 && (v.popT = (v.popT || 0) - dt) <= 0) { v.pops--; v.popT = 0.06 + Math.random() * 0.16; this.pop(v); }
     });
     for (const e of R.ev) if (!e.seen) { e.seen = true; if ((e.k === 'hit' || e.k === 'part' || e.k === 'touch') && !far) { const v = CARS.list[e.a]; if (v && v.y !== undefined) for (let i = 0; i < (e.k === 'hit' ? 26 : 9); i++) FX.add(i % 3 ? 'spark' : e.k === 'hit' ? 'dust' : 'spark', v.x + (Math.random() - 0.5) * 2, v.y + 0.4, v.z + (Math.random() - 0.5) * 2, Math.cos(v.a) * v.v * 0.4, 1.5, Math.sin(v.a) * v.v * 0.4); } }
     FX.update(dt);
   },
+  /* a pop from both pipes: a few hot puffs trailing back, gone in a tenth of a second */
+  pop(v) { const P = this.pipeAt(v.type), q = this._pp || (this._pp = new V3()), ca = Math.cos(v.a), sa = Math.sin(v.a), u = v.c.v - 5; for (const s of [1, -1]) { q.set(P[0], P[1], P[2] * s).applyMatrix4(v.b); for (let i = 0; i < 4; i++) FX.add('flame', q.x - ca * i * 0.07, q.y, q.z - sa * i * 0.07, ca * u, 0, sa * u, 1 - i * 0.2); } },
+  /* where a body's pipes end (CARS.tail: two, at the body's tail, `pipe` off the middle); once a type */
+  pipeAt(t) { const L = this._pipe || (this._pipe = {}); if (L[t]) return L[t]; const D = CARS.type(t).D; return (L[t] = [CARS.tailAt(D, 0.36, 0) - 0.1, 0.37, D.pipe || 0.2]); },
   /* every car's lamps from afar, what they light; the dots of the whole-track view */
   /* Where a body's lamps are seen (x ahead, y up, z to the side; mirrored): the middle of the body's surface where it lies inside its lamp
      boxes (js/bodywork.js head, rear) — found by going in from ahead (behind) until the body is met. A box's own middle will not do: the

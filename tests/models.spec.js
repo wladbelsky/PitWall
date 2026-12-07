@@ -23,3 +23,12 @@ test('the start gantry has no two faces in one plane', async ({ page }) => {
   }
   expect(out.some(o => o.tris < 600)).toBe(true); for (const o of out) expect(o.pairs, JSON.stringify(o)).toBeLessThanOrEqual(o.tris < 600 ? 0 : 3);   // (both kinds among the seeds)
 });
+
+/* the position's panel (the user: behind the windscreen, its top corner on the passenger's side, the right): every body has glass for it,
+   up near the top of the windscreen and on the right; the font has its 36 characters of 7 rows */
+test('every body has its position panel behind the windscreen, on the right', async ({ page }) => {
+  await page.addInitScript(() => { window.requestAnimationFrame = () => 0; }); await page.goto('/models.html?gl=webgl2&hour=14'); await page.waitForFunction(() => shownReady, null, { timeout: 60000, polling: 100 });
+  const r = await page.evaluate(() => ({ pan: Object.keys(CARS_OF).map(k => [k, ...CARS.type(k).pan.map(v => +v.toFixed(2))]), font: CARS.FONT.length, rows: CARS.FONT.every(g => /^[0-9a-f]{14}$/.test(g)), codes: ['A', 'Z', '0', '9', ' '].map(CARS.code) }));
+  for (const [k, x, y, z] of r.pan) { expect(y, k).toBeGreaterThan(0.85); expect(z, k).toBeGreaterThan(0.05); expect(x, k).toBeGreaterThan(-0.6); }
+  expect([r.font, r.rows, r.codes]).toEqual([36, true, [1, 26, 27, 36, 0]]);
+});

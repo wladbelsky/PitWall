@@ -89,6 +89,19 @@ test('a race that ended in a short absence still shows its result', async ({ wp 
   expect(await wp.run(() => { GAME.catchUp(500); return ACTION.R.t < 300; })).toBe(true); await wp.sim(0.5); expect(await wp.run(() => [!!document.querySelector('#hud .panel.result'), !!document.querySelector('#hud .panel.away')])).toEqual([true, false]);   // (a new race under way: the one that ended is behind it)
 });
 
+/* the pit wall says each thing in several ways, never the same twice running, every blank filled (the user: it read like a log); our two cars
+   passing or touching each other are team mates, not a rival beaten */
+test('the radio: each line in its ways; our two cars are team mates on it', async ({ wp }) => {
+  await wp.boot({ query: '?seed=9&mins=30&t=200&cam=tv&hud=1' }); await wp.sim(0.5);
+  const r = await wp.run(() => { const v = { d: 'Mika (#7)', n: '#7', o: '#12', m: '#8', p: 'P3', why: 'tyres', w: ' — softs', t: '1:32.4', part: 'rear wing', rival: 'Vantor', cars: '#3 and #4' }, out = {};
+    for (const k in HUD.LINES) { const said = []; for (let i = 0; i < 12; i++) said.push(HUD.line(k, v)); out[k] = { ways: HUD.LINES[k].length, seen: new Set(said).size, twice: said.some((x, i) => i && x === said[i - 1]), blank: said.some(x => /[{}]|undefined/.test(x)) }; }
+    const R = ACTION.R, [a, b] = R.cars.filter(c => c.mine), text = k => { R.ev.push({ k, a: a.i, b: b.i, t: R.t }); HUD.quiet.clear(); HUD.events(R); return HUD.radio[HUD.radio.length - 1].text; };
+    const fill = (k, x) => HUD.LINES[k].map(s => s.replace(/\{(\w+)\}/g, (_, q) => x[q])), pass = text('pass'), touch = text('touch');
+    return { out, pass: fill('swap', { n: '#' + a.no, m: '#' + b.no, p: 'P' + a.pos }).includes(pass), touch: fill('mates', { d: HUD.name(a), n: '#' + a.no, m: '#' + b.no }).includes(touch), pass_text: pass }; });
+  for (const k in r.out) { const o = r.out[k]; expect(o.ways, k).toBeGreaterThanOrEqual(3); expect(o.seen, k).toBeGreaterThanOrEqual(2); expect([o.twice, o.blank], k).toEqual([false, false]); }
+  expect([r.pass, r.touch], r.pass_text).toEqual([true, true]);
+});
+
 /* the radio's messages fade out and go (the user: the faded ones stayed for good); the team waits for the player by default */
 test('radio messages fade and go; the team waits by default', async ({ wp }) => {
   await wp.boot({ query: '?seed=9&mins=30&t=200&cam=tv&hud=1' }); await wp.sim(0.5);

@@ -3,6 +3,7 @@
    A body (js/bodywork.js) and what is bolted to it: splitter, canards, skirts, diffuser, rear wing, mirrors, wheels. A car is
    five things that can come apart — shell, front bumper, rear bumper, wing, wheels — each an instanced mesh a type and a grain of
    detail, all of one material. Every face has its kind (CK) and its place on the paint's picture.                              */
+const TYRE_Z = { S: 1, M: 2, H: 3, W: 4 };   // a wheel's compound as the shader reads it (the stripe on its side): made once, not a frame
 const CK = { body: 0, flat: 1, carbon: 2, rubber: 3, rim: 4, disc: 5, steel: 6, lamp: 7, in: 8 };
 const CARS = {
   b: null, made: {}, list: [], pools: [], _v: new THREE.Matrix4(), PART: ['shell', 'front', 'rear', 'wing', 'wheel'],
@@ -70,7 +71,7 @@ const CARS = {
     const weave = sin(p.x.add(p.y).add(p.z).mul(300)).mul(sin(p.x.sub(p.z).sub(p.y).mul(300))).mul(0.35).mul(near), hex = ss(0.25, 0.45, abs(fract(p.z.mul(26)).sub(0.5)).add(abs(fract(p.y.mul(30).add(floor(p.z.mul(26)).mul(0.5))).sub(0.5)))).mul(near);
     m.colorNode = Fn(() => {
       const c = skin.rgb.toVar(); c.mulAssign(one(gap.mul(0.82))); c.assign(mix(c, vec3(0.012), trim)); c.assign(mix(c, vec3(0.022).mul(weave.add(1)).add(hex.mul(dark).mul(0.03)), carbon)); c.assign(mix(c, vec3(0.012, 0.015, 0.018), glass)); c.assign(mix(c, mix(vec3(0.16, 0.008, 0.006), mix(vec3(0.035, 0.04, 0.045), vec3(0.3, 0.32, 0.34), ss(0.014, 0.0, M.y).mul(0.6).add(ss(0.02, 0.026, M.y).mul(ss(0.5, 0.3, abs(fract(p.z.abs().mul(11)).sub(0.5)).mul(2))).mul(0.5))), front), lamp));
-      const ring = step(0.287, B.y).mul(step(B.y, 0.303)).mul(step(0.3, fract(B.x.mul(2).add(0.1)))); c.assign(mix(c, mix(vec3(0.022), vec3(0.72, 0.5, 0.06), ring.mul(0.9)), rubber)); c.assign(mix(c, mix(mix(mix(vec3(0.34, 0.35, 0.37), vec3(0.045), step(0.5, C.w)), vec3(0.42, 0.25, 0.07), step(1.5, C.w)), vec3(0.75), step(2.5, C.w)).mul(B.w), rim)); c.assign(mix(c, vec3(0.16, 0.15, 0.15), is(CK.disc))); c.assign(mix(c, vec3(0.25).mul(B.w), is(CK.steel))); c.assign(mix(c, vec3(0.008), is(CK.in))); return mix(c, vec3(0.006), back.mul(body));
+      const ring = step(0.287, B.y).mul(step(B.y, 0.303)).mul(step(0.3, fract(B.x.mul(2).add(0.1)))); const tk = floor(C.z.add(0.5)), tc = mix(mix(mix(vec3(0.72, 0.5, 0.06), vec3(0.78, 0.06, 0.04), step(0.5, tk).mul(step(tk, 1.5))), vec3(0.8, 0.8, 0.78), step(2.5, tk).mul(step(tk, 3.5))), vec3(0.08, 0.32, 0.85), step(3.5, tk)); c.assign(mix(c, mix(vec3(0.022), tc, ring.mul(0.9)), rubber));   /* the stripe the compound's colour: S red, M yellow, H white, W blue (the HUD's) */ c.assign(mix(c, mix(mix(mix(vec3(0.34, 0.35, 0.37), vec3(0.045), step(0.5, C.w)), vec3(0.42, 0.25, 0.07), step(1.5, C.w)), vec3(0.75), step(2.5, C.w)).mul(B.w), rim)); c.assign(mix(c, vec3(0.16, 0.15, 0.15), is(CK.disc))); c.assign(mix(c, vec3(0.25).mul(B.w), is(CK.steel))); c.assign(mix(c, vec3(0.008), is(CK.in))); return mix(c, vec3(0.006), back.mul(body));
     })();
     const gloss = max(paint.mul(skin.a), glass, lamp); m.roughnessNode = mix(mix(float(0.62), float(0.28), gloss), float(0.95), rubber); m.metalnessNode = rim.mul(0.5);
     m.emissiveNode = Fn(() => {
@@ -99,15 +100,16 @@ const CARS = {
   },
   /* every frame: each car in the grain its size on the screen asks for; k: pixels a metre takes 1 m away */
   update(cam, k) {
-    const A = this._a || (this._a = new THREE.Matrix4()), R = this._r || (this._r = new THREE.Matrix4()), E = this._e || (this._e = new THREE.Euler(0, 0, 0, 'YZX')); for (const p of this.pools) p.count = 0; const put = (p, m, c) => { const i = p.count++; m.toArray(p.instanceMatrix.array, i * 16); const a = p.geometry.attributes.car.array; a[i * 4] = c.i; a[i * 4 + 1] = c.lights; a[i * 4 + 2] = c.brake; a[i * 4 + 3] = c.dark; };
+    const A = this._a || (this._a = new THREE.Matrix4()), R = this._r || (this._r = new THREE.Matrix4()), E = this._e || (this._e = new THREE.Euler(0, 0, 0, 'YZX')); for (const p of this.pools) p.count = 0; const put = (p, m, c, z = c.brake) => { const i = p.count++; m.toArray(p.instanceMatrix.array, i * 16); const a = p.geometry.attributes.car.array; a[i * 4] = c.i; a[i * 4 + 1] = c.lights; a[i * 4 + 2] = z; a[i * 4 + 3] = c.dark; };
+    const tz = c => TYRE_Z[c && c.c && c.c.tyre] || 2;   // a wheel's z: its tyres' compound, the stripe on its side (the user: red for softs…); a body's z: its brake lamps
     const F = this._f || (this._f = new THREE.Frustum()), S = this._s || (this._s = new THREE.Sphere()), P = this._p || (this._p = new V3()); F.setFromProjectionMatrix(this._v.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     for (const c of this.list) {
       if (c.gone) continue; const e = c.m.elements, px = F.intersectsSphere(S.set(P.set(e[12], e[13] + 0.6, e[14]), 2.7)) ? k / Math.max(1, Math.hypot(e[12] - cam.x, e[13] - cam.y, e[14] - cam.z)) : 1, q = px > 48 ? 2 : px > 13 ? 1 : 0, D = CARS_OF[c.type]; for (let j = 0; j < 4; j++) if (!(c.off >> j & 1)) put(this.T[c.type][j][q], c.b, c);
-      for (let w = 0; w < 4; w++) { if (c.off >> (4 + w) & 1) continue; const f = w < 2, s = w % 2 ? -1 : 1; E.set(0, (s > 0 ? 0 : Math.PI) + (f ? -c.steer : 0), -c.spin * s); R.makeRotationFromEuler(E); R.setPosition(f ? D.xf : D.xr, BODY.Y0, s * (0.845 + (c.pull ? c.pull[w] : 0))); put(this.W[c.rim][q], A.multiplyMatrices(c.m, R), c); }
+      for (let w = 0; w < 4; w++) { if (c.off >> (4 + w) & 1) continue; const f = w < 2, s = w % 2 ? -1 : 1; E.set(0, (s > 0 ? 0 : Math.PI) + (f ? -c.steer : 0), -c.spin * s); R.makeRotationFromEuler(E); R.setPosition(f ? D.xf : D.xr, BODY.Y0, s * (0.845 + (c.pull ? c.pull[w] : 0))); put(this.W[c.rim][q], A.multiplyMatrices(c.m, R), c, tz(c)); }
     }
     for (const b of this.bits || []) {   // what has come off lies about: turned round its own middle
       const c = this.list[b.car], D = CARS_OF[c.type], px = k / Math.max(1, Math.hypot(b.x - cam.x, b.z - cam.z)), q = px > 48 ? 2 : px > 13 ? 1 : 0, w = b.bit > 3, y = b.k === undefined ? 0 : groundH(b.x, b.z), e = Math.abs(b.o) < TRACK.w[b.k] / 2 ? MAP.road(TRACK, b.k, b.o) : y, flat = b.rest || b.h < 0.05, pool = w ? this.W[c.rim][q] : this.T[c.type][b.bit][q]; if (pool.count >= pool.instanceMatrix.count) continue;
-      E.set(w ? (flat ? Math.PI / 2 : 0) : 0, -b.a, w ? 0 : b.b * (b.rest ? 0 : 1)); R.makeRotationFromEuler(E); A.makeTranslation(...(w ? [0, 0, flat ? -0.12 : 0] : b.at.map((v, i) => i === 1 && b.rest ? -(b.bit === 3 ? 1.05 : 0.12) : -v))); R.setPosition(b.x, e + b.h + (w ? (flat ? 0.16 : 0.33) : b.rest ? 0.02 : 0.25), b.z); put(pool, A.premultiply(R), c);
+      E.set(w ? (flat ? Math.PI / 2 : 0) : 0, -b.a, w ? 0 : b.b * (b.rest ? 0 : 1)); R.makeRotationFromEuler(E); A.makeTranslation(...(w ? [0, 0, flat ? -0.12 : 0] : b.at.map((v, i) => i === 1 && b.rest ? -(b.bit === 3 ? 1.05 : 0.12) : -v))); R.setPosition(b.x, e + b.h + (w ? (flat ? 0.16 : 0.33) : b.rest ? 0.02 : 0.25), b.z); put(pool, A.premultiply(R), c, w ? tz(c) : 0);
     }
     for (const p of this.pools) { p.visible = p.count > 0; if (p.visible) p.instanceMatrix.needsUpdate = p.geometry.attributes.car.needsUpdate = true; }
     const sh = this.sh; if (sh) {   // the shadows: 3 cm over the road (a car up on its jacks: still on the road), darker at night

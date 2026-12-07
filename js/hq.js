@@ -12,6 +12,14 @@ const HQV = {
   build(scene) { this.scene = scene; this.draw(); },
   /* drawn again only when something changed */
   sync() { const t = GAME.team, k = JSON.stringify([t.hq, t.build && [t.build.k, t.build.lv]]); if (k !== this.key) this.draw(); },
+  /* the flags before the offices: the paint's colours, three bands each (the user: they were black and white) — a group of their own, built again
+     when repainted (PADDOCK.garage), not the whole base with them */
+  flags() {
+    const t = GAME.team, S = MAP.site; if (!t || !S || !this.scene) return; const pal = t.paint ? t.paint.pal : [t.col || 0xd0312a, this.C.line, this.C.dark], k = pal.join(); if (this.fg && this.flagK === k) return; this.flagK = k;
+    if (this.fg) { this.fg.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.scene.remove(this.fg); } const ou = SITE.rows.b.offices, st = SITE.street; KIT.open(); this.site();
+    for (let i = 0; i < 3; i++) { const u = ou + 11 + i * 2.6, a = pal[i % 3], b = pal[(i + 1) % 3]; KIT.box(u + 1, 8.3, st + 7.4, 2, 0.43, 0.03, a, KIND.cloth); KIT.box(u + 1, 8.73, st + 7.4, 2, 0.44, 0.03, b, KIND.cloth); KIT.box(u + 1, 9.17, st + 7.4, 2, 0.43, 0.03, a, KIND.cloth); }
+    const g = this.fg = new THREE.Group(); KIT.mesh(g); this.scene.add(g);
+  },
   draw() {
     const t = GAME.team, S = MAP.site; if (!t || !S) return; this.key = JSON.stringify([t.hq, t.build && [t.build.k, t.build.lv]]); const col = t.col || 0xd0312a;
     if (this.g) { this.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.scene.remove(this.g); }
@@ -22,32 +30,48 @@ const HQV = {
       KIT.box(0, -0.42, P.D / 2 - 2.6, P.L + 3, 0.5, P.D + 7.2, 0xa9a69e, KIND.concrete);   // its apron, out to the pavement
       if (lv) this[P.k](P, lv, col); else if (!up) this.plot(P, col); if (up) this.scaffold(P, up);
     }
-    KIT.mesh(g); KIT.open(); this.fence(true); KIT.mesh(g, { mat: KIT.net(), shadow: false });
+    KIT.mesh(g); KIT.open(); this.fence(true); KIT.mesh(g, { mat: KIT.net(), shadow: false }); this.flagK = null; this.flags();
   },
   site() { const S = MAP.site; KIT.frame(S.x, S.y, S.z, S.ux, S.uz, S.vx, S.vz); },
   /* a flat piece of ground, its top `top` above the site */
   slab(u0, v0, u1, v1, c, top = 0.1, kind = 0) { KIT.box((u0 + u1) / 2, top - 0.5, (v0 + v1) / 2, Math.abs(u1 - u0), 0.5, Math.abs(v1 - v0), c, kind); },
   quad(P, c, k = 0) { KIT.face(P, c, k); KIT.face(P.slice().reverse(), c, k); },
 
+  /* a car in the car park (the user: more detail), on its asphalt (`g`: its top, 0.1 up — the wheels sank into it): nose to the hedge (f: +1 or −1 along v), parked in by its driver. Four kinds — a saloon, a
+     hatchback, a tall one, a van — of a body, a cabin of glass with pillars and a roof, wheels, lamps both ends, bumpers, mirrors */
+  car(u, v, f, c, kind) {
+    const K = KIT, C = this.C, g = 0.1, L = [4.5, 4.0, 4.6, 4.9][kind], H = [0.72, 0.74, 0.9, 1.05][kind], top = g + [1.42, 1.46, 1.68, 1.98][kind], hw = kind > 1 ? 0.92 : 0.88, y0 = g + (kind > 1 ? 0.36 : 0.28), n = v + f * L / 2, t = v - f * L / 2;
+    // the cabin: from where the windscreen starts to where the back glass ends, along v (a van's runs nearly to its back)
+    const cf = [0.36, 0.3, 0.32, 0.28][kind], cb = [0.2, 0.06, 0.06, 0.04][kind], cn = v + f * (L / 2 - L * cf), ct = t + f * L * cb, sl = kind === 3 ? 0.3 : 0.55, rn = cn - f * sl, rt = ct + f * (kind === 1 || kind === 3 ? 0.08 : 0.42), yb = y0 + H, glass = C.glass;
+    K.box(u, y0, v, hw * 2, H, L, c, 0, 0.05); K.box(u, y0 - 0.06, n - f * 0.06, hw * 2 + 0.04, 0.26, 0.16, 0x1d1e21); K.box(u, y0 - 0.06, t + f * 0.06, hw * 2 + 0.04, 0.26, 0.16, 0x1d1e21);   // body, bumpers
+    for (const s of [-1, 1]) { K.face([[u + s * hw * 0.98, yb, cn], [u + s * hw * 0.98, yb, ct], [u + s * (hw - 0.12), top, rt], [u + s * (hw - 0.12), top, rn]], glass, KIND.glass); }   // the side glass
+    K.face([[u - hw * 0.98, yb, cn], [u + hw * 0.98, yb, cn], [u + hw - 0.12, top, rn], [u - hw + 0.12, top, rn]], glass, KIND.glass); K.face([[u + hw * 0.98, yb, ct], [u - hw * 0.98, yb, ct], [u - hw + 0.12, top, rt], [u + hw - 0.12, top, rt]], glass, KIND.glass);   // front, back glass
+    K.face([[u - hw + 0.12, top, rn], [u + hw - 0.12, top, rn], [u + hw - 0.12, top, rt], [u - hw + 0.12, top, rt]], c);   // the roof
+    for (const s of [-1, 1]) for (const z of [cn, (rn + rt) / 2, ct]) K.beam([u + s * hw * 0.99, yb, z], [u + s * (hw - 0.115), top, z + (z === cn ? -f * sl : z === ct ? f * (rt - ct) * f : 0)], 0.05, z === (rn + rt) / 2 ? 0x1d1e21 : c);   // pillars
+    for (const s of [-1, 1]) for (const z of [n - f * L * 0.2, t + f * L * 0.18]) K.rod([u + s * (hw + 0.04), g + 0.34, z], [u + s * (hw - 0.2), g + 0.34, z], 0.34, 0.34, 10, 0x18191b, KIND.tyre, true);   // wheels
+    for (const s of [-1, 1]) { K.box(u + s * (hw - 0.3), y0 + H - 0.24, n + f * 0.02, 0.38, 0.13, 0.03, 0xf2efe2, KIND.lamp); K.box(u + s * (hw - 0.26), y0 + H - 0.26, t - f * 0.02, 0.32, 0.12, 0.03, 0xb81c1c, KIND.lamp); K.box(u + s * (hw + 0.07), yb + 0.08, cn - f * 0.12, 0.14, 0.1, 0.06, c); }   // lamps, mirrors
+    K.box(u, y0 + 0.22, n + f * 0.02, hw * 0.9, 0.18, 0.03, 0x222327);   // the grille
+  },
   /* ---- the grounds ---- */
   grounds(col) {
     const S = MAP.site, C = this.C, A = SITE.gate, st = SITE.street, hw = S.W / 2, D = S.D, K = SITE.park, r = this.r; this.site();
     // lawn all over, mown in stripes: whatever grew here before, the grounds are the team's
     const lawn = MAP.B.pal.mown; for (let k = 0, n = Math.round(D / 7); k < n; k++) this.slab(-hw + 0.6, 0.6 + k * (D - 1.2) / n, hw - 0.6, 0.6 + (k + 1) * (D - 1.2) / n, lawn, 0.035 + (k % 2) * 0.002, k % 2 ? KIND.concrete : 0);
-    // the street across, the avenue in from the gate; a place to turn at the far end
-    this.slab(-hw + 8, st - 3.5, hw - 14, st + 3.5, C.tar); this.slab(A - 3.5, 0, A + 3.5, st, C.tar); KIT.rod([hw - 16, -0.4, st], [hw - 16, 0.1, st], 9, 9, 28, C.tar, 0, true); KIT.rod([hw - 16, 0.1, st], [hw - 16, 0.22, st], 3, 3, 16, C.green, 0, true);
-    for (const s of [-1, 1]) { const a = st + s * 3.5, b = st + s * 5.6; if (s < 0) { this.slab(-hw + 8, a, A - 3.5, b, C.pave, 0.17); this.slab(A + 3.5, a, hw - 26, b, C.pave, 0.17); } else this.slab(-hw + 8, a, hw - 26, b, C.pave, 0.17); this.slab(-hw + 8, a, hw - 26, a + s * 0.22, C.kerb, 0.2); }
-    for (const s of [-1, 1]) { this.slab(A + s * 3.5, 6, A + s * 5.4, st - 5.6, C.pave, 0.17); this.slab(A + s * 3.5, 6, A + s * 3.72, st - 5.6, C.kerb, 0.2); }
-    for (let u = -hw + 12; u < hw - 28; u += 7) this.slab(u, st - 0.08, u + 3, st + 0.08, C.line, 0.106); for (let v = 8; v < st - 8; v += 7) this.slab(A - 0.08, v, A + 0.08, v + 3, C.line, 0.106); this.slab(A - 3.3, st - 4.6, A - 0.1, st - 4.2, C.line, 0.106);
+    // the street across, from the avenue in from the gate to a place to turn at the far end: a T where they meet (the user: the street went on past
+    // the avenue and into the fence, nowhere); the pavement of the avenue's outer side turns the corner and runs on along the street
+    this.slab(A - 3.5, st - 3.5, hw - 14, st + 3.5, C.tar); this.slab(A - 3.5, 0, A + 3.5, st, C.tar); KIT.rod([hw - 16, -0.4, st], [hw - 16, 0.1, st], 9, 9, 28, C.tar, 0, true); KIT.rod([hw - 16, 0.1, st], [hw - 16, 0.22, st], 3, 3, 16, C.green, 0, true);
+    for (const s of [-1, 1]) { const a = st + s * 3.5, b = st + s * 5.6; if (s < 0) this.slab(A + 3.5, a, hw - 26, b, C.pave, 0.17); else this.slab(A - 5.4, a, hw - 26, b, C.pave, 0.17); this.slab(s < 0 ? A + 3.5 : A - 3.5, a, hw - 26, a + s * 0.22, C.kerb, 0.2); }
+    for (const s of [-1, 1]) { const top = s < 0 ? st + 3.5 : st - 5.6; this.slab(A + s * 3.5, 6, A + s * 5.4, s < 0 ? st + 5.6 : top, C.pave, 0.17); this.slab(A + s * 3.5, 6, A + s * 3.72, top, C.kerb, 0.2); }
+    for (let u = A + 6; u < hw - 28; u += 7) this.slab(u, st - 0.08, u + 3, st + 0.08, C.line, 0.106);   /* from past the avenue: the street's line began where the street did before, and a dash was left in the junction and on the lawn (the user) */ for (let v = 8; v < st - 8; v += 7) this.slab(A - 0.08, v, A + 0.08, v + 3, C.line, 0.106); this.slab(A - 3.3, st - 4.6, A - 0.1, st - 4.2, C.line, 0.106);
     // the car park, off the avenue: its way in, bays on both sides of an aisle, a hedge round it
     const u0 = K.u - K.L / 2, u1 = K.u + K.L / 2, v0 = K.v, v1 = K.v + K.D, vm = (v0 + v1) / 2; this.slab(u0, v0, u1, v1, C.tar); this.slab(A + 3.5, vm - 3.2, u0, vm + 3.2, C.tar); this.slab(A + 3.5, vm - 3.2, A + 3.72, vm + 3.2, C.tar, 0.21);
     const n = Math.floor(K.L / 2.7), paint = [0xf2f2f0, 0x1b1c1f, 0x9aa1a9, 0x7a1b1b, 0x1d3a6b, 0x4a5a3a, 0xc8b89a, 0xd8d8d4];
     for (let i = 0; i <= n; i++) for (const [a, b] of [[v0 + 0.4, v0 + 5.4], [v1 - 5.4, v1 - 0.4]]) this.slab(u0 + i * K.L / n - 0.06, a, u0 + i * K.L / n + 0.06, b, C.line, 0.106);
-    for (let i = 0; i < n; i++) for (const row of [0, 1]) { if (r() < 0.3) continue; const u = u0 + (i + 0.5) * K.L / n, v = row ? v1 - 2.9 : v0 + 2.9, c = paint[Math.floor(r() * paint.length)]; KIT.box(u, 0.28, v, 1.8, 0.72, 4.3, c); KIT.box(u, 1, v + (row ? 0.25 : -0.25), 1.62, 0.56, 2.2, C.glass, KIND.glass); KIT.box(u, 1.56, v + (row ? 0.25 : -0.25), 1.6, 0.05, 2, c); }
+    for (let i = 0; i < n; i++) for (const row of [0, 1]) { if (r() < 0.3) continue; const u = u0 + (i + 0.5) * K.L / n, v = row ? v1 - 2.9 : v0 + 2.9, c = paint[Math.floor(r() * paint.length)]; this.car(u, v, row ? 1 : -1, c, Math.floor(r() * 4)); }
     for (const [a, b, c, d] of [[u0 - 1, v0 - 1, u1 + 1, v0 - 0.3], [u0 - 1, v1 + 0.3, u1 + 1, v1 + 1], [u1 + 0.3, v0 - 1, u1 + 1, v1 + 1]]) KIT.box((a + c) / 2, 0, (b + d) / 2, c - a, 1, d - b, C.green);
     // in front of the offices: a square of pale stone, the flags, the team's board, benches
     const ou = SITE.rows.b.offices; this.slab(ou - 19, st + 5.6, ou + 19, SITE.back - 0.2, C.pave2, 0.15, KIND.concrete); for (let k = 0; k < 6; k++) this.slab(ou - 2.7 + k * 0.9, st - 3.3, ou - 2.2 + k * 0.9, st + 3.3, C.line, 0.106);
-    for (let i = 0; i < 3; i++) { const u = ou + 11 + i * 2.6; KIT.beam([u, 0, st + 7.4], [u, 10, st + 7.4], 0.07, 0xdfe3e7); KIT.box(u + 1, 8.3, st + 7.4, 2, 1.3, 0.03, i === 1 ? C.line : col, KIND.cloth); }
+    for (let i = 0; i < 3; i++) { const u = ou + 11 + i * 2.6; KIT.beam([u, 0, st + 7.4], [u, 10, st + 7.4], 0.07, 0xdfe3e7); KIT.box(u + 0.04, 9.6, st + 7.4, 0.08, 0.05, 0.05, 0xdfe3e7); }   // the poles; their flags: `flags`
     KIT.box(ou - 13, 0.15, st + 7, 5, 1.6, 0.5, C.dark); KIT.box(ou - 13, 0.5, st + 6.72, 4.4, 0.9, 0.06, col); for (const u of [ou - 5, ou + 5]) { KIT.box(u, 0.15, st + 7.6, 2.2, 0.45, 0.6, 0x8a6b4a); KIT.box(u, 0.15, st + 9.2, 2.4, 0.6, 2.4, C.kerb); this.bush(u, st + 9.2, 2.6); }
     // trees: a row inside the fence all round, the street planted where no door opens on it
     for (let u = -hw + 9; u < hw - 6; u += 11) { this.fir(u, D - 5.5); if (Math.abs(u - A) > 13) this.fir(u, 4.6); } for (let v = 16; v < D - 12; v += 11) { this.fir(-hw + 5.5, v); if (Math.abs(v - st) > 15) this.fir(hw - 5.5, v); }

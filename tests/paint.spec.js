@@ -51,3 +51,17 @@ test('the garage worked out for the paint, and only there', async ({ wp }) => {
   expect(before).toEqual([false, 0, 0, true, false]); expect(open[0]).toBe(true); expect(open[1]).toBeGreaterThan(0.2); expect(open[2]).toBeGreaterThan(2); expect(open[3]).toBe(true); expect(shut).toEqual([false, 0, 0, false]);   // the lamp: dark and its shadows not drawn but for the paint
   await wp.boot({ query: '?seed=9&mins=10&t=60&cam=tv' }); await wp.sim(1); expect(await wp.run(() => [PITS.extra, CREW.glow.value, PITS.spot])).toEqual([null, 0, null]);
 });
+
+/* on the low preset the garage has no lamp (the review: dark, it still cost every lit pixel of the base a light and a shadow's lookup) */
+test('no garage lamp on the low preset', async ({ wp }) => {
+  await wp.boot({ query: '?hour=22&q=low' }); await wp.sim(0.5); await wp.run(() => { document.querySelector('#paddock [data-act=tab][data-tab=cars]').click(); PADDOCK.draw(); }); await wp.sim(1);
+  expect(await wp.run(() => [CFG.low, PITS.spot, !!PITS.extra && PITS.extra.visible])).toEqual([true, null, true]);
+});
+
+/* the flags before the offices are the paint's, and follow it when it changes (the review: only a finished building drew the base again) */
+test('the flags follow the paint', async ({ wp }) => {
+  await wp.boot({ query: '?hour=14' }); await wp.sim(0.5);
+  const r = await wp.run(() => { const k0 = HQV.flagK, t = GAME.team; document.querySelector('#paddock [data-act=tab][data-tab=cars]').click(); PADDOCK.draw(); const b = [...document.querySelectorAll('#paddock [data-act=col][data-i="0"]')].find(e => +e.dataset.k !== t.paint.pal[0]); b.click();
+    return { before: k0, after: HQV.flagK, pal: t.paint.pal.join(), group: !!HQV.fg && HQV.fg.children.length }; });
+  expect(r.before).not.toBe(r.after); expect(r.after).toBe(r.pal); expect(r.group).toBe(1);
+});

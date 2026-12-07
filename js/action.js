@@ -42,9 +42,11 @@ const GAME = {
      loads on it; storage too full for either, nothing changes and it says so. (Taking the slots away did nothing: with none there SAVE.load
      brings back the newest snapshot — the very career just put aside; nor may a write that failed be passed over: the old one came back) */
   anew() {
-    if (this.free || this.leaving) return; const now = Date.now(); try { if (!SAVE.store) SAVE.use(localStorage); } catch (e) { } if (!SAVE.store) return; const old = this.state(), F = this.fresh(1 + Math.floor(Math.random() * 99999)), id = 'reset.' + now;
+    if (this.free || this.leaving) return; const now = Date.now(); try { if (!SAVE.store) SAVE.use(localStorage); } catch (e) { } if (!SAVE.store) { SAVEIO.say('This browser keeps nothing here: there is no career to start over.'); return; } const old = this.state(), F = this.fresh(1 + Math.floor(Math.random() * 99999)), id = 'reset.' + now;
     const S = Object.assign({}, old, { at: now, mode: 'base', track: F.p, next: F.team.seed, team: F.team, event: null, offer: F.offer, sum: null, waitT: F.waitT, homeT: HOME_T, race: null, log: null });
-    SAVE.snapshot('m', id, SAVE.envelope(old, now)); if (!SAVE.read(SAVE.P + 'snap.m.' + id) || !SAVE.write(S, now, true)) { SAVEIO.say('There is no room left to keep this career aside: nothing was changed.'); return; }
+    // each refusal says what it is (the review: one message for both); a new career that would not fit takes its snapshot away again, or they piled up
+    const key = SAVE.P + 'snap.m.' + id; SAVE.snapshot('m', id, SAVE.envelope(old, now)); if (!SAVE.read(key)) { SAVEIO.say('There is no room left to keep this career aside: nothing was changed.'); return; }
+    if (!SAVE.write(S, now, true)) { try { SAVE.store.removeItem(key); } catch (e) { } SAVEIO.say('There is no room left for a new career: nothing was changed.'); return; }
     this.write(S, 'NEW CAREER');
   },
   exportCode() { return SAVE.exportCode(this.state()); },

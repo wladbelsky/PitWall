@@ -4,6 +4,7 @@
    h over the road there — so the building follows the straight, its bends and its slope. Numbers: PIT, T.pit (js/trackgen.js).   */
 const TEAMS_HUE = [0xc8201c, 0x1f5fb8, 0xf0b21a, 0x17191d, 0x1d7a48, 0xf4f6f8, 0xff7a1a, 0x7a1fd0, 0x2f9be0, 0x8a8f96, 0x6a1f3c, 0x7fb02a, 0x123a5e, 0xd83a7a, 0x52c0b0];
 const PITS = {
+  shut: [], extra: null, spot: null, root: null,   // which garages are shut (a garage built alone, as the showroom does, has its list too)
   along(T, side) {
     const N = T.N; KIT.at = (u, h, v) => { const f = ((u / T.ds) % N + N) % N, i = Math.floor(f) % N, j = (i + 1) % N, t = f - Math.floor(f), o = side * (lerp(T.w[i], T.w[j], t) / 2 + v); return [lerp(T.x[i], T.x[j], t) - lerp(T.tz[i], T.tz[j], t) * o, lerp(MAP.road(T, i, o), MAP.road(T, j, o), t) + h, lerp(T.z[i], T.z[j], t) + lerp(T.tx[i], T.tx[j], t) * o]; };
   },
@@ -32,7 +33,7 @@ const PITS = {
     })(); const me = new THREE.Mesh(g, m); me.receiveShadow = true; me.renderOrder = -1; root.add(me);
   },
   garage(u0, i, dp, S, rng, last) {
-    const K = KIT, f = PIT.front, w = PIT.box, u = u0 + w / 2, team = TEAMS_HUE[(S.hue + (i >> 1) * 4) % 15], pale = K.c(team).map(x => lerp(x, 0.8, 0.55)), h = 3.5, deep = Math.min(7.5, dp - 2), shut = rng() < 0.16, R = KIND.room, a = u0 + 0.28, b = u0 + w - 0.28; (this.shut || (this.shut = []))[i] = shut;
+    const K = KIT, f = PIT.front, w = PIT.box, u = u0 + w / 2, team = TEAMS_HUE[(S.hue + (i >> 1) * 4) % 15], pale = K.c(team).map(x => lerp(x, 0.8, 0.55)), h = 3.5, deep = Math.min(7.5, dp - 2), shut = rng() < 0.16, R = KIND.room, a = u0 + 0.28, b = u0 + w - 0.28; this.shut[i] = shut;
     K.box(u0, 0, f + 0.3, 0.56, 4.3, 0.6, S.wall, KIND.concrete, 0, 'd');
     // the row's two ends: a wall behind the pillar (from it, not through it: their fronts lay in one plane), and the last garage's own pillar
     // on its right — its wall inside begins behind one, like every other
@@ -56,7 +57,7 @@ const PITS = {
     const t = typeof GAME !== 'undefined' && GAME.team, key = t && t.paint ? t.paint.pal.join() + '|' + t.main : '';
     if (this.extra && (this.extraK === key || !on)) { this.extra.visible = on; return; } if (!on || !this.root) return; const c = RACE.mine(R); if (!c) return;
     if (this.extra) { this.root.remove(this.extra); this.extra.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.extra = null; } this.extraK = key;
-    const T = R.T, P = T.pit, w = PIT.box, i = Math.floor((RACE.garage(R, c.team) - P.s0) / w), pal = t && t.paint ? t.paint.pal : [0xc8201c, 0x17191d, 0xf4f4f0], br = t && t.main ? Math.max(0, BRANDS.findIndex(q => q.name === t.main)) : -1;
+    const T = R.T, P = T.pit, w = PIT.box, i = Math.floor((RACE.garage(R, c.team) - P.s0) / w), pal = t && t.paint ? t.paint.pal : [0xc8201c, 0x17191d, 0xf4f4f0], br = t && t.main ? BRANDS.findIndex(q => q.name === t.main) : -1;
     this.along(T, P.side); KIT.open();
     for (const j of [i - 1, i, i + 1]) if (j >= 0 && j < P.n && !(this.shut && this.shut[j])) { const own = j === i, team = TEAMS_HUE[(this.look.hue + (j >> 1) * 4) % 15]; this.fit(P, P.s0 + j * w, own ? pal[0] : team, own ? pal[1] : 0x2a2d31, own ? br : -1, own, mulberry32(T.seed * 31 + j)); }
     const g = this.extra = new THREE.Group(); KIT.mesh(g); this.root.add(g); g.visible = on;
@@ -86,9 +87,10 @@ const PITS = {
     if (own || r() < 0.6) { const x = b - 0.1; for (const z of [f + 1.4, f + 2.6]) K.box(x - 0.03, 2.12, z, 0.06, 0.05, 0.12, steel, KIND.steel); K.box(x - 0.12, 2.17, f + 2.0, 0.08, 0.36, 1.7, sec, R); K.box(x - 0.12, 2.48, f + 2.0, 0.1, 0.05, 1.74, col, R); }
   },
   /* the player's garage lit for the paint: a lamp under its ceiling that casts shadows (the user: the things and the crew had none). Made with the
-     base's page (a light added later would have every material built again) and dark until the paint opens; its shadows drawn only then */
+     base's page (a light added later would have every material built again) and dark until the paint opens; its shadows drawn only then. Dark it
+     still costs every lit pixel of the base a light and its shadow's lookup (the review): none on the low preset (integrated graphics, 30 fps) */
   lamp(R, scene) {
-    const c = RACE.mine(R); if (!c || this.spot) return; const T = R.T, P = T.pit, w = PIT.box, i = Math.floor((RACE.garage(R, c.team) - P.s0) / w), u = P.s0 + (i + 0.5) * w, f = PIT.front, e = f + Math.min(7.5, Math.min(PIT.deep, P.D - 18.5) - 2);
+    const c = RACE.mine(R); if (!c || this.spot || CFG.low) return; const T = R.T, P = T.pit, w = PIT.box, i = Math.floor((RACE.garage(R, c.team) - P.s0) / w), u = P.s0 + (i + 0.5) * w, f = PIT.front, e = f + Math.min(7.5, Math.min(PIT.deep, P.D - 18.5) - 2);
     this.along(T, P.side); const L = this.spot = new THREE.SpotLight(0xfff2e0, 0, 13, 1.05, 0.6, 0); L.position.set(...KIT.at(u + 0.6, 3.3, f + 0.25)); L.target.position.set(...KIT.at(u, 0.6, e - 0.6));   // by the door, looking in: the crew's shadows fall on the mat and the back wall
     L.castShadow = true; L.shadow.mapSize.set(1024, 1024); L.shadow.camera.near = 0.3; L.shadow.camera.far = 14; L.shadow.bias = -0.0008; L.shadow.normalBias = 0.03; L.shadow.autoUpdate = false; scene.add(L, L.target);
   },

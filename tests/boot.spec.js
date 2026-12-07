@@ -116,3 +116,12 @@ test('floodlights stand only where the track is lit; the race card says how much
   const c = await wp.run(() => { document.querySelector('#paddock [data-act=tab][data-tab=race]').click(); PADDOCK.draw(); return [...document.querySelectorAll('#paddock .ev')].map(e => [...e.querySelectorAll('.kv')].find(k => /Floodlights/.test(k.textContent))?.querySelector('b').textContent); });
   expect(c.length).toBeGreaterThan(0); for (const x of c) expect(['Full', 'Partial', 'Pits only']).toContain(x);
 });
+
+/* the stripe on a tyre's side is its compound's colour (the user: all were yellow) — S red, M yellow, H white, W blue: the wheels carry it */
+test('a tyre says its compound', async ({ wp }) => {
+  await wp.boot({ query: '?seed=9&len=2.4&elev=0.3&cx=0.5&mins=10&t=40&cam=tv&hour=14&weather=clear' }); await wp.sim(0.3);
+  const r = await wp.run(() => { const R = ACTION.R, [a, b] = R.cars; a.tyre = 'S'; b.tyre = 'W'; CARS.update(camera.position, innerHeight / (2 * Math.tan(camera.fov / 2 * DEG))); const out = {};
+    for (const p of CARS.pools) { const A = p.geometry.attributes.car.array; for (let i = 0; i < p.count; i++) { const car = A[i * 4]; if (car === a.i || car === b.i) (out[car] = out[car] || new Set()).add(A[i * 4 + 2]); } }
+    return { a: [...(out[a.i] || [])], b: [...(out[b.i] || [])] }; });
+  expect(r.a).toContain(1); expect(r.b).toContain(4);   // (a body's slot is its brake lamps: 0 or 1)
+});

@@ -28,6 +28,7 @@ const HUD = {
     swap: ['{n} and {m} swap places — {n} now {p}', 'Our cars change places: {n} ahead, {p}', '{n} gets by {m} for {p}. Clean racing, both of you', 'Easy, you two — {n} through on {m}, {p}. Bring both cars home'],
     box: ['{d}, box this lap — {why}', 'Box, box, {d} — {why}', '{d}, pit this lap for {why}', 'We want you in this lap, {d} — {why}'],
     park: ['{d}, that is the flag. Bring it in — well done', 'Chequered flag, {d}! Bring it back to the garage', 'That is the race, {d}. Great job — bring it in'],
+    slow: ['Slow stop — a wheel nut sticks, {d}', 'Trouble on the jacks: {n} held in the box', 'Sorry {d}, a slow one — the wheel would not go on', '{n} loses time in the box: a sticking nut'],
     stop: ['{n} stop done{w}', 'Good stop! {n} is on its way{w}', '{n} out of the box{w}', 'Clean stop for {n}{w}'],
     best: ['{d}, personal best {t}', '{t}, {d} — your best lap yet', 'Great lap, {d}: {t}', 'That is a personal best, {d} — {t}'],
     part: ['{n} has lost the {part}', '{d}, you have lost the {part}', 'The {part} is gone on {n} — we will look at it', '{d}, the {part} is off. Drive around it'],
@@ -56,7 +57,7 @@ const HUD = {
   fit() {
     this.lap = null; if (this.layout()) { this.el.style.zoom = 1; this.el.classList.remove('narrow'); this.top = 6; return; }
     // narrow: the top bar (up to ~660 px with the weather) has no room in the middle clear of the order (14 + 322 px) on both sides
-    const zh = Math.min(1, innerHeight / 620), narrow = innerWidth / zh < 1360, z = narrow ? Math.min(zh, innerWidth / 660) : zh; this.el.style.zoom = z; this.el.classList.toggle('narrow', narrow); this.top = 10;
+    const zh = Math.min(1, (innerHeight - CFG.tb) / 620), narrow = innerWidth / zh < 1360, z = narrow ? Math.min(zh, innerWidth / 660) : zh; this.el.style.zoom = z; this.el.classList.toggle('narrow', narrow); this.top = 10;
   },
   hue(c) { if (c.sc) return '#ff9a1a'; if (!this.col) this.col = ACTION.hue.map(h => '#' + new THREE.Color().fromArray(h).getHexString()); return this.col[c.i] || '#888'; },
   tm(s, d = 0) { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60, ss = d ? x.toFixed(d).padStart(3 + d, '0') : String(Math.floor(x)).padStart(2, '0'); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + ss; },
@@ -131,8 +132,9 @@ const HUD = {
   /* what changes in the player's cars, the weather, the fastest lap */
   watch(R, skip) {
     for (const c of R.cars) {
-      if (!c.mine) continue; const o = this.mine.get(c.i), s = { call: c.call, q: c.call || (o && o.q), stops: c.stops, best: c.best, off: c.off & 7 }; this.mine.set(c.i, s); if (skip || !o) continue; const n = '#' + c.no;
+      if (!c.mine) continue; const o = this.mine.get(c.i), s = { call: c.call, q: c.call || (o && o.q), stops: c.stops, best: c.best, off: c.off & 7, slow: !!(c.mode === 'pit' && c.pit === 1 && c.call && c.call.slip && c.stop > 2) }; this.mine.set(c.i, s); if (skip || !o) continue; const n = '#' + c.no;
       const d = this.name(c); if (c.call && !o.call && !c.call.show && !c.call.shown) this.say(R, 'pw', c.call.park ? this.line('park', { d }) : this.line('box', { d, why: c.call.why.map(w => this.WHY[w]).join(', ') }), c);
+      if (s.slow && !o.slow) this.say(R, 'pw', this.line('slow', { n, d }), c);   // the crew fumbled (a tired one more often: SIM.crew)
       if (c.stops > o.stops && o.q) { const q = o.q, w = [q.tyre && this.TN[q.tyre] + 's', q.fuel > 1 && Math.round(q.fuel) + ' kg', q.swap && this.who(c, true) + ' in'].filter(Boolean); this.say(R, 'pw', this.line('stop', { n, w: w.length ? ' — ' + w.join(', ') : '' }), c); s.q = null; }
       if (c.best && o.best && c.best < o.best - 0.05 && !this.hush('best' + c.i, R, 40)) this.say(R, 'pw', this.line('best', { d, t: this.tm(c.best, 1) }), c);
       for (let k = 0; k < 3; k++) if ((s.off >> k & 1) && !(o.off >> k & 1)) this.say(R, 'pw', this.line('part', { d, n, part: this.PART[k] }), c);

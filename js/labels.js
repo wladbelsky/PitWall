@@ -3,7 +3,7 @@
    A television's tag over a car: its place in the race, its number (#7) on the car's colour, the driver, the team (in a free race, where no
    team has a name, the car's model), and a thin line to the car. The broadcast and the
    helicopter label the cars near enough to be made out (the one the camera follows first, then the nearest, a few at most); the overview
-   labels the player's cars, always. Off with the property "Drivers' labels" (CFG.labels; the overview's stay) and with the HUD.
+   labels the player's cars, always. Off with the property "Driver labels" (CFG.labels; the overview's stay) and with the HUD.
    The box stands where it was put and the line follows the car (the user: not a box riding on the car): put over its car when it comes
    into the picture or the camera cuts; it slides to a new place only when its line grows long or the car rises above it. Boxes never lie
    on one another, and never under the HUD's panels (the user: one went under the timing table): a box that would is put beside the panel,
@@ -77,7 +77,7 @@ const LABELS = {
   },
   update(dt = 0) {
     const show = this.on(); if (!this.el) { if (!show) return; this.build(); } if (show) this.readWalls(dt || 1);
-    if (!show) this.stale = true; const P = show ? this.pick(dt) : [], W = innerWidth, H = innerHeight, ph = document.body.classList.contains('phone'), top = ph ? 70 : 52, lift = ph ? 30 : this.LIFT, far = Math.min(W, H) * 0.2 + 40;
+    if (!show) this.stale = true; const P = show ? this.pick(dt) : [], W = innerWidth, H = innerHeight - CFG.tb, ph = document.body.classList.contains('phone'), top = ph ? 70 : 52, lift = ph ? 30 : this.LIFT, far = Math.min(W, H) * 0.2 + 40;
     const S = typeof CAMS !== 'undefined' && CAMS.shot, cut = S !== this.shotWas || CFG.cam !== this.camWas; this.shotWas = S; this.camWas = CFG.cam;
     for (const q of this.items) q.used = false;
     const L = P.map(a => { const o = this.item(a.v.i), c = a.c; o.used = true; o.idle = 0; o.a = a;

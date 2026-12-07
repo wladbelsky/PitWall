@@ -21,12 +21,14 @@ const TYRE = {   // grip, km before they go off; W: rain tyres
 };
 const FUEL = { tank: 110, burn: 0.00058, kg: 0.00027, rate: 2.6 };   // kg; kg a metre; of the pace a kg costs; kg a second at the pump
 const STINT = 70 * 60;   // s a driver may stay in the car
+const SHIFT = { hour: 0.15, speed: 0.3, care: 0.4 };   // a pit crew's tiredness an hour at work; what all of it takes off its speed, its care (the user: the crews in shifts, tired ones err)
 const SIM = {
   v: 8,
   /* what a race is given at the start: a crew for every car, tyres and fuel, the sky's plan */
   setup(R, list, opt) {
     const r = mulberry32((opt.seed || 1) * 977 + 5), long = R.len > 2.5 * 3600; R.must = R.len >= 25 * 60 ? 1 : 0; R.w = this.sky(R, opt, r); R.darkT = opt.dark || null; R.dark = R.darkT ? R.darkT[0] : 0;
     R.cars.forEach((c, i) => { const e = list[i], n = R.len > 6 * 3600 ? 3 : R.len > 2 * 3600 ? 2 : 1; c.dv = e.dv ? e.dv.slice(0, n) : Array.from({ length: n }, (_, k) => { const b = k ? clamp(e.rating + (r() - 0.5) * 0.12, 0.02, 0.98) : e.rating, q = () => +clamp(b + (r() - 0.5) * 0.14, 0.02, 0.98).toFixed(3); return { pace: b, cons: q(), rain: q(), night: q(), stam: q(), fat: 0 }; }); c.crew = c.dv.map(d => d.pace);
+      if (e.kit && e.kit.crews) e.kit.crews = e.kit.crews.slice(0, n);   // the team's pit crews, the freshest first: one in a race up to 2 hours, two in shifts to 6, three past that
       c.kit = e.kit || (() => { const q = () => +clamp(e.rating + (r() - 0.5) * 0.14, 0.02, 0.98).toFixed(3); return { speed: q(), care: q(), setup: q(), tyres: q(), strat: q(), pace: +lerp(0.44, 0.6, e.rating).toFixed(3) }; })(); c.dr = 0; c.rating = c.crew[0]; c.stint = 0; c.stops = 0; c.call = null;
       c.tyre = R.w.wet > 0.3 ? 'W' : long ? 'M' : r() < 0.5 ? 'S' : 'M'; c.wear = 0; c.fuel = Math.min(FUEL.tank, this.need(R, c, R.len) * 1.04 + 3); });
   },
@@ -54,6 +56,9 @@ const SIM = {
     const d = this.drv(c), k = c.kit, tired = 0.004 * Math.min(c.stint / STINT, 2.5) ** 2 * (d ? 1.6 - 1.2 * d.stam : 1), eff = c.rating + (d ? (d.rain - 0.5) * 0.16 * R.wet + (d.night - 0.5) * 0.2 * (R.dark || 0) * (1 - 0.8 * (R.T.litShare === undefined ? 1 : R.T.litShare)) - d.fat * 0.15 : 0) + (k ? (k.setup - 0.5) * 0.06 + (k.pace === undefined ? 0 : (k.pace - 0.5) * 0.5) : 0);
     return (0.972 + 0.028 * eff) * this.grip(R, c) * (1 - FUEL.kg * c.fuel) - tired;
   },
+  /* the pit crew at work now: the race in equal shifts, each crew as tired as it came plus its hours so far (a rival's, or a save from before: fresh) */
+  crew(R, c) { const k = c.kit || {}, L = k.crews; if (!L || !L.length) return { speed: k.speed === undefined ? 0.5 : k.speed, care: k.care === undefined ? 0.5 : k.care, fat: 0 };
+    const n = L.length, run = Math.max(0, R.t - R.go), q = L[Math.min(n - 1, Math.floor(run / (R.len / n)))], fat = clamp(q.fat + SHIFT.hour * run / 3600 / n, 0, 1); return { speed: clamp(q.speed - SHIFT.speed * fat, 0, 1), care: clamp(q.care - SHIFT.care * fat, 0, 1), fat }; },
   /* how much likelier a mistake is: slicks in the wet, worn tyres */
   risk(R, c) { const d = this.drv(c); return (c.tyre === 'W' ? 1 + 0.5 * (1 - R.wet) : 1 + 3.5 * R.wet) * (1 + smoothstep(0.6, 1, c.wear)) * (d ? lerp(1.45, 0.65, d.cons) : 1); },
   /* how fast the tyres go, against their nominal life: the wrong tyre for the weather, a car hard on them */
@@ -75,8 +80,8 @@ const SIM = {
     if (!why.length) return null;
     const dry = wet < 0.25 && R.w.rain < 0.1, tyres = why.includes('tyres') || why.includes('weather') || why.includes('cheap') || c.wear > 0.45 || (c.tyre === 'W') === dry, t = !tyres ? null : dry ? (left > 3600 ? 'M' : left > 1500 ? 'S' : 'S') : 'W';
     const kg = clamp(this.need(R, c, Math.min(Math.max(left + lap, lap * 2), STINT * 1.15)) * 1.04 + 2 - c.fuel, 0, FUEL.tank - c.fuel), swap = c.crew.length > 1 && (c.stint > STINT * 0.55 || why.includes('driver'));
-    const slip = RACE.rnd(R) < 0.12 * (1 - sp.care);   // a wheel nut that sticks: the crew's care
-    return { why, tyre: t, fuel: kg, swap, slip, hold: 3 + Math.max(kg / (FUEL.rate * lerp(0.9, 1.1, sp.speed)), t ? 15 * lerp(1.3, 0.8, sp.speed) : 0, swap ? 10 : 0, c.hurt > 0.3 ? (12 + c.hurt * 14) * (sp.fix || 1) : 0) + (slip ? 3 + RACE.rnd(R) * 9 : 0) };
+    const cw = this.crew(R, c), slip = RACE.rnd(R) < 0.12 * (1 - cw.care) * (1 + cw.fat);   // a wheel nut that sticks: the crew's care, the more so tired
+    return { why, tyre: t, fuel: kg, swap, slip, hold: 3 + Math.max(kg / (FUEL.rate * lerp(0.9, 1.1, cw.speed)), t ? 15 * lerp(1.3, 0.8, cw.speed) : 0, swap ? 10 : 0, c.hurt > 0.3 ? (12 + c.hurt * 14) * (sp.fix || 1) : 0) + (slip ? 3 + RACE.rnd(R) * 9 : 0) };
   },
   /* the stop is over: what was done is done */
   serve(R, c) { const q = c.call; if (!q) return; if (q.tyre) { c.tyre = q.tyre; c.wear = 0; } c.fuel = Math.min(FUEL.tank, c.fuel + q.fuel); if (q.swap) { c.dr = (c.dr + 1) % c.crew.length; c.rating = c.crew[c.dr]; c.stint = 0; } c.stops++; c.off = 0; c.hurt = 0; c.call = null; },

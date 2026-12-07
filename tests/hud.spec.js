@@ -144,3 +144,21 @@ test("the last race's money has a total", async ({ wp }) => {
   const r = await wp.run(() => { const G = GAME, t = G.team, ev = G.offer.find(e => e.fee > 0) || G.offer[0]; t.money += ev.fee; const m1 = t.money; CAREER.enter(t, ev); G.event = ev; G.sum = CAREER.settle(t, ev, [{ pos: 2, done: true }, { pos: 30, done: false }]); G.sum.rows = []; PADDOCK.tab = 'race'; PADDOCK.open(); const b = document.querySelector('#paddock .last .money .sum b'); return { shown: b && b.textContent, want: (t.money > m1 ? '+' : '') + CAREER.money(t.money - m1), fee: ev.paid, last: [...document.querySelectorAll('#paddock .last .money > div')].pop().className }; });
   expect(r.shown).toBe(r.want); expect(r.last).toBe('rep');
 });
+
+/* Windows' taskbar lies over the wallpaper (the user): in Wallpaper Engine the graphics keep its height clear ("Taskbar space", 48 px by default); the picture stays full */
+test('the graphics keep above the taskbar in Wallpaper Engine', async ({ wp }) => {
+  await wp.boot({ query: '?seed=9&mins=10&t=60&cam=tv&hud=1' }); await wp.sim(0.5);
+  const at = () => wp.run(() => { const s = document.querySelector('#hud .side').getBoundingClientRect(), m = document.querySelector('#hud .map').getBoundingClientRect(), c = document.getElementById('c').getBoundingClientRect(); return { side: Math.round(innerHeight - s.bottom), map: Math.round(innerHeight - m.bottom), canvas: Math.round(c.height) - innerHeight }; });
+  const a = await at(); await wp.run(() => wallpaperPropertyListener.applyUserProperties({ taskbar: { value: 60 } })); await wp.sim(0.3); const b = await at();
+  expect(b.side - a.side).toBeGreaterThanOrEqual(58); expect(b.map - a.map).toBeGreaterThanOrEqual(58); expect(b.canvas).toBe(0);
+  await wp.run(() => wallpaperPropertyListener.applyUserProperties({ taskbar: { value: 60 } }, 'web')); expect(await wp.run(() => CFG.tb)).toBe(60);   // (the browser's settings never set it: it is not among them)
+});
+
+/* a slow stop (the user: a tired crew errs, and that is a moment): the pit wall says it of the player's car, the moments of it and of the first six */
+test('a slow stop is on the radio and a moment', async ({ wp }) => {
+  await wp.boot({ query: '?race=1&career=1&seed=3&mins=10&cam=tv&hud=1&hour=14&start=standing' }); await wp.run(() => { const R = ACTION.R; for (let i = 0; i < 1500; i++) RACE.step(R); }); await wp.sim(0.5);
+  const r = await wp.run(() => { const R = ACTION.R, c = R.cars.find(q => q.mine && q.mode === 'race'); Object.assign(c, { mode: 'pit', pit: 1, v: 0, stop: 0, call: { why: ['tyres'], tyre: 'M', fuel: 0, swap: false, slip: true, hold: 30 } }); c.hold = 30; return c.no; });
+  await wp.sim(3.5);
+  const s = await wp.run(no => ({ radio: HUD.radio.filter(m => m.who === 'pw').map(m => m.text), mo: ACTION.R.mo.list.filter(m => m.k === 'slow').map(m => m.text) }), r);
+  expect(s.radio.some(t => /wheel nut|jacks|slow one|sticking nut/.test(t) && t.includes(`${r}`)), JSON.stringify(s.radio)).toBe(true); expect(s.mo.some(t => t.includes('#' + r))).toBe(true);
+});

@@ -15,11 +15,11 @@ const HELLO = {
     if (this.seen() || navigator.webdriver && !QS.has('hello') || GAME.leaving) return; this.open(this.we() ? 'ask' : 'hello');
   },
   CHOICE: {
-    play: { t: 'TO PLAY', rows: [['When you are not looking', 'The team waits for you', 'the default: nothing is decided without you'], ['Race graphics', 'on'], ["Drivers' labels", 'on'], ['Camera in a race', 'Broadcast, or Behind your car']],
+    play: { t: 'TO PLAY', rows: [['Team manager', 'Off (team waits)', 'the default: nothing is decided without you'], ['Race graphics', 'on'], ['Driver labels', 'on'], ['Camera in a race', 'Broadcast, or Behind your car']],
       note: 'Between races the strip at the top of the screen is yours: click it to enter a race, hire people, buy and paint cars, build.' },
-    mid: { t: 'SOMEWHERE IN BETWEEN', rows: [['When you are not looking', 'The manager only picks the next race', 'the races go on by themselves; the people, the cars and the base stay yours'], ['The manager waits for you, s', 'how long you have to pick a race before he does'], ['Race graphics', 'on']],
+    mid: { t: 'SOMEWHERE IN BETWEEN', rows: [['Team manager', 'Picks races only', 'the races go on by themselves; the people, the cars and the base stay yours'], ['Manager waits, s', 'how long you have to pick a race before he does'], ['Race graphics', 'on']],
       note: 'Look in now and then to hire, upgrade and build: the calendar never stops.' },
-    watch: { t: 'TO WATCH', rows: [['When you are not looking', 'The team manager runs the team', 'races, people, sponsors, licences: all by itself'], ['Camera in a race', 'Broadcast, or Helicopter'], ['Race graphics', 'off for a clean picture, on to follow the race'], ["Drivers' labels", 'as you like']],
+    watch: { t: 'TO WATCH', rows: [['Team manager', 'Runs everything', 'races, people, sponsors, licences: all by itself'], ['Camera in a race', 'Broadcast, or Helicopter'], ['Race graphics', 'off for a clean picture, on to follow the race'], ['Driver labels', 'as you like']],
       note: 'The team grows by itself, and you can take over any time.' }
   },
   open(what) {
@@ -32,12 +32,13 @@ const HELLO = {
       + C.rows.map(([k, v, w]) => `<div class="kv"><span>${k}</span><b>${v}</b>${w ? `<i>${w}</i>` : ''}</div>`).join('') + `</div><div class="sub">${C.note}</div><div class="two"><button data-h="done">DONE</button><button data-h="ask" class="ghost">BACK</button></div>`; }
     else h = '<div class="t">WELCOME TO THE PIT WALL</div><div class="sub">You run a GT team. The races drive themselves; your part is the team — which race to enter, who drives, the cars, their paint, the base.</div><ul>'
       + '<li><b>The race goes on without you.</b> Close the wallpaper, turn the computer off: when it is back, what happened meanwhile is worked out — laps, stops, the result. A 24-hour race takes 24 hours.</li>'
-      + '<li><b>Between races</b>, the strip at the top: NEXT RACE (enter an event), TEAM (drivers, pit crew, engineers, the manager), CARS (models, upgrades, paint), BASE (buildings), SERIES (the table, your save).</li>'
-      + '<li><b>Licences</b> open longer races; money and reputation buy them. The short races stay.</li>'
-      + '<li><b>In a race</b> your two cars are red in the order and have their cards at the bottom; the radio says what the pit wall decides.</li>'
-      + `<li><b>While you are away</b> the team waits for you, or its manager runs it: <i>When you are not looking</i>, in ${set}.</li>`
+      + '<li><b>Between races</b> everything is in the strip at the top:<ul class="in"><li><b>NEXT RACE</b> — choose the next event</li><li><b>TEAM</b> — hire, train and seat your drivers, pit crew, engineers and manager</li>'
+      + '<li><b>CARS</b> — buy, upgrade and paint your cars</li><li><b>BASE</b> — build up your headquarters</li><li><b>SERIES</b> — the championship table and your save</li></ul></li>'
+      + '<li><b>Licences</b> unlock longer races, all the way up to 24 hours. Earn the reputation, pay the fee, and the next one is yours.</li>'
+      + '<li><b>In a race</b> your two cars stand out in the timing tower, and their cards at the bottom show the gaps, tyres and fuel. The pit wall calls them in and keeps you posted on the radio.</li>'
+      + `<li><b>While you are away</b> the team waits for your word — or let the team manager take over, from picking the next race to running everything. Choose under <i>Team manager</i> in ${set}.</li>`
       + `<li><b>Your career</b> is kept on this computer (${we ? 'in Wallpaper Engine' : 'in this browser'}); SERIES → the save code or its QR code moves it.</li></ul>`
-      + '<div class="two"><button data-h="go">LET’S GO</button></div>';
+      + '<div class="tag">Build the team. Race the clock. <span>Win the title.</span></div><div class="two"><button data-h="go">LET’S GO</button></div>';
     this.state = what; this.el.innerHTML = `<div class="box">${h}</div>`; this.el.hidden = false;
   },
   act(a) {

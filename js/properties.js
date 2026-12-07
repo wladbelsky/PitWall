@@ -14,7 +14,7 @@ const WE_PROPERTIES = {
   "value": "tv",
   "options": [
    {
-    "label": "Broadcast (the director)",
+    "label": "Broadcast",
     "value": "tv"
    },
    {
@@ -26,23 +26,23 @@ const WE_PROPERTIES = {
     "value": "car"
    },
    {
-    "label": "Overview: the whole track from afar",
+    "label": "Whole track",
     "value": "over"
    }
   ]
  },
  "follow": {
   "order": 2,
-  "text": "The cameras follow",
+  "text": "Cameras follow",
   "type": "combo",
   "value": "all",
   "options": [
    {
-    "label": "The action, as a director would",
+    "label": "All the action",
     "value": "all"
    },
    {
-    "label": "Only your cars",
+    "label": "Your cars only",
     "value": "mine"
    }
   ],
@@ -50,60 +50,60 @@ const WE_PROPERTIES = {
  },
  "labels": {
   "order": 3,
-  "text": "Drivers' labels over the cars",
+  "text": "Driver labels",
   "type": "bool",
   "value": true,
   "condition": "camera.value != 'over'"
  },
  "hud": {
   "order": 4,
-  "text": "Race graphics (order, map, radio)",
+  "text": "Race graphics",
   "type": "bool",
   "value": true
  },
  "start": {
   "order": 5,
-  "text": "The start",
+  "text": "Race start",
   "type": "combo",
   "value": "random",
   "options": [
    {
-    "label": "Either, as the event has it (shown when you pick it)",
+    "label": "Per event",
     "value": "random"
    },
    {
-    "label": "Standing: from the grid, on the lights",
+    "label": "Standing",
     "value": "standing"
    },
    {
-    "label": "Rolling: two by two behind the safety car",
+    "label": "Rolling",
     "value": "rolling"
    }
   ]
  },
  "manager": {
   "order": 10,
-  "text": "When you are not looking",
+  "text": "Team manager",
   "type": "combo",
   "value": "off",
   "options": [
    {
-    "label": "The team manager runs the team",
+    "label": "Runs everything",
     "value": "all"
    },
    {
-    "label": "The manager only picks the next race",
+    "label": "Picks races only",
     "value": "race"
    },
    {
-    "label": "The team waits for you",
+    "label": "Off (team waits)",
     "value": "off"
    }
   ]
  },
  "wait": {
   "order": 11,
-  "text": "The manager waits for you, s",
+  "text": "Manager waits, s",
   "type": "slider",
   "min": 15,
   "max": 600,
@@ -121,11 +121,11 @@ const WE_PROPERTIES = {
     "value": "auto"
    },
    {
-    "label": "High: smooth edges, large shadows",
+    "label": "High",
     "value": "high"
    },
    {
-    "label": "Low: for integrated graphics",
+    "label": "Low",
     "value": "low"
    }
   ]
@@ -159,21 +159,29 @@ const WE_PROPERTIES = {
  },
  "volume": {
   "order": 30,
-  "text": "Sound, % (0: silent)",
+  "text": "Sound, %",
   "type": "slider",
   "min": 0,
   "max": 100,
   "value": 0
  },
+ "taskbar": {
+  "order": 31,
+  "text": "Taskbar space, px",
+  "type": "slider",
+  "min": 0,
+  "max": 120,
+  "value": 48
+ },
  "savecode": {
   "order": 91,
-  "text": "Save code (paste a code here to import it)",
+  "text": "Import save code",
   "type": "textinput",
   "value": ""
  },
  "saveqr": {
   "order": 92,
-  "text": "Save QR image (pick an image to import it)",
+  "text": "Import save QR",
   "type": "file",
   "value": ""
  }

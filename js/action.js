@@ -36,6 +36,11 @@ const GAME = {
   write(S, say) { this.leaving = true; try { if (!SAVE.store) SAVE.use(localStorage); SAVE.write(S, Date.now()); } catch (e) { } const go = () => { if (this.free || QS.has('fresh')) location.replace(location.pathname); else location.reload(); }; if (!QS.has('noreload')) WIPE.close(S, go, say); },
   /* the career as a code, and a code from elsewhere (js/transfer.js): the present career kept as a snapshot, the new one written and the
      page started on it — from now: the time since it was exported is not worked out here, the game it came from had it */
+  /* start over (the user): the career now goes to a snapshot (`reset.…`), a new one is written over the slots and the page loads on it. Taking
+     the slots away was not enough: with none there SAVE.load brings back the newest snapshot, the very career just put aside */
+  anew() { if (this.free || this.leaving) return; const now = Date.now(); try { if (!SAVE.store) SAVE.use(localStorage); SAVE.reset(this.state(), now); } catch (e) { }
+    const seed = 1 + Math.floor(Math.random() * 99999), t = CAREER.team(seed); CAREER.pitches(t); this.mode = 'base';
+    this.write({ v: SIM.v, at: now, mode: 'base', track: BASE.track(t), cars: CFG.cars, rating: CFG.rating, next: seed, team: t, event: null, offer: CAREER.offers(t), sum: null, waitT: this.T(), homeT: HOME_T, race: null }, 'NEW CAREER'); },
   exportCode() { return SAVE.exportCode(this.state()); },
   importCode(code) {
     const r = SAVE.importCode(code, s => SIM.valid(s)); if (!r.state || this.leaving) return r; const now = Date.now(), S = r.state;

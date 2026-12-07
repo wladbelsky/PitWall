@@ -35,16 +35,17 @@ There is no keyboard and no scrolling: everything is a click.
 | Property | What it does |
 |---|---|
 | Camera in a race | the broadcast (trackside cameras, the helicopter), the helicopter alone, behind your car, or the overview of the whole track from afar with your cars labelled |
-| The cameras follow | the action, as a director would, or only your cars |
-| Drivers' labels | place, car number, driver and team over the cars in the picture, a line down to each |
+| Cameras follow | the action, as a director would, or only your cars |
+| Driver labels | place, car number, driver and team over the cars in the picture, a line down to each |
 | Race graphics | the order, the map and the radio on or off |
-| The start | standing (from the grid, on the lights), rolling (two by two behind the safety car), or either as each event has it — the event's card says which (the default) |
-| When you are not looking | the team waits for you (the default) · the manager only picks the next race · the manager runs the team |
-| The manager waits for you | seconds before he decides |
+| Race start | standing (from the grid, on the lights), rolling (two by two behind the safety car), or either as each event has it — the event's card says which (the default) |
+| Team manager | off: the team waits for you (the default) · picks races only · runs everything |
+| Manager waits | seconds before he decides |
 | Picture | auto · high · low (for integrated graphics; no multisampling, smaller shadows) — reloads |
 | Time of day | your clock, or a fixed hour |
 | Sound | 0 is silent (the default); engines, wind and rain are synthesised, nothing is loaded |
-| Save code · Save QR image | a save to import: a code pasted, a QR picture picked (asked about on the wallpaper first) |
+| Taskbar space | pixels kept clear at the bottom for Windows' taskbar (48 by default; the picture stays full) |
+| Import save code · Import save QR | a save to import: a code pasted, a QR picture picked (asked about on the wallpaper first) |
 
 In a browser the same settings are behind the gear at the top right (kept by the browser), and more can be given in the address: `?q=low`, `?cam=tv|heli|car|over`, `?follow=mine`, `?labels=0`, `?hud=0`, `?manager=off`, `?volume=40`,
 `?hour=21`, `?fresh` (ignore the save), `?seed=7` (a free race on one track, nothing saved).
@@ -59,7 +60,7 @@ Kept in the browser's storage (two slots with checksums, snapshots before a migr
 
 A career moves between screens — Wallpaper Engine, a browser, the installed app, a phone — as a code, a file or a QR code: *SAVE ·
 EXPORT / IMPORT* in the paddock's SERIES panel (and in a browser's settings). In Wallpaper Engine: copy the code or show the QR code
-for a phone's camera; to import there, paste a code into the *Save code* property or pick a QR picture in *Save QR image*. An import
+for a phone's camera; to import there, paste a code into the *Import save code* property or pick a QR picture in *Import save QR*. An import
 always asks first and keeps the career it replaces as a backup. A race under way is too big for one QR code: between races it fits.
 
 ## For developers

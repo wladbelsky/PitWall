@@ -44,3 +44,14 @@ test('a training goes to the stat chosen', async ({ wp }) => {
     return { first, weak: before.weak, tk: p.tk, label, on, grew: p.s.pace > before.pace }; });   // nothing chosen yet: the button asks for a skill (the user)
   expect(r.first.off).toBe(true); expect(r.first.label).toMatch(/^PICK A SKILL/); expect(r.tk).toBe('pace'); expect(r.on).toBe(true); expect(r.label).toMatch(/^TRAIN PACE/); expect(r.grew).toBe(true);
 });
+
+/* a new career (the user: SAVE.reset in the console did nothing — with no slots the newest snapshot, the career just put aside, came back): two clicks,
+   the save is a new team at its base, the old career a snapshot */
+test('a new career: asked twice, the old one kept aside', async ({ wp }) => {
+  await wp.boot({ query: '?cam=over&hour=12&noreload' });
+  const r = await wp.run(() => { const t = GAME.team; t.money = 777777; t.races = 9; GAME.save(); const name = t.name, seed = t.seed; document.querySelector('#paddock [data-act=tab][data-tab=series]').click();
+    const b = () => document.querySelector('#paddock [data-act=anew]'), first = b().textContent; b().click(); const sure = b().textContent; b().click();
+    const L = SAVE.load(Date.now(), SIM.valid), snaps = SAVE.keys('snap.').filter(k => k.includes('reset.')), old = snaps.length ? SAVE.read(snaps[snaps.length - 1]).state.team : null;
+    return { first, sure, mode: L.state.mode, money: L.state.team.money, races: L.state.team.races, same: L.state.team.seed === seed, old: old && [old.money, old.races, old.name === name] }; });
+  expect(r.first).toBe('START A NEW CAREER'); expect(r.sure).toBe('SURE? START OVER'); expect(r.mode).toBe('base'); expect(r.races).toBe(0); expect(r.money).not.toBe(777777); expect(r.same).toBe(false); expect(r.old).toEqual([777777, 9, true]);
+});

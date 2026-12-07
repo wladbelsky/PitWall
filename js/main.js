@@ -14,6 +14,7 @@ window.wallpaperPropertyListener = {
     if (has('hud')) { CFG.hud = !!p.hud.value; if (typeof HUD !== 'undefined' && HUD.el && !(typeof PADDOCK !== 'undefined' && PADDOCK.on)) HUD.el.style.display = CFG.hud ? '' : 'none'; }
     if (has('timemode')) CFG.timeMode = p.timemode.value; if (has('fixedhour')) CFG.fixedHour = p.fixedhour.value;
     if (has('manager')) CFG.manager = p.manager.value; if (has('wait')) CFG.wait = p.wait.value; if (has('volume')) { CFG.volume = p.volume.value; if (typeof SOUND !== 'undefined') SOUND.level(); }
+    if (has('taskbar') && !web) { CFG.tb = Math.max(0, +p.taskbar.value || 0); document.documentElement.style.setProperty('--tb', CFG.tb + 'px'); if (typeof HUD !== 'undefined' && HUD.el) HUD.fit(); }   // Windows' taskbar lies over the wallpaper: the graphics keep above it (the user); the picture stays full
     if (has('quality')) { let was = 'auto'; try { was = localStorage.getItem('pw.quality') || 'auto'; if (was !== p.quality.value) { localStorage.setItem('pw.quality', p.quality.value); if (typeof GAME !== 'undefined' && ready) GAME.save(); location.reload(); } } catch (e) { /* no storage: the quality stays as it is */ } }
   },
   applyGeneralProperties(p) { if (p.fps !== undefined) fpsLimit = p.fps; },
@@ -163,12 +164,13 @@ let envT = 0, splash = document.getElementById('splash');
 /* the frame limit: Wallpaper Engine's own (applyGeneralProperties), else 60 (a browser drew 158 a second on a 165 Hz screen: nearly three
    times the work for nothing), ?fps= to measure (0: none). On a clock of its own: a step of n of the screen's frames when that is within
    5 % over the limit and 25 % under it — the frames stay even (60 out of 165 Hz would come 2 and 3 apart and judder; it gives 55; 120 and 240
-   give 60), else the limit's own step, never over it. A frame that comes late is drawn at once: a card that is slow loses nothing waiting */
+   give 60), else the limit's own step, never over it. A frame that comes late is drawn at once: a card that is slow loses nothing waiting.
+   In Wallpaper Engine its limit exactly, the step its own (the user: 60 there, as every other wallpaper, not 55 on a 165 Hz screen) */
 const VSYNC = {
   last: 0, d: [], hz: 60, due: 0,
   tick(ms) { const d = ms - this.last; this.last = ms; if (d > 2 && d < 50) { this.d.push(d); if (this.d.length >= 90) { const s = this.d.sort((a, b) => a - b); this.hz = 1000 / s[s.length >> 1]; this.d = []; } } },
   skip(ms) {
-    if (!(fpsLimit > 0)) return false; const vs = 1000 / this.hz, want = 1000 / fpsLimit, snap = Math.max(1, Math.round(want / vs)) * vs, step = snap >= want * 0.95 && snap <= want * 1.25 ? snap : want;
+    if (!(fpsLimit > 0)) return false; const vs = 1000 / this.hz, want = 1000 / fpsLimit, snap = Math.max(1, Math.round(want / vs)) * vs, step = !CFG.we && snap >= want * 0.95 && snap <= want * 1.25 ? snap : want;
     if (ms < this.due - vs * 0.5) return true; this.due += step; if (this.due <= ms) this.due = ms + step; return false;
   }
 };

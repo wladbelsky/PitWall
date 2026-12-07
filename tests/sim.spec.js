@@ -1,7 +1,7 @@
 // The race as a model, in Node: js/sim.js is pure
 const fs = require('fs'), path = require('path'); const { test, expect } = require('@playwright/test');
 const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue', 'brands', 'bodywork', 'entry', 'race', 'sim', 'save', 'people', 'career', 'base', 'garage', 'rivals'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join(String.fromCharCode(10)), M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in the model'); };
-const { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS };')(M);
+const { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS, STAFF, SHIFT } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS, STAFF, SHIFT };')(M);
 const track = seed => { const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); return T; }, race = (T, seed, o) => RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), Object.assign({ seed, mins: 60, weather: 'clear' }, o));
 test('a long race: everybody stops for fuel and tyres, never runs dry, hands the car over to the next driver', () => {
   test.setTimeout(60000); const T = track(5), R = race(T, 5, { mins: 180 }); SIM.ahead(R, 3 * 3600 + 600);
@@ -53,6 +53,13 @@ test('people: hiring, training, fatigue, and what they do in a race', () => {
   const ev = { name: 'x', mins: 360, n: 24, str: 0.3, purse: 50000, fee: 0, seed: 5 }; const f0 = p.fat; PEOPLE.after(t, ev); expect(p.fat).toBeGreaterThan(f0); const spare = PEOPLE.of(t, 'driver').find(q => q.seat < 0); expect(spare.fat).toBeLessThan(p.fat);
   for (let k = 0; k < 4; k++) PEOPLE.after(t, { mins: 20 }); expect(PEOPLE.canTrain(t, p)).toBe(true);
   expect(PEOPLE.fire(t, spare.id)).toBe(true); expect(PEOPLE.fire(t, D[0].id)).toBe(false);   // two drivers stay
+  // one of every other role stays (the user fired the only manager): a role of one is replaced by a hire, and the one there goes with a day's wage
+  { const m = PEOPLE.of(t, 'mgr')[0]; expect(PEOPLE.fire(t, m.id)).toBe(false); t.market[0] = PEOPLE.roll(t, 'mgr', 0.6); const n = t.market[0], cost = PEOPLE.hireCost(t, n), m0 = t.money; expect(cost).toBe(n.wage * STAFF.sign + m.wage * STAFF.part);
+    expect(PEOPLE.hire(t, 0)).toBe(true); expect(PEOPLE.of(t, 'mgr')).toEqual([n]); expect(m0 - t.money).toBe(cost);
+    const e = PEOPLE.of(t, 'eng')[0]; expect(PEOPLE.fire(t, e.id)).toBe(false); t.market[0] = PEOPLE.roll(t, 'eng', 0.6); expect(PEOPLE.hire(t, 0)).toBe(true); expect(PEOPLE.of(t, 'eng').length).toBe(2); expect(PEOPLE.fire(t, e.id)).toBe(true);
+    // the pit crews: up to three, the last one stays; the manager is never fired, two of them or one
+    const c0 = PEOPLE.of(t, 'crew')[0]; expect(PEOPLE.fire(t, c0.id)).toBe(false); for (let k = 0; k < 2; k++) { t.market[0] = PEOPLE.roll(t, 'crew', 0.5); expect(PEOPLE.hire(t, 0)).toBe(true); } expect(PEOPLE.of(t, 'crew').length).toBe(3);
+    t.market[0] = PEOPLE.roll(t, 'crew', 0.5); expect(PEOPLE.hire(t, 0)).toBe(false); expect(PEOPLE.fire(t, c0.id)).toBe(true); expect(PEOPLE.of(t, 'crew').length).toBe(2); expect(PEOPLE.canFire(t, PEOPLE.of(t, 'mgr')[0])).toBe(false); }
   // a strong line-up beats a weak one in the same field
   // metres driven, nobody erring: what the people give is a few tenths of a per cent of pace, and one mistake more or less drowns it (the
   // review of 2026-12-06: it passed by a weak car's crash)
@@ -116,7 +123,7 @@ test('what comes off a car lies where it fell; a driver change is kept with the 
   const T = track(7), R = race(T, 7, { mins: 30 }); for (let i = 0; i < 1500; i++) RACE.step(R); const c = R.cars[5], x = c.x, z = c.z; RACE.part(R, c, 1, 12); const b = R.deb[R.deb.length - 1]; for (let i = 0; i < 400; i++) RACE.step(R);
   expect(Math.hypot(b.x - x, b.z - z)).toBeLessThan(400); expect(Math.abs(b.o)).toBeLessThan(80);
   const q = R.cars[3]; q.crew = [0.3, 0.7]; q.dv = [{ pace: 0.3, cons: 0.5, rain: 0.5, night: 0.5, stam: 0.5, fat: 0 }, { pace: 0.7, cons: 0.5, rain: 0.5, night: 0.5, stam: 0.5, fat: 0 }]; q.dr = 1; q.rating = 0.7; const L = SIM.load(race(T, 7, { mins: 30 }), JSON.parse(JSON.stringify(SIM.save(R)))); expect(L.cars[3].dr).toBe(1); expect(L.cars[3].rating).toBe(0.7);
-  const t = CAREER.team(8); t.money = -500; const O = CAREER.offers(t), e = CAREER.pick(t, O); expect(e.fee).toBe(0); const id = PEOPLE.of(t, 'eng')[0].id; expect(PEOPLE.fire(t, id)).toBe(false);   // nobody is let go on credit
+  const t = CAREER.team(8); t.money = -500; const O = CAREER.offers(t), e = CAREER.pick(t, O); expect(e.fee).toBe(0); t.staff.push(PEOPLE.roll(t, 'eng', 0.3)); const id = PEOPLE.of(t, 'eng')[0].id; expect(PEOPLE.fire(t, id)).toBe(false);   // nobody is let go on credit (a second engineer: the only one never goes)
   // a long race for a team of six: the manager seats enough of them, and a lone driver does not grind to a halt
   const u = CAREER.team(9); u.lic = 3; u.money = 5e6; for (let i = 0; i < 12; i++) { PEOPLE.market(u); PEOPLE.manage(u); } expect(PEOPLE.lineup(u, 0).dv.length).toBeGreaterThanOrEqual(2); const car = R.cars[0]; car.stint = 12 * 3600; expect(SIM.pace(R, car)).toBeGreaterThan(0.9);
 });
@@ -133,12 +140,28 @@ test('the series: teams with names, points for the first ten, a season that ends
   expect(W.season).toBe(2); expect(W.round).toBe(0); expect(W.champs.length).toBe(1); expect(Object.keys(W.pts).length).toBe(0);
 });
 
+/* the pit crews (the user): the race in shifts, as many as the length asks and the team has; a crew tires with its hours, and a tired one is slower
+   and fumbles more — one crew through six and a half hours against three in shifts */
+test('pit crews work in shifts; a tired crew is slower and errs', () => {
+  test.setTimeout(120000); const R = { t: 0, go: 0, len: 6 * 3600 }, c = { kit: { crews: [{ speed: 0.6, care: 0.6, fat: 0 }, { speed: 0.6, care: 0.6, fat: 0.4 }, { speed: 0.6, care: 0.6, fat: 0 }] } };
+  const at = h => { R.t = h * 3600; return SIM.crew(R, c); }; expect(at(0.5).fat).toBeCloseTo(SHIFT.hour * 0.5 / 3, 3); expect(at(2.5).fat).toBeGreaterThan(0.4); expect(at(4.5).fat).toBeLessThan(0.3); expect(at(5.9).speed).toBeLessThan(0.6);   // the second shift came in tired
+  expect(SIM.crew(R, { kit: { speed: 0.7, care: 0.2 } })).toEqual({ speed: 0.7, care: 0.2, fat: 0 });   // a rival's, or a save from before
+  // the team: one crew through a 6.5-hour race is far more tired after it than each of three in shifts
+  const tired = n => { const t = CAREER.team(5); for (let k = 1; k < n; k++) t.staff.push(PEOPLE.roll(t, 'crew', 0.3)); for (const p of PEOPLE.of(t, 'crew')) p.fat = 0; PEOPLE.after(t, { mins: 390 }); return Math.max(...PEOPLE.of(t, 'crew').map(p => p.fat)); };
+  expect(tired(1)).toBeGreaterThan(tired(3) * 2);
+  // a race: every car's stops with one crew, worn out, against three fresh ones in shifts — sticking wheel nuts, seconds in the box
+  const run = crews => { const p = TRACKGEN.roll(6), T = TRACKGEN.build(p); MAP.build(T, p); const E = ENTRY.roll(6, 20, [0.5, 0.5]); for (const e of E) e.kit = { speed: 0.5, care: 0.5, setup: 0.5, tyres: 0.5, strat: 0.5, pace: 0.5, crews: crews.map(q => Object.assign({}, q)) };
+    const R = RACE.start(T, E, { seed: 6, mins: 390, weather: 'clear' }), plan = SIM.plan; let n = 0, slips = 0, hold = 0; SIM.plan = function (R, c) { const q = plan.call(this, R, c); if (q && !q.park) { n++; slips += q.slip ? 1 : 0; hold += q.hold; } return q; };
+    try { SIM.ahead(R, 390 * 60 + 600); } finally { SIM.plan = plan; } return { n, slips: slips / n, hold: hold / n }; };
+  const one = run([{ speed: 0.5, care: 0.5, fat: 0.6 }]), three = run([0, 1, 2].map(() => ({ speed: 0.5, care: 0.5, fat: 0 })));
+  expect(one.n).toBeGreaterThan(60); expect(one.slips).toBeGreaterThan(three.slips * 1.4);   // (the time in the box as a whole is the fuel and the drivers too: two races, two mixes of stops)
+});
 /* a soak: sixty days of a career with nobody at the wheel, and a day-long race */
 test('sixty days of the team manager: nothing breaks, nothing grows without end', () => {
   test.setTimeout(120000); const t = CAREER.team(21); CAREER.pitches(t); let now = 0, O = CAREER.offers(t), size = 0;
   for (let day = 0; day < 60; day++) { for (let n = 0; n < 40 && now < (day + 1) * 86400e3; n++) { BASE.tick(t, now); CAREER.manage(t, now); const e = CAREER.pick(t, O); CAREER.enter(t, e); const q = CAREER.quick(t, e); O = CAREER.offers(t); now += (e.mins + 7) * 60e3; expect(Number.isFinite(t.money + t.rep)).toBe(true); expect(q.out.res.length).toBe(2); }
     if (day === 9) size = JSON.stringify(t).length; }
-  expect(t.races).toBeGreaterThan(300); expect(t.lic).toBeGreaterThanOrEqual(3); expect(t.staff.length).toBeLessThanOrEqual(10); expect(PEOPLE.of(t, 'driver').length).toBeLessThanOrEqual(6); expect(t.hist.length).toBeLessThanOrEqual(30); expect(t.world.season).toBeGreaterThan(20);
+  expect(t.races).toBeGreaterThan(300); expect(t.lic).toBeGreaterThanOrEqual(3); expect(t.staff.length).toBeLessThanOrEqual(12); expect(PEOPLE.of(t, 'driver').length).toBeLessThanOrEqual(6); expect(t.hist.length).toBeLessThanOrEqual(30); expect(t.world.season).toBeGreaterThan(20);
   expect(JSON.stringify(t).length).toBeLessThan(size * 1.5 + 4000);   // the save does not swell
   expect(t.world.teams.every(q => q.str > 0 && q.str < 1)).toBe(true); expect(PEOPLE.strength(t)).toBeGreaterThan(0.3);
 });

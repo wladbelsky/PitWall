@@ -2,7 +2,7 @@
 /* ===== A save out of the game and into it (the user, 2026-12-05: as ../Motherbase does it, without the cloud) =====
    The code GAME.exportCode makes (PW1.<base64>.<sum>, js/save.js). In a browser: a file down and a file up, the clipboard both ways, a
    QR code and a picture of one. In Wallpaper Engine (no file dialog, no keyboard): COPY tries the clipboard, the QR code is for a phone's
-   camera, and a code pasted into the "Save code" property or a picture picked in "Save QR image" is taken in — once each (pw.prop.*),
+   camera, and a code pasted into the "Import save code" property or a picture picked in "Import save QR" is taken in — once each (pw.prop.*),
    since WE sends every property at each start. A code is always looked at first and asked about (SAVEIO.ask) before it replaces the
    career; GAME.importCode keeps the present one as a snapshot.
    The QR code holds the short code (PW3.<digits>: the state deflated and its checksum, as decimal digits — QR.digits) behind the game's
@@ -18,7 +18,7 @@ const SAVEIO = {
   can() { return typeof GAME !== 'undefined' && !GAME.free && !!GAME.team; },
   /* what a click can do here: [act, label] — files and pasting only where there is a file dialog and a keyboard */
   rows() { const we = CFG.we; return [we ? null : ['savefile', 'EXPORT TO A FILE'], we ? null : ['loadfile', 'IMPORT FROM A FILE'], ['savecopy', 'COPY THE SAVE CODE'], we ? null : ['loadpaste', 'IMPORT A COPIED CODE'], ['saveqr', 'SHOW AS A QR CODE'], we ? null : ['loadqr', 'IMPORT FROM A QR IMAGE']].filter(Boolean); },
-  note() { return (CFG.we ? 'To import here: paste a save code into the wallpaper’s “Save code” property, or pick a saved QR image in “Save QR image”.' : 'A save moves between browsers, the installed app and Wallpaper Engine as a file or as a code.') + ' Importing keeps your present career as a backup.'; },
+  note() { return (CFG.we ? 'To import here: paste a save code into the wallpaper’s “Import save code” property, or pick a saved QR image in “Import save QR”.' : 'A save moves between browsers, the installed app and Wallpaper Engine as a file or as a code.') + ' Importing keeps your present career as a backup.'; },
   act(a) { if (!this.can() && a.startsWith('save')) { this.say('A free race keeps nothing to export.'); return; } ({ savefile: () => this.download(), loadfile: () => this.pick(), savecopy: () => this.copy(), loadpaste: () => this.paste(), saveqr: () => this.qr(), loadqr: () => this.pickImage() })[a](); },
 
   /* a line at the bottom of the screen for a few seconds: what came of it */
@@ -44,7 +44,7 @@ const SAVEIO = {
       + '<div class="sub">Your present career is kept as a backup.</div><div class="two"><button data-a="yes">IMPORT</button><button data-a="no" class="ghost">CANCEL</button></div></div>';
     this.askEl.hidden = false;
   },
-  /* the "Save code" property of Wallpaper Engine: a code not seen before is offered (tick, once the game is up) */
+  /* the "Import save code" property of Wallpaper Engine: a code not seen before is offered (tick, once the game is up) */
   prop(v) { this.pend = String(v == null ? '' : v); },
   take() { const code = (this.pend || '').replace(/\s+/g, ''); this.pend = null; if (!code) return;
     const key = code.length + ':' + code.slice(-8); let was = null; try { was = localStorage.getItem('pw.prop.savecode'); } catch (e) { /* asked again */ }
@@ -90,7 +90,7 @@ const SAVEIO = {
     return this.offerAny(text);
   },
   pickImage() { if (!this.imgIn) { const i = this.imgIn = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.id = 'saveQr'; i.style.display = 'none'; i.onchange = () => { const f = i.files && i.files[0]; if (f) createImageBitmap(f).then(b => this.fromImage(b), () => this.say('That picture could not be opened.')); }; document.body.appendChild(i); } this.imgIn.value = ''; this.imgIn.click(); },
-  /* Wallpaper Engine's "Save QR image" property: a picture picked there is read once */
+  /* Wallpaper Engine's "Import save QR" property: a picture picked there is read once */
   qrProp(path) { path = String(path || ''); if (path) this.qrPend = path; },
   /* marked as read only once a save was found in it: a picture that could not be read is tried again at the next start (the review of 2026-12-05) */
   read(path) { let was = null; try { was = localStorage.getItem('pw.prop.saveqr'); } catch (e) { /* read again */ } if (was === path) return;

@@ -49,7 +49,7 @@ test('people: hiring, training, fatigue, and what they do in a race', () => {
   // what a training raises (the user): with nothing chosen the weakest stat, as before; the one chosen while it is short of the potential; then the weakest again
   { const q = PEOPLE.of(t, 'driver')[1], weak = Object.keys(q.s).reduce((a, b) => q.s[b] < q.s[a] ? b : a); expect(q.tk).toBe(null); expect(PEOPLE.target(q)).toBe(weak);
     q.pot = 0.9; const s0 = q.s.pace, w0 = q.s[weak]; PEOPLE.aim(t, q.id, 'pace'); expect(PEOPLE.target(q)).toBe('pace'); expect(PEOPLE.train(t, q.id).k).toBe('pace'); expect(q.s.pace).toBeGreaterThan(s0); expect(q.s[weak]).toBe(w0);
-    PEOPLE.aim(t, q.id, 'speed'); expect(q.tk).toBe('pace'); q.s.pace = q.pot; expect(PEOPLE.target(q)).toBe(weak); PEOPLE.aim(t, q.id, 'pace'); expect(q.tk).toBe('pace'); }   // (another role's stat, or one at the potential, cannot be chosen)
+    PEOPLE.aim(t, q.id, 'speed'); expect(q.tk).toBe('pace'); q.s.pace = q.pot; expect(PEOPLE.capped(q, 'pace')).toBe(true); expect(PEOPLE.target(q)).toBe(weak); PEOPLE.aim(t, q.id, 'rain'); expect(q.tk).toBe('rain'); PEOPLE.aim(t, q.id, 'pace'); expect(q.tk).toBe('pace'); }   // (another role's stat cannot be chosen; one at the potential can, and the button says so; the team manager's trainings then go to the weakest)
   const ev = { name: 'x', mins: 360, n: 24, str: 0.3, purse: 50000, fee: 0, seed: 5 }; const f0 = p.fat; PEOPLE.after(t, ev); expect(p.fat).toBeGreaterThan(f0); const spare = PEOPLE.of(t, 'driver').find(q => q.seat < 0); expect(spare.fat).toBeLessThan(p.fat);
   for (let k = 0; k < 4; k++) PEOPLE.after(t, { mins: 20 }); expect(PEOPLE.canTrain(t, p)).toBe(true);
   expect(PEOPLE.fire(t, spare.id)).toBe(true); expect(PEOPLE.fire(t, D[0].id)).toBe(false);   // two drivers stay
@@ -144,7 +144,7 @@ test('the series: teams with names, points for the first ten, a season that ends
    and fumbles more — one crew through six and a half hours against three in shifts */
 test('pit crews work in shifts; a tired crew is slower and errs', () => {
   test.setTimeout(120000); const R = { t: 0, go: 0, len: 6 * 3600 }, c = { kit: { crews: [{ speed: 0.6, care: 0.6, fat: 0 }, { speed: 0.6, care: 0.6, fat: 0.4 }, { speed: 0.6, care: 0.6, fat: 0 }] } };
-  const at = h => { R.t = h * 3600; return SIM.crew(R, c); }; expect(at(0.5).fat).toBeCloseTo(SHIFT.hour * 0.5 / 3, 3); expect(at(2.5).fat).toBeGreaterThan(0.4); expect(at(4.5).fat).toBeLessThan(0.3); expect(at(5.9).speed).toBeLessThan(0.6);   // the second shift came in tired
+  const at = h => { R.t = h * 3600; return SIM.crew(R, c); }; expect(at(0.5).fat).toBeCloseTo(SHIFT.hour * 0.5, 3); expect(at(1.9).fat).toBeCloseTo(SHIFT.hour * 1.9, 3); expect(at(2.5).fat).toBeCloseTo(0.4 + SHIFT.hour * 0.5, 3); expect(at(4.01).fat).toBeLessThan(0.01); expect(at(5.9).speed).toBeLessThan(0.6);   // each crew its own hours: the second came in tired, the third fresh
   expect(SIM.crew(R, { kit: { speed: 0.7, care: 0.2 } })).toEqual({ speed: 0.7, care: 0.2, fat: 0 });   // a rival's, or a save from before
   // the team: one crew through a 6.5-hour race is far more tired after it than each of three in shifts
   const tired = n => { const t = CAREER.team(5); for (let k = 1; k < n; k++) t.staff.push(PEOPLE.roll(t, 'crew', 0.3)); for (const p of PEOPLE.of(t, 'crew')) p.fat = 0; PEOPLE.after(t, { mins: 390 }); return Math.max(...PEOPLE.of(t, 'crew').map(p => p.fat)); };

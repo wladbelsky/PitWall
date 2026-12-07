@@ -14,7 +14,7 @@ window.wallpaperPropertyListener = {
     if (has('hud')) { CFG.hud = !!p.hud.value; if (typeof HUD !== 'undefined' && HUD.el && !(typeof PADDOCK !== 'undefined' && PADDOCK.on)) HUD.el.style.display = CFG.hud ? '' : 'none'; }
     if (has('timemode')) CFG.timeMode = p.timemode.value; if (has('fixedhour')) CFG.fixedHour = p.fixedhour.value;
     if (has('manager')) CFG.manager = p.manager.value; if (has('wait')) CFG.wait = p.wait.value; if (has('volume')) { CFG.volume = p.volume.value; if (typeof SOUND !== 'undefined') SOUND.level(); }
-    if (has('taskbar') && !web) { CFG.tb = Math.max(0, +p.taskbar.value || 0); document.documentElement.style.setProperty('--tb', CFG.tb + 'px'); if (typeof HUD !== 'undefined' && HUD.el) HUD.fit(); }   // Windows' taskbar lies over the wallpaper: the graphics keep above it (the user); the picture stays full
+    if (has('taskbar') && !web) { CFG.tb = Math.max(0, +p.taskbar.value || 0); document.documentElement.style.setProperty('--tb', CFG.tb + 'px'); dispatchEvent(new Event('resize')); }   /* the HUD and the paddock fit themselves again (the review: the paddock's zoom stayed) */   // Windows' taskbar lies over the wallpaper: the graphics keep above it (the user); the picture stays full
     if (has('quality')) { let was = 'auto'; try { was = localStorage.getItem('pw.quality') || 'auto'; if (was !== p.quality.value) { localStorage.setItem('pw.quality', p.quality.value); if (typeof GAME !== 'undefined' && ready) GAME.save(); location.reload(); } } catch (e) { /* no storage: the quality stays as it is */ } }
   },
   applyGeneralProperties(p) { if (p.fps !== undefined) fpsLimit = p.fps; },

@@ -67,8 +67,8 @@ const PEOPLE = {
   strength(t) { return (this.score(this.lineup(t, 0)) + this.score(this.lineup(t, 1))) / 2; },
 
   /* ---- what the player does ---- */
-  /* a role of one (the pit crew, the manager) is never left empty (the user fired the only manager): one hired there replaces the one there,
-     who goes with a day's wage as when let go. Elsewhere a full role has no room; two drivers and one of every other role always stay */
+  /* the manager, the one role of one, is never left empty (the user fired the only manager): one hired there replaces the one there, who goes
+     with a day's wage as when let go. Elsewhere a full role has no room; two drivers and one of every other role always stay */
   swap(t, p) { const A = this.of(t, p.role); return A.length >= ROLE[p.role].max && ROLE[p.role].max === 1 ? A[0] : null; },
   hireCost(t, p) { const o = this.swap(t, p); return p.wage * STAFF.sign + (o ? o.wage * STAFF.part : 0); },
   canHire(t, p) { return !!p && (this.of(t, p.role).length < ROLE[p.role].max || !!this.swap(t, p)) && t.money >= this.hireCost(t, p); },
@@ -79,7 +79,8 @@ const PEOPLE = {
   /* what a training raises: the stat the player chose (tk), while it is short of the person's potential; else the weakest that is (the user: it was
      always the weakest — two trainings of a driver went to the night and the rain, and he was no faster) */
   target(p) { const K = ROLE[p.role].stats.filter(k => p.s[k] < p.pot - 0.005); return !K.length ? null : K.includes(p.tk) ? p.tk : K.reduce((a, b) => p.s[b] < p.s[a] ? b : a); },
-  aim(t, id, k) { const p = t.staff.find(q => q.id === id); if (p && ROLE[p.role].stats.includes(k) && p.s[k] < p.pot - 0.005) p.tk = k; },
+  aim(t, id, k) { const p = t.staff.find(q => q.id === id); if (p && ROLE[p.role].stats.includes(k)) p.tk = k; },   // one at the potential too: the button then says so (the user)
+  capped: (p, k) => p.s[k] >= p.pot - 0.005,
   canTrain(t, p) { return p.tr <= 0 && t.money >= this.cost(p) && ROLE[p.role].stats.some(k => p.s[k] < p.pot - 0.005); },
   train(t, id) {
     const p = t.staff.find(q => q.id === id); if (!p || !this.canTrain(t, p)) return null; const r = CAREER.rng(t, 5), k = this.target(p);

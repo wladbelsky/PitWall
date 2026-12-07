@@ -55,3 +55,11 @@ test('a new career: asked twice, the old one kept aside', async ({ wp }) => {
     return { first, sure, mode: L.state.mode, money: L.state.team.money, races: L.state.team.races, same: L.state.team.seed === seed, old: old && [old.money, old.races, old.name === name] }; });
   expect(r.first).toBe('START A NEW CAREER'); expect(r.sure).toBe('SURE? START OVER'); expect(r.mode).toBe('base'); expect(r.races).toBe(0); expect(r.money).not.toBe(777777); expect(r.same).toBe(false); expect(r.old).toEqual([777777, 9, true]);
 });
+
+/* a skill at its potential can be picked (the user could not, and did not know why): the button says it is at its limit and cannot be pressed */
+test('a skill at its limit: picked, the button says so', async ({ wp }) => {
+  await wp.boot({ query: '?cam=over&hour=12' });
+  const r = await wp.run(() => { const t = GAME.team; t.money += 1e6; GAME.save = () => {}; const p = PEOPLE.of(t, 'driver')[0]; p.s.pace = p.pot; document.querySelector('#paddock [data-act=tab][data-tab=team]').click();
+    document.querySelector(`#paddock [data-act=tk][data-id="${p.id}"][data-k=pace]`).click(); const b = document.querySelector(`#paddock [data-act=train][data-id="${p.id}"]`); return { tk: p.tk, label: b.innerText.split(String.fromCharCode(10)).join(' '), off: b.disabled }; });
+  expect(r).toEqual({ tk: 'pace', label: 'PACE AT ITS LIMIT', off: true });
+});

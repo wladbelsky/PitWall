@@ -154,11 +154,20 @@ test('the graphics keep above the taskbar in Wallpaper Engine', async ({ wp }) =
   await wp.run(() => wallpaperPropertyListener.applyUserProperties({ taskbar: { value: 60 } }, 'web')); expect(await wp.run(() => CFG.tb)).toBe(60);   // (the browser's settings never set it: it is not among them)
 });
 
-/* a slow stop (the user: a tired crew errs, and that is a moment): the pit wall says it of the player's car, the moments of it and of the first six */
+/* a slow stop (the user: a tired crew errs, and that is a moment): of the player's cars and the first six, said once */
 test('a slow stop is on the radio and a moment', async ({ wp }) => {
   await wp.boot({ query: '?race=1&career=1&seed=3&mins=10&cam=tv&hud=1&hour=14&start=standing' }); await wp.run(() => { const R = ACTION.R; for (let i = 0; i < 1500; i++) RACE.step(R); }); await wp.sim(0.5);
   const r = await wp.run(() => { const R = ACTION.R, c = R.cars.find(q => q.mine && q.mode === 'race'); Object.assign(c, { mode: 'pit', pit: 1, v: 0, stop: 0, call: { why: ['tyres'], tyre: 'M', fuel: 0, swap: false, slip: true, hold: 30 } }); c.hold = 30; return c.no; });
   await wp.sim(3.5);
-  const s = await wp.run(no => ({ radio: HUD.radio.filter(m => m.who === 'pw').map(m => m.text), mo: ACTION.R.mo.list.filter(m => m.k === 'slow').map(m => m.text) }), r);
-  expect(s.radio.some(t => /wheel nut|jacks|slow one|sticking nut/.test(t) && t.includes(`${r}`)), JSON.stringify(s.radio)).toBe(true); expect(s.mo.some(t => t.includes('#' + r))).toBe(true);
+  const s = await wp.run(no => ({ radio: HUD.radio.map(m => m.who + ': ' + m.text).filter(t => t.includes('#' + no)), mo: ACTION.R.mo.list.filter(m => m.k === 'slow').map(m => m.text) }), r);
+  expect(s.mo.some(t => t.includes('#' + r))).toBe(true); expect(s.radio.filter(t => /wheel nut|jacks|in the box/.test(t)).length, JSON.stringify(s.radio)).toBe(1);   // once: the moment (the review: the pit wall said it too)
+});
+
+/* a column of the team's that does not fit gets ▲ ▼ at its foot (the user's 1280 × 1024: the market ran off the screen; no wheel in Wallpaper Engine) */
+test('a team column that does not fit scrolls by its arrows', async ({ wp }) => {
+  await wp.page.setViewportSize({ width: 1280, height: 1024 }); await wp.boot({ query: '?cam=over&hour=12' });
+  const r = await wp.run(async () => { GAME.save = () => {}; document.querySelector('#paddock [data-act=tab][data-tab=team]').click(); await new Promise(f => setTimeout(f, 50)); PADDOCK.draw();
+    const col = document.querySelector('#paddock .team .col[data-scr="2"]'), dn = () => col.querySelector('[data-act=scr][data-d="1"]'), up = () => col.querySelector('[data-act=scr][data-d="-1"]'); if (!dn()) return { arrows: false };
+    const a = { arrows: true, upOff: up().disabled, top0: col.scrollTop }; dn().click(); await new Promise(f => setTimeout(f, 50)); return Object.assign(a, { top1: col.scrollTop, upOn: !up().disabled, others: [0, 1].map(i => !!document.querySelector(`#paddock .team .col[data-scr="${i}"] .scr`)) }); });
+  expect(r.arrows).toBe(true); expect(r.upOff).toBe(true); expect(r.top1).toBeGreaterThan(r.top0 + 100); expect(r.upOn).toBe(true);
 });

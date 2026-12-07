@@ -20,8 +20,8 @@ const GAME = {
     const seed = CFG.seed || 1 + Math.floor(Math.random() * 99999), p = TRACKGEN.roll(seed); if (BIOMES[CFG.biome]) p.biome = CFG.biome; if (CFG.len) p.len = CFG.len; if (CFG.elev >= 0) p.elev = CFG.elev; if (CFG.cx >= 0) p.cx = CFG.cx; if (CFG.vary >= 0) p.vary = CFG.vary;
     this.p = p; const mins = parseFloat(QS.get('mins') || '30');
     if (this.free) return { p, ev: { seed, es: seed, n: CFG.cars, drivers: [CFG.rating, CFG.rating], mins } };
+    if (!QS.has('race')) { Object.assign(this, this.fresh(seed)); return { p: this.p, ev: this.test(), base: true }; }   // the game starts at the base
     const t = this.team = CAREER.team(seed), m = QS.has('mins') ? mins : 20; CAREER.pitches(t);
-    if (!QS.has('race')) { this.mode = 'base'; this.offer = CAREER.offers(t); this.waitT = this.T(); const b = this.p = BASE.track(t); if (BIOMES[CFG.biome]) b.biome = CFG.biome; return { p: b, ev: this.test(), base: true }; }   // the game starts at the base
     this.event = { seed, es: seed, track: p, name: CAREER.name(seed, p.biome), mins: m, str: 0.2, n: QS.has('cars') ? CFG.cars : 22, purse: CAREER.purse(m, 0.2) * 0.6, fee: 0, club: true }; return { p, ev: this.event };
   },
   /* how long the paddock waits for the player; who decides when it has: the team manager does everything ('all'), only picks the
@@ -36,11 +36,17 @@ const GAME = {
   write(S, say) { this.leaving = true; try { if (!SAVE.store) SAVE.use(localStorage); SAVE.write(S, Date.now()); } catch (e) { } const go = () => { if (this.free || QS.has('fresh')) location.replace(location.pathname); else location.reload(); }; if (!QS.has('noreload')) WIPE.close(S, go, say); },
   /* the career as a code, and a code from elsewhere (js/transfer.js): the present career kept as a snapshot, the new one written and the
      page started on it — from now: the time since it was exported is not worked out here, the game it came from had it */
-  /* start over (the user): the career now goes to a snapshot (`reset.…`), a new one is written over the slots and the page loads on it. Taking
-     the slots away was not enough: with none there SAVE.load brings back the newest snapshot, the very career just put aside */
-  anew() { if (this.free || this.leaving) return; const now = Date.now(); try { if (!SAVE.store) SAVE.use(localStorage); SAVE.reset(this.state(), now); } catch (e) { }
-    const seed = 1 + Math.floor(Math.random() * 99999), t = CAREER.team(seed); CAREER.pitches(t); this.mode = 'base';
-    this.write({ v: SIM.v, at: now, mode: 'base', track: BASE.track(t), cars: CFG.cars, rating: CFG.rating, next: seed, team: t, event: null, offer: CAREER.offers(t), sum: null, waitT: this.T(), homeT: HOME_T, race: null }, 'NEW CAREER'); },
+  /* what a new career starts with, at its base: the first start and NEW CAREER alike */
+  fresh(seed) { const t = CAREER.team(seed); CAREER.pitches(t); const b = BASE.track(t); if (BIOMES[CFG.biome]) b.biome = CFG.biome; return { team: t, event: null, offer: CAREER.offers(t), sum: null, log: null, waitT: this.T(), homeT: HOME_T, mode: 'base', p: b }; },
+  /* start over (the user): the career now kept as a snapshot (`reset.…`), then the new one written into a slot, and only with both in the page
+     loads on it; storage too full for either, nothing changes and it says so. (Taking the slots away did nothing: with none there SAVE.load
+     brings back the newest snapshot — the very career just put aside; nor may a write that failed be passed over: the old one came back) */
+  anew() {
+    if (this.free || this.leaving) return; const now = Date.now(); try { if (!SAVE.store) SAVE.use(localStorage); } catch (e) { } if (!SAVE.store) return; const old = this.state(), F = this.fresh(1 + Math.floor(Math.random() * 99999)), id = 'reset.' + now;
+    const S = Object.assign({}, old, { at: now, mode: 'base', track: F.p, next: F.team.seed, team: F.team, event: null, offer: F.offer, sum: null, waitT: F.waitT, homeT: HOME_T, race: null, log: null });
+    SAVE.snapshot('m', id, SAVE.envelope(old, now)); if (!SAVE.read(SAVE.P + 'snap.m.' + id) || !SAVE.write(S, now, true)) { SAVEIO.say('There is no room left to keep this career aside: nothing was changed.'); return; }
+    this.write(S, 'NEW CAREER');
+  },
   exportCode() { return SAVE.exportCode(this.state()); },
   importCode(code) {
     const r = SAVE.importCode(code, s => SIM.valid(s)); if (!r.state || this.leaving) return r; const now = Date.now(), S = r.state;
@@ -111,11 +117,11 @@ addEventListener('visibilitychange', () => { if (document.hidden && ACTION.R) GA
 const ACTION = {
   R: null, acc: 0, u: 1, rate: 1, seed: 1, entries: null, men: [],
   begin(scene, T, ev) {
-    this.ev = ev; this.seed = ev.seed; const L = ev.drivers ? null : [0, 1].map(k => PEOPLE.lineup(GAME.team, k)); this.entries = ENTRY.roll(ev.es || ev.seed, ev.n, L ? L.map(l => l.rating) : ev.drivers, ev.str, L && GAME.team.world ? WORLD.field(GAME.team, ev) : undefined); if (L) { const t = GAME.team, P = GARAGE.livery(t); for (const e of this.entries) if (e.mine) Object.assign(e, { dv: L[e.slot].dv, kit: L[e.slot].kit, type: t.cars[e.slot].type, livery: P, rim: t.paint.rim, dark: t.paint.dark }); } const sc = { type: 'muscle', paint: 7, rim: 1, dark: 0, no: 'SC', sc: true }; CARS.field(scene, [...this.entries, sc]); for (const v of CARS.list) this.lampAt(v.type); this.restart(T); FX.build(scene, CFG.cars + 1); CREW.build(scene); this.bar(scene); this.lights(scene); if (QS.has('t')) for (let n = parseFloat(QS.get('t')) / RACE.dt; n > 0; n--) RACE.step(this.R);
+    this.ev = ev; this.seed = ev.seed; const L = ev.drivers ? null : [0, 1].map(k => PEOPLE.lineup(GAME.team, k)); this.entries = ENTRY.roll(ev.es || ev.seed, ev.n, L ? L.map(l => l.rating) : ev.drivers, ev.str, L && GAME.team.world ? WORLD.field(GAME.team, ev) : undefined); if (L) { const t = GAME.team, P = GARAGE.livery(t); for (const e of this.entries) if (e.mine) Object.assign(e, { dv: L[e.slot].dv, kit: L[e.slot].kit, type: t.cars[e.slot].type, livery: P, rim: t.paint.rim, dark: t.paint.dark }); } const sc = { type: 'muscle', paint: 7, rim: 1, dark: 0, no: 'SC', sc: true }; CARS.field(scene, [...this.entries, sc]); for (const v of CARS.list) this.lampAt(v.type); this.restart(T); if (GAME.mode === 'base' && !this.ev.drivers) PITS.lamp(this.R, scene); FX.build(scene, CFG.cars + 1); CREW.build(scene); this.bar(scene); this.lights(scene); if (QS.has('t')) for (let n = parseFloat(QS.get('t')) / RACE.dt; n > 0; n--) RACE.step(this.R);
     this.hue = this.entries.map(e => { const c = new THREE.Color(); let b = 0, s = -1; (e.livery || LIVERY.roll(e.paint)).pal.slice(0, 3).forEach((h, i) => { const q = {}; c.setHex(h).getHSL(q); const v = q.s * (0.4 + q.l) - i * 0.12; if (v > s) { s = v; b = h; } }); return c.setHex(b).toArray(); }); this.hue.push([1, 0.5, 0.05]); this.pose(0);
   },
   restart(T = TRACK) { if (this.R && this.R.over && typeof HUD !== 'undefined') HUD.finish(this.R, GAME.catching); this.R = RACE.start(T, this.entries, { seed: this.seed++, mins: this.ev.mins, start: this.ev.test ? 'standing' : this.ev.start || (CFG.start === 'random' ? CAREER.start(this.ev) : CFG.start), wx: MAP.B.wx, weather: QS.get('weather') || undefined, wet: QS.has('wet') ? parseFloat(QS.get('wet')) : undefined, dark: this.dark(this.ev.mins * 60) }); this.acc = 0; this.pits = null; },
-  step(dt) { const R = this.R; if (GAME.mode === 'base' && typeof PADDOCK !== 'undefined') { const c = RACE.mine(R); if (c) RACE.show(R, c, !!PADDOCK.aside); }   // the paint: the car before its garage
+  step(dt) { const R = this.R; if (GAME.mode === 'base' && typeof PADDOCK !== 'undefined') { const c = RACE.mine(R); if (c) RACE.show(R, c, !!PADDOCK.aside); PITS.detail(R, !!PADDOCK.aside); PITS.light(!!PADDOCK.aside, U.lamp.value); CREW.glow.value = PADDOCK.aside ? 0.1 + 0.16 * U.lamp.value : 0; }   // the paint: the car before its garage, its garage worked out and lit
     this.acc = Math.min(this.acc + dt * this.rate, 0.4); while (this.acc >= RACE.dt) { RACE.step(R); this.acc -= RACE.dt; } this.u = this.acc / RACE.dt; MOMENTS.scan(R, dt); if (R.over) GAME.over(R); GAME.tick(dt); if (typeof PADDOCK !== 'undefined') PADDOCK.update(dt); this.pose(dt); if (typeof BOARD !== 'undefined') BOARD.update(dt); if (typeof HUD !== 'undefined') HUD.update(dt); },
   /* how dark it will be, every ten minutes of a race starting now (the race itself knows no clock) */
   dark(len) { const t0 = getNow().getTime(), out = []; for (let s = 0; s <= len + 1800; s += 600) out.push(+smoothstep(3, -6, sunPosition(new Date(t0 + s * 1000), CFG.lat, CFG.lon).elev).toFixed(2)); return out; },

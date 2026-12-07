@@ -10,9 +10,10 @@
 const CREW = {
   N: 72, FAR: 260, DOWN: 0.18, S: new Map(), mesh: null, V: 3.6, ACC: 9, STEP: 2.7, HIP: 0.86, SH: 1.28,
   HOME: [[2.2, 3.3], [3, 3.5], [-1.6, 3.3], [-2.6, 3.5], [-0.6, 3.5], [0.6, 3.4], [3.8, 3.2], [-3.4, 3.2]],
+  glow: THREE.TSL.uniform(0),
   build(scene) {
     this.N = 8 * new Set(ACTION.R.cars.map(c => c.team)).size; this.S.clear();   // everybody of every team: none is ever left out
-    const K = KIT, { attribute, step, mix, vec3, sin, cos, max, clamp, positionLocal, positionGeometry, float } = THREE.TSL, A = attribute('kit', 'vec4'), m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide }), cloth = step(KIND.cloth - 0.5, A.z).mul(step(A.z, KIND.cloth + 0.5)); m.colorNode = attribute('color', 'vec3').mul(mix(vec3(1), attribute('hue', 'vec3'), cloth));
+    const K = KIT, { attribute, step, mix, vec3, sin, cos, max, clamp, positionLocal, positionGeometry, float } = THREE.TSL, A = attribute('kit', 'vec4'), m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide }), cloth = step(KIND.cloth - 0.5, A.z).mul(step(A.z, KIND.cloth + 0.5)); m.colorNode = attribute('color', 'vec3').mul(mix(vec3(1), attribute('hue', 'vec3'), cloth)); m.emissiveNode = m.colorNode.mul(this.glow);   // lit by its garage's lamps (`glow`: at the base while the paint is open, more after dark — the user: dark against the bright walls)
     /* a leg turns about its hip, an arm about its shoulder, against the leg on its side; + is forward (the figure looks along -z). Instancing is
        done before positionNode: the turn is worked out in the figure's frame and turned to the world's by the heading (cos, sin) */
     const L = attribute('limb', 'vec2'), W = attribute('walk', 'vec4'), p = positionGeometry, leg = step(0.5, L.x).mul(step(L.x, 1.5)), arm = step(1.5, L.x), legA = sin(W.x).mul(W.y).mul(L.y.negate());

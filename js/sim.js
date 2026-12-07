@@ -56,9 +56,9 @@ const SIM = {
     const d = this.drv(c), k = c.kit, tired = 0.004 * Math.min(c.stint / STINT, 2.5) ** 2 * (d ? 1.6 - 1.2 * d.stam : 1), eff = c.rating + (d ? (d.rain - 0.5) * 0.16 * R.wet + (d.night - 0.5) * 0.2 * (R.dark || 0) * (1 - 0.8 * (R.T.litShare === undefined ? 1 : R.T.litShare)) - d.fat * 0.15 : 0) + (k ? (k.setup - 0.5) * 0.06 + (k.pace === undefined ? 0 : (k.pace - 0.5) * 0.5) : 0);
     return (0.972 + 0.028 * eff) * this.grip(R, c) * (1 - FUEL.kg * c.fuel) - tired;
   },
-  /* the pit crew at work now: the race in equal shifts, each crew as tired as it came plus its hours so far (a rival's, or a save from before: fresh) */
+  /* the pit crew at work now: the race in equal shifts one after another, each crew as tired as it came plus its hours into its own shift (a rival's, or a save from before: fresh) */
   crew(R, c) { const k = c.kit || {}, L = k.crews; if (!L || !L.length) return { speed: k.speed === undefined ? 0.5 : k.speed, care: k.care === undefined ? 0.5 : k.care, fat: 0 };
-    const n = L.length, run = Math.max(0, R.t - R.go), q = L[Math.min(n - 1, Math.floor(run / (R.len / n)))], fat = clamp(q.fat + SHIFT.hour * run / 3600 / n, 0, 1); return { speed: clamp(q.speed - SHIFT.speed * fat, 0, 1), care: clamp(q.care - SHIFT.care * fat, 0, 1), fat }; },
+    const n = L.length, run = Math.max(0, R.t - R.go), j = Math.min(n - 1, Math.floor(run / (R.len / n))), q = L[j], fat = clamp(q.fat + SHIFT.hour * (run - j * R.len / n) / 3600, 0, 1); return { speed: clamp(q.speed - SHIFT.speed * fat, 0, 1), care: clamp(q.care - SHIFT.care * fat, 0, 1), fat }; },
   /* how much likelier a mistake is: slicks in the wet, worn tyres */
   risk(R, c) { const d = this.drv(c); return (c.tyre === 'W' ? 1 + 0.5 * (1 - R.wet) : 1 + 3.5 * R.wet) * (1 + smoothstep(0.6, 1, c.wear)) * (d ? lerp(1.45, 0.65, d.cons) : 1); },
   /* how fast the tyres go, against their nominal life: the wrong tyre for the weather, a car hard on them */

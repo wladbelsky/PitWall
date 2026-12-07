@@ -10,7 +10,7 @@ const PITS = {
   /* a thing with a frame of its own, stood at u v and turned by a */
   put(u, h, v, a, f) { const p = KIT.at, c = Math.cos(a), s = Math.sin(a); KIT.at = (x, y, z) => p(u + x * c - z * s, h + y, v + x * s + z * c); f(); KIT.at = p; },
   build(scene, T) {
-    const P = T.pit, rng = mulberry32(T.seed ^ 0x9175), g = new THREE.Group(); scene.add(g); this.slab(g, T);
+    const P = T.pit, rng = mulberry32(T.seed ^ 0x9175), g = this.root = new THREE.Group(); scene.add(g); this.slab(g, T); this.extra = null; this.spot = null; this.shut = [];
     const S = this.look = { wall: [0xe9e6de, 0xd8d4ca, 0xc9ccd0, 0xb8a890][Math.floor(rng() * 4)], mark: TEAMS_HUE[Math.floor(rng() * 5)], two: rng() < 0.82, roof: Math.floor(rng() * 3), hue: Math.floor(rng() * 15) };
     this.along(T, P.side); KIT.open(); const dp = Math.min(PIT.deep, P.D - 18.5); for (let i = 0; i < P.n; i++) this.garage(P.s0 + i * PIT.box, i, dp, S, rng, i === P.n - 1); this.roof(P, dp, S); KIT.mesh(g);
     KIT.open(); this.tower(P, dp, S, P.s1 + 6.4 < P.a1 - P.t * 0.4 ? P.s1 + 5.6 : P.s0 - 5.6); this.wall(T, P, S, rng); KIT.mesh(g); KIT.open(); this.netting(P); KIT.mesh(g, { mat: KIT.net(), shadow: false });
@@ -32,7 +32,7 @@ const PITS = {
     })(); const me = new THREE.Mesh(g, m); me.receiveShadow = true; me.renderOrder = -1; root.add(me);
   },
   garage(u0, i, dp, S, rng, last) {
-    const K = KIT, f = PIT.front, w = PIT.box, u = u0 + w / 2, team = TEAMS_HUE[(S.hue + (i >> 1) * 4) % 15], pale = K.c(team).map(x => lerp(x, 0.8, 0.55)), h = 3.5, deep = Math.min(7.5, dp - 2), shut = rng() < 0.16, R = KIND.room, a = u0 + 0.28, b = u0 + w - 0.28;
+    const K = KIT, f = PIT.front, w = PIT.box, u = u0 + w / 2, team = TEAMS_HUE[(S.hue + (i >> 1) * 4) % 15], pale = K.c(team).map(x => lerp(x, 0.8, 0.55)), h = 3.5, deep = Math.min(7.5, dp - 2), shut = rng() < 0.16, R = KIND.room, a = u0 + 0.28, b = u0 + w - 0.28; (this.shut || (this.shut = []))[i] = shut;
     K.box(u0, 0, f + 0.3, 0.56, 4.3, 0.6, S.wall, KIND.concrete, 0, 'd');
     // the row's two ends: a wall behind the pillar (from it, not through it: their fronts lay in one plane), and the last garage's own pillar
     // on its right — its wall inside begins behind one, like every other
@@ -49,6 +49,50 @@ const PITS = {
     // the back
     const z = f + dp; K.face([[u0, 0, z], [u0 + w, 0, z], [u0 + w, 4.3, z], [u0, 4.3, z]], S.wall, KIND.concrete); K.face([[u - 1.6, 0, z + 0.03], [u + 1.6, 0, z + 0.03], [u + 1.6, 3, z + 0.03], [u - 1.6, 3, z + 0.03]], 0x8e9499, KIND.rib, [[0, 0], [0, 3], [3, 3], [3, 0]]);
   },
+  /* the player's garage worked out, and the two beside it, at the base while the paint is open (the user: more in the boxes — there only, the races
+     untouched; then: the garage next door stood empty): built once, when first wanted, and again when repainted or another main sponsor signs; in
+     front of what every garage has, never in its planes (2 cm and more off a wall, the floor); a garage shut has nothing to show */
+  detail(R, on) {
+    const t = typeof GAME !== 'undefined' && GAME.team, key = t && t.paint ? t.paint.pal.join() + '|' + t.main : '';
+    if (this.extra && (this.extraK === key || !on)) { this.extra.visible = on; return; } if (!on || !this.root) return; const c = RACE.mine(R); if (!c) return;
+    if (this.extra) { this.root.remove(this.extra); this.extra.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.extra = null; } this.extraK = key;
+    const T = R.T, P = T.pit, w = PIT.box, i = Math.floor((RACE.garage(R, c.team) - P.s0) / w), pal = t && t.paint ? t.paint.pal : [0xc8201c, 0x17191d, 0xf4f4f0], br = t && t.main ? Math.max(0, BRANDS.findIndex(q => q.name === t.main)) : -1;
+    this.along(T, P.side); KIT.open();
+    for (const j of [i - 1, i, i + 1]) if (j >= 0 && j < P.n && !(this.shut && this.shut[j])) { const own = j === i, team = TEAMS_HUE[(this.look.hue + (j >> 1) * 4) % 15]; this.fit(P, P.s0 + j * w, own ? pal[0] : team, own ? pal[1] : 0x2a2d31, own ? br : -1, own, mulberry32(T.seed * 31 + j)); }
+    const g = this.extra = new THREE.Group(); KIT.mesh(g); this.root.add(g); g.visible = on;
+  },
+  /* one garage's things: col and sec its colours, br its sponsor's board (−1: none), own: the player's — the screens, the laptop, the board */
+  fit(P, u0, col, sec, br, own, r) {
+    const K = KIT, w = PIT.box, u = u0 + w / 2, f = PIT.front, dp = Math.min(PIT.deep, P.D - 18.5), e = f + Math.min(7.5, dp - 2), a = u0 + 0.28, b = u0 + w - 0.28, h = 3.5, dark = 0x23262b, steel = 0x9aa0a6, tyre = 0x1c1d20, R = KIND.room;
+    // the floor: a mat in the team's colour, its edge lined
+    K.face([[a + 0.3, 0.065, f + 0.7], [b - 0.3, 0.065, f + 0.7], [b - 0.3, 0.065, e - 0.85], [a + 0.3, 0.065, e - 0.85]], K.c(col).map(x => x * 0.55), R);
+    for (const [x0, z0, x1, z1] of [[a + 0.3, f + 0.7, b - 0.3, f + 0.78], [a + 0.3, e - 0.93, b - 0.3, e - 0.85], [a + 0.3, f + 0.7, a + 0.38, e - 0.85], [b - 0.38, f + 0.7, b - 0.3, e - 0.85]]) K.face([[x0, 0.085, z0], [x1, 0.085, z0], [x1, 0.085, z1], [x0, 0.085, z1]], 0xeef0f2, R);
+    // the back wall: the main sponsor's board over the team's panel (none signed: none), two timing screens on it; the things inside lit as the room
+    // is (its walls glow by themselves after dark, and these stood dark against them: the user)
+    if (br >= 0) K.poster([a + 0.9, 3.0, e - 0.08], [b - 0.9, 3.0, e - 0.08], 0.45, this.read(u, e - 0.08), br);
+    if (own) for (const x of [u - 1.05, u + 1.05]) { K.box(x, 2.0, e - 0.1, 0.96, 0.6, 0.06, dark, R); K.face([[x - 0.43, 2.05, e - 0.135], [x + 0.43, 2.05, e - 0.135], [x + 0.43, 2.55, e - 0.135], [x - 0.43, 2.55, e - 0.135]], 0x1d3d6a, KIND.screen); }
+    // the tool chests every garage has, worked: drawers, handles, a worktop; a laptop on the middle one
+    for (let k = 0; k < 3; k++) { const x = a + 0.9 + k * 1.75; K.box(x, 1.1, e - 0.4, 1.56, 0.04, 0.66, 0x3a3e44, R); for (const y of [0.3, 0.52, 0.74, 0.94]) { K.face([[x - 0.7, y, e - 0.725], [x + 0.7, y, e - 0.725], [x + 0.7, y + 0.025, e - 0.725], [x - 0.7, y + 0.025, e - 0.725]], 0x111214); K.box(x, y + 0.07, e - 0.74, 0.34, 0.03, 0.03, steel, R); } }
+    if (own) { const x = a + 0.9 + 1.75; K.box(x - 0.2, 1.14, e - 0.45, 0.36, 0.02, 0.26, 0x2a2d31, R); K.face([[x - 0.37, 1.16, e - 0.32], [x - 0.03, 1.16, e - 0.32], [x - 0.03, 1.38, e - 0.36], [x - 0.37, 1.38, e - 0.36]], 0x2f6fb0, KIND.screen); K.box(x + 0.35, 1.14, e - 0.5, 0.05, 0.4, 0.05, steel, R); }
+    // tyres: stacks a side on rims, the first in blankets of the team's colour
+    for (const x of [a + 0.45, b - 0.45]) for (const [k, z] of [[0, f + 3.7], [1, f + 4.5]]) { if (z > e - 1.3 || !own && r() < 0.35) continue; K.rod([x, 0.04, z], [x, 1.35, z], 0.34, 0.34, 12, tyre, KIND.tyre, true); K.rod([x, 1.35, z], [x, 1.37, z], 0.21, 0.21, 12, k ? steel : sec, R, true); if (!k) K.rod([x, 0.5, z], [x, 1.3, z], 0.355, 0.355, 12, col, R); }
+    // the fuel rig by the door, its nozzle on the floor; the boom under the ceiling and the air lines hanging from it
+    { const x = a + 0.55, z = f + 0.95; K.rod([x, 0.04, z], [x, 2.25, z], 0.24, 0.24, 12, col, R, true); K.box(x, 2.25, z, 0.5, 0.12, 0.5, dark, R); K.beam([x + 0.15, 1.6, z - 0.1], [x + 0.45, 0.62, f + 0.35], 0.06, 0x111214, KIND.plain); K.beam([x + 0.45, 0.62, f + 0.35], [x + 0.9, 0.12, f + 0.42], 0.06, 0x111214, KIND.plain); K.box(x + 1.0, 0.07, f + 0.42, 0.3, 0.12, 0.14, steel, R); }
+    K.beam([u, h - 0.22, f + 0.7], [u, h - 0.22, f + 3.2], 0.1, steel); for (const [x, y1] of [[u - 0.18, 1.7], [u + 0.18, 2.1]]) K.beam([x, h - 0.27, f + 0.9], [x, y1, f + 0.9], 0.025, 0x151618, KIND.plain);
+    // the jacks and the wheel guns at the door, ready
+    for (const [x, z, q] of [[u - 1.4, f + 0.55, 0], [u + 1.5, f + 1.6, 1]]) { K.box(x, 0.1, z, 0.36, 0.16, 0.8, col, R); K.beam([x, 0.26, z + 0.3], [x, 1.05, z + (q ? 0.9 : 0.75)], 0.04, steel); for (const o of [-0.12, 0.12]) K.rod([x + o, 0.04, z - 0.3], [x + o, 0.1, z - 0.3], 0.05, 0.05, 8, 0x111214, KIND.tyre, true); }
+    for (const x of [u - 0.5, u + 0.6]) { K.box(x, 0.09, f + 0.62, 0.12, 0.12, 0.3, 0x111214, KIND.plain); K.beam([x, 0.15, f + 0.77], [x - 0.3, 0.09, f + 1.6], 0.02, 0xd8a520, KIND.plain); }
+    // a spare front wing on brackets along the wall, in the car's colours
+    if (own || r() < 0.6) { const x = b - 0.1; for (const z of [f + 1.4, f + 2.6]) K.box(x - 0.03, 2.12, z, 0.06, 0.05, 0.12, steel, KIND.steel); K.box(x - 0.12, 2.17, f + 2.0, 0.08, 0.36, 1.7, sec, R); K.box(x - 0.12, 2.48, f + 2.0, 0.1, 0.05, 1.74, col, R); }
+  },
+  /* the player's garage lit for the paint: a lamp under its ceiling that casts shadows (the user: the things and the crew had none). Made with the
+     base's page (a light added later would have every material built again) and dark until the paint opens; its shadows drawn only then */
+  lamp(R, scene) {
+    const c = RACE.mine(R); if (!c || this.spot) return; const T = R.T, P = T.pit, w = PIT.box, i = Math.floor((RACE.garage(R, c.team) - P.s0) / w), u = P.s0 + (i + 0.5) * w, f = PIT.front, e = f + Math.min(7.5, Math.min(PIT.deep, P.D - 18.5) - 2);
+    this.along(T, P.side); const L = this.spot = new THREE.SpotLight(0xfff2e0, 0, 13, 1.05, 0.6, 0); L.position.set(...KIT.at(u + 0.6, 3.3, f + 0.25)); L.target.position.set(...KIT.at(u, 0.6, e - 0.6));   // by the door, looking in: the crew's shadows fall on the mat and the back wall
+    L.castShadow = true; L.shadow.mapSize.set(1024, 1024); L.shadow.camera.near = 0.3; L.shadow.camera.far = 14; L.shadow.bias = -0.0008; L.shadow.normalBias = 0.03; L.shadow.autoUpdate = false; scene.add(L, L.target);
+  },
+  light(on, k) { const L = this.spot; if (!L) return; L.intensity = on ? 1.4 + 1.8 * k : 0; L.shadow.autoUpdate = on; },
   /* the world direction in which a board at u v of the track's frame is read: from the track */
   read: (u, v) => { const a = KIT.at(u, 0, v), b = KIT.at(u, 0, v - 1); return [b[0] - a[0], b[2] - a[2]]; },
   /* above the garages: rooms behind glass and a terrace, or just a roof */

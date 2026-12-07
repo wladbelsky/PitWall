@@ -40,3 +40,14 @@ test('every company has a logo, on the boards too', async ({ wp }) => {
     return { n: BRANDS.length, names: new Set(BRANDS.map(b => b.name)).size, blank, top: Math.min(...BRANDS.map((_, i) => KIT.board(i)[1])), url: LOGO.url(0).length }; });
   expect(r.n).toBeGreaterThanOrEqual(36); expect(r.names).toBe(r.n); expect(r.blank).toEqual([]); expect(r.top).toBeGreaterThanOrEqual(1 - 1536 / 2048); expect(r.url).toBeGreaterThan(1000);
 });
+
+/* the player's garage worked out, and the two beside it (the user: more in the boxes, only for the paint — the races untouched): built at the base
+   when the paint opens, shown only while it is open, the crew lit then, and a lamp that casts shadows; a race's page has none of it */
+test('the garage worked out for the paint, and only there', async ({ wp }) => {
+  test.setTimeout(300000); await wp.boot({ query: '?hour=22' }); await wp.sim(1);
+  const before = await wp.run(() => [!!PITS.extra, CREW.glow.value, !!PITS.spot && PITS.spot.intensity, PITS.spot.castShadow, PITS.spot.shadow.autoUpdate]); await wp.run(() => { document.querySelector('#paddock [data-act=tab][data-tab=cars]').click(); PADDOCK.draw(); }); await wp.sim(1);
+  const open = await wp.run(() => [!!PITS.extra && PITS.extra.visible, CREW.glow.value, PITS.spot.intensity, PITS.spot.shadow.autoUpdate, PITS.extra.children.length]); await wp.run(() => { document.querySelector('#paddock [data-act=tab][data-tab=team]').click(); PADDOCK.draw(); }); await wp.sim(0.5);
+  const shut = await wp.run(() => [PITS.extra.visible, CREW.glow.value, PITS.spot.intensity, PITS.spot.shadow.autoUpdate]);
+  expect(before).toEqual([false, 0, 0, true, false]); expect(open[0]).toBe(true); expect(open[1]).toBeGreaterThan(0.2); expect(open[2]).toBeGreaterThan(2); expect(open[3]).toBe(true); expect(shut).toEqual([false, 0, 0, false]);   // the lamp: dark and its shadows not drawn but for the paint
+  await wp.boot({ query: '?seed=9&mins=10&t=60&cam=tv' }); await wp.sim(1); expect(await wp.run(() => [PITS.extra, CREW.glow.value, PITS.spot])).toEqual([null, 0, null]);
+});

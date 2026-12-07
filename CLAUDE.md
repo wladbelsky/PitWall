@@ -42,7 +42,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
       hitches, CPU split into steps and drawing, GPU time (`perfFlags({ gputime: true })` + reload), draw calls, triangles. In WE: Settings → General → "CEF devtools port", open it in Chrome, type it in the console.
 
 ### Before the release (the user, 2026-12-07): in this order, each with screenshots and a stop, pushed when the user says
-1. The cars at night: hot discs, pops from the pipes, lit number plates, the position's panel — **done**.
+1. The cars at night: hot discs, pops from the pipes, the numbers lit, the position's panel — **done**.
 2. The cars by day: dirt and wear over a race (a new part clean), a pearl paint.
 3. Marshals at their posts waving flags (yellow, blue, green, the safety car's board, the chequered at the line).
 4. The broadcast's helicopter seen in the sky, an airliner with its contrail.
@@ -217,7 +217,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 - **The cars at night** (the user, 2026-12-07, before the release):
   - **Hot discs:** each wheel's disc heats by the power its car sheds braking (`ACTION.pose`, `v.heat`: `−ax · v / 1800` a second, the rear at 0.62 of the front) and cools over 3.2 s. A wheel's `car.y` carries it; the disc glows dark red, then orange, enough to bloom. The far grain (no spokes, the whole disc shows) glows at 0.35 (the disc slab's tone).
   - **Pops from the pipes:** a lift into a braking above 30 m/s pops 1–3 times (75 %), and the shifts down through it now and then. `ACTION.pop` puts four `flame` puffs (FX: `hot`, `snap` at once at their brightest, `calm` no sideways jitter) at each pipe's end (`ACTION.pipeAt`, from `CARS.tailAt` and `pipe`). None with the rear bumper gone.
-  - **The number plates are lit from behind after dark:** their white glows, the digits stay dark.
+  - **The numbers glow after dark, the digits alone** (the user, 2026-12-07: the whole plate lit from behind did not look right; not its white, not its sponsors): a dark stroke in the plate's middle band (`LIVERY.board`: the series' band above, the sponsors below) glows warm white. The showroom at night: `SHOWQ='&hour=1'`.
   - **The position's panel** (the user: as on the cars of the long races; then behind the windscreen, in its top corner on the passenger's side — the right, the driver sits on the left; then the driver's name too):
     - 3 characters of 5 × 7 amber dots, behind the glass, read from ahead.
     - It shows the place as three digits (`004`, the user) for `CARS.TAG_T` 4 s, then as long the first three letters of the surname of the driver now in the car (`CARS.who`, from `HUD.sur`; a free race has no names: the place only).
@@ -340,7 +340,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=123`.
+  (WE's CEF caches aggressively). Current: `v=124`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

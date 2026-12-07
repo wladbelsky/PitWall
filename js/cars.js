@@ -98,8 +98,10 @@ const CARS = {
       const V = normalize(positionWorld.sub(cameraPosition)), N = normalWorld, R = reflect(V, N), F = pow(one(abs(dot(V, N))), 5), e = SKY.at(normalize(vec3(R.x, R.y.abs().add(0.02), R.z)), false, 1.3).mul(F.mul(0.85).add(0.045)).mul(max(gloss, carbon.mul(0.25), rim.mul(0.5))).mul(one(back)).toVar(); e.addAssign(skin.rgb.mul(0.0));
       // lamps: a bright outline and a row of points inside it; behind, red, brighter when braking
       const d = M.y, on = max(C.y, U.lamp), line = ss(0.003, 0.006, d).mul(ss(0.014, 0.01, d)), core = ss(0.02, 0.026, d).mul(ss(0.5, 0.3, abs(fract(p.z.abs().mul(11)).sub(0.5)).mul(2))); e.addAssign(mix(vec3(1.6, 0.05, 0.03).mul(on.mul(0.7).add(0.1).add(C.z.mul(2.6))), vec3(1.5, 1.6, 1.75).mul(line.mul(on).mul(1.6).add(core.mul(on).mul(3.4)).add(line.mul(0.1))), front).mul(lamp));
-      // the number plates lit from behind after dark: their white glows, the digits stay dark (the user: as at the long races)
-      e.addAssign(vec3(0.95, 0.93, 0.86).mul(ss(0.72, 0.92, min(no.r, min(no.g, no.b)))).mul(plate).mul(no.a).mul(U.lamp).mul(0.8).mul(one(back)));
+      // the number on the plates glows after dark, its digits alone (the user: not the plate's white, not its sponsors — lit from behind the
+      // whole plate did not look right): a dark stroke of the plate's middle band (LIVERY.board: the series' band above, the sponsors below)
+      const digit = ss(0.3, 0.06, max(no.r, max(no.g, no.b))).mul(ss(-0.26, -0.24, at.y)).mul(ss(0.31, 0.29, at.y));
+      e.addAssign(vec3(1.5, 1.42, 1.25).mul(digit).mul(plate).mul(no.a).mul(U.lamp).mul(one(back)));
       // the position's digits (amber; the segments not lit just show), and a disc hot from braking — red, then orange; bright enough to bloom
       e.addAssign(vec3(3.4, 1.25, 0.08).mul(bit.add(0.012)).mul(ledOn).mul(one(back)));
       const heat = C.y.min(1.4); e.addAssign(mix(vec3(0.55, 0.012, 0), vec3(4.8, 1.0, 0.06), ss(0.45, 1.25, heat)).mul(ss(0.1, 0.55, heat)).mul(is(CK.disc)).mul(B.w).mul(U.lamp.mul(0.55).add(0.45))); return e;

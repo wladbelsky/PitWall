@@ -35,12 +35,12 @@ for (const [name, q] of [['sheet dials', ''], ['sheet seeds', '?set=seeds&from=2
 });
 /* the showroom: SHOW='Stand: wing|Arch' … -g models */
 test('models', async ({ page }) => {
-  const list = (process.env.SHOW || '').split('|').filter(Boolean); await page.addInitScript(() => { window.requestAnimationFrame = () => 0; }); await page.setViewportSize({ width: 960, height: 540 }); await page.goto('/models.html?gl=webgl2&hour=15' + (process.env.SHOWQ || '')); await page.waitForFunction(() => shownReady, null, { timeout: 60000, polling: 100 }); await page.evaluate(() => { document.getElementById('n').style.display = 'none'; });
+  const list = (process.env.SHOW || '').split('|').filter(Boolean); await page.addInitScript(() => { window.requestAnimationFrame = () => 0; }); await page.setViewportSize({ width: 960, height: 540 }); await page.goto('/models.html?gl=webgl2' + (/hour=/.test(process.env.SHOWQ || '') ? '' : '&hour=15') + (process.env.SHOWQ || '')); await page.waitForFunction(() => shownReady, null, { timeout: 60000, polling: 100 }); await page.evaluate(() => { document.getElementById('n').style.display = 'none'; });
   fs.mkdirSync('review', { recursive: true }); let i = 0; for (const m of list) fs.writeFileSync(`review/quick-m${i++}.jpg`, Buffer.from(await page.evaluate(async n => { show(n); for (let k = 0; k < 2; k++) { renderer._nodes.nodeFrame.update(); draw(0.1); } return renderer.domElement.toDataURL('image/jpeg', 0.9).split(',')[1]; }, m), 'base64'));
 });
-/* one model from several sides: SHOW='Body: wedge' … -g "cars round" */
+/* one model from several sides: SHOW='Car: wedge' … -g "cars round" (SHOWQ='&hour=1' at night) */
 test('cars round', async ({ page }) => {
-  page.on('console', m => console.log(m.text().slice(0, 300))); const list = (process.env.SHOW || '').split('|').filter(Boolean); await page.addInitScript(() => { window.requestAnimationFrame = () => 0; }); await page.setViewportSize({ width: 960, height: 540 }); await page.goto('/models.html?gl=webgl2&hour=15' + (process.env.SHOWQ || '')); await page.waitForFunction(() => shownReady, null, { timeout: 60000, polling: 100 });
+  page.on('console', m => console.log(m.text().slice(0, 300))); const list = (process.env.SHOW || '').split('|').filter(Boolean); await page.addInitScript(() => { window.requestAnimationFrame = () => 0; }); await page.setViewportSize({ width: 960, height: 540 }); await page.goto('/models.html?gl=webgl2' + (/hour=/.test(process.env.SHOWQ || '') ? '' : '&hour=15') + (process.env.SHOWQ || '')); await page.waitForFunction(() => shownReady, null, { timeout: 60000, polling: 100 });
   fs.mkdirSync('review', { recursive: true }); let i = 0; for (const m of list) for (const [az, el, d] of (process.env.VIEWS ? JSON.parse(process.env.VIEWS) : [[-50, 14, 7.2], [-90, 5, 7.2], [130, 16, 7.2], [0, 8, 6.6], [-35, 45, 7.2], [180, 8, 6.6]])) fs.writeFileSync(`review/quick-c${i++}.jpg`, Buffer.from(await page.evaluate(async ([n, az, el, d]) => { show(n); SHOW.az = az * DEG; SHOW.el = el * DEG; SHOW.d = d; for (let k = 0; k < 2; k++) { renderer._nodes.nodeFrame.update(); draw(0.1); } return renderer.domElement.toDataURL('image/jpeg', 0.9).split(',')[1]; }, [m, az, el, d]), 'base64'));
 });
 /* a race followed for a while: FILM='?seed=7&t=20' FRAMES=8 STEP=3 … -g film → review/film-N.jpg */
@@ -142,8 +142,8 @@ test('pit stop', async ({ wp }) => {
   for (let k = 0; k < 240 && !(await wp.run(() => __pc.pit === 1)); k++) await wp.sim(0.1);
   let n = 0; for (const dt of [0.1, 2.6, 0.25, 0.25, 0.25, 0.25, 6, 0.3, 0.3, 9, 0.3, 0.3]) { await wp.sim(dt); const st = await look(); await page2(wp, `review/pitstop-${++n}.jpg`); console.log(n, JSON.stringify(st)); }
 });
-/* the cars at night (… -g "night cars"): one car followed from beside as it brakes from speed — its discs glow, its pipes pop, its number
-   plates are lit and its side shows its place; then the same at dusk */
+/* the cars at night (… -g "night cars"): one car followed from beside as it brakes from speed — its discs glow, its pipes pop, its numbers
+   are lit and the panel behind its windscreen shows its place; then the same at dusk */
 for (const [name, hour] of [['night cars', 22.5], ['dusk cars', 20]]) test(name, async ({ wp }) => {
   test.setTimeout(600000); fs.mkdirSync('review', { recursive: true }); const f = n => `review/${name.replace(/ /g, '-')}-${n}.jpg`;
   await wp.boot({ query: `?career=1&race=1&hour=${hour}&weather=clear&cam=at&d=20&el=30&dof=0` }); await wp.sim(40);   /* a career's race: its drivers have names (the panel shows them) */

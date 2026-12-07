@@ -53,16 +53,20 @@ const CARS = {
     if (!q) return; const N = [5, 10, 7, 6, 5][style], tw = [0.1, 0.055, 0.07, 0.08, 0.12][style]; for (let k = 0; k < N; k++) for (const y of style === 4 || style === 2 ? [-1, 1] : [0]) { const a = k / N * TAU, c = Math.cos(a), s = Math.sin(a), b = tw / (y ? 2.3 : 2), P = [[0.04, -b * 0.8, 0.07], [0.04, b * 0.8, 0.07], [0.222, y * tw * 0.75 + b * 0.62, w - 0.028], [0.222, y * tw * 0.75 - b * 0.62, w - 0.028]], G = (p, d) => [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2] - d]; this.face(P.map(p => G(p, 0)), CK.rim); for (let i = 0; i < 4; i += 1) { const u = P[i], v = P[(i + 1) % 4]; if (i === 0 || i === 2) continue; this.face([G(u, 0), G(u, 0.035), G(v, 0.035), G(v, 0)], CK.rim, 0.5); } }
     this.rod([0, 0, 0.02], [0, 0, w - 0.05], 0.05, 10, CK.rim, 0.8); this.slab(Array.from({ length: 10 }, (_, i) => [Math.cos(i / 10 * TAU) * 0.035, Math.sin(i / 10 * TAU) * 0.035]), (x, y, s) => [x, y, w - 0.05 + s * 0.012], CK.flat, 1);
   },
-  geo() { const b = this.b, g = new THREE.BufferGeometry(); for (const [n, k] of [['pos', 3], ['nor', 3], ['bit', 4], ['mask', 4]]) g.setAttribute(n === 'pos' ? 'position' : n === 'nor' ? 'normal' : n, new THREE.Float32BufferAttribute(b[n], k)); const v = b.pos.length / 3, P = new Float32Array(v * 3); if (this._pan) for (let i = 0; i < v; i++) P.set(this._pan, i * 3); g.setAttribute('pan', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(b.idx); return g; },
+  geo() { const b = this.b, g = new THREE.BufferGeometry(); for (const [n, k] of [['pos', 3], ['nor', 3], ['bit', 4], ['mask', 4]]) g.setAttribute(n === 'pos' ? 'position' : n === 'nor' ? 'normal' : n, new THREE.Float32BufferAttribute(b[n], k)); const v = b.pos.length / 3, P = new Float32Array(v * 4); if (this._pan) for (let i = 0; i < v; i++) P.set(this._pan, i * 4); g.setAttribute('pan', new THREE.Float32BufferAttribute(P, 4)); g.setIndex(b.idx); return g; },
   /* the position's panel (the user: as on the cars of the long races; then: behind the windscreen, in its top corner on the passenger's side —
-     the right, the driver sits on the left): 0.24 × 0.12 m, read from ahead; x, y, z of its middle in the car's metres, [0, 0, 0] none. Once a type. */
+     the right, the driver sits on the left): 0.29 × 0.15 m laid on the glass, its height along the glass's slope (the user: on the chisel's flat
+     screen, measured upright, it was drawn long); x, y, z of its middle in the car's metres and w the sine of the glass's rake there, [0, 0, 0, 0] none. Once a type. */
   panelAt(D) {
     const on = (x, y, z) => D.mask(x, y - 0.004, z)[0] > 0.006, up = (x, z, h) => { for (let k = 0; k < 150; k++, x -= 0.01) { const y = this.roofAt(D, x, z); if (y > h && on(x, y, z)) return [x, y]; } return null; };
     for (const z of [0.3, 0.26, 0.2, 0.12]) {
       const b = up(D.xf, z, 0); if (!b) continue; let t = b; for (let x = b[0]; x > b[0] - 1.5; x -= 0.01) { const y = this.roofAt(D, x, z); if (!on(x, y, z)) break; t = [x, y]; }   // the glass's foot, then its top
-      const y = t[1] - 0.085, c = up(b[0], z, y), ok = c && [[-0.12, -0.06], [0.12, -0.06], [-0.12, 0.06], [0.12, 0.06]].every(([dz, dy]) => { const q = up(b[0], z + dz, y + dy); return q && q[0] > t[0] - 0.05; }); if (ok) return [c[0], y, z];
+      /* its middle 10 cm down the glass from the top, along the glass; its corners 7.5 cm up and down the slope from there */
+      let [x, y] = t, s = 0; while (s < 0.1 && x < b[0]) { const y1 = this.roofAt(D, x + 0.005, z); s += Math.hypot(0.005, y1 - y); x += 0.005; y = y1; }
+      const k = (this.roofAt(D, x - 0.03, z) - this.roofAt(D, x + 0.03, z)) / 0.06, w = k / Math.hypot(1, k), h = 0.075 * w;
+      const c = up(b[0], z, y - 0.002), ok = c && w > 0.05 && [[-0.145, -h], [0.145, -h], [-0.145, h], [0.145, h]].every(([dz, dy]) => { const q = up(b[0], z + dz, y + dy); return q && q[0] > t[0] - 0.05; }); if (ok) return [x, y, z, w];
     }
-    return [0, 0, 0];
+    return [0, 0, 0, 0];
   },
   /* a type's parts in three grains: [shell, front, rear, wing] each [far, middle, near] */
   type(name) {
@@ -79,8 +83,9 @@ const CARS = {
     const at = mix(door, hood, above), plate = aaEdge(float(0.5).sub(max(abs(at.x), abs(at.y)))).mul(body).mul(step(q.y, 803)), no = texture(LIVERY.nums, at.add(0.5)).depth(lay.toInt()), skin = mix(paint0, vec4(no.rgb, 1), plate.mul(no.a));
     // the position's panel: dark, behind the windscreen (a type's place, `pan`), read from ahead (x to the right is −z): three characters of 5 × 7
     // amber dots, what CARS.tags holds for the car (its place, then its driver's surname, in turn); the font is CARS.FONT
-    const pan = attribute('pan', 'vec3'), X = pan.z.sub(p.z), Y = p.y.sub(pan.y), board = aaEdge(min(float(0.122).sub(abs(X)), float(0.064).sub(abs(Y)))).mul(step(0.15, normalGeometry.x)).mul(step(abs(p.x.sub(pan.x)), 0.6)).mul(body).mul(step(0.1, pan.y));
-    const tag = texture(this.tagTex(), vec2(lay.add(0.5).div(64), 0.5)), gx = X.div(0.0128).add(9), gy = float(4.5).sub(Y.div(0.0128)), cell = floor(gx.div(6)), cx = floor(gx).sub(cell.mul(6)), ry = floor(gy).sub(1), code = floor(mix(mix(tag.r, tag.g, step(0.5, cell)), tag.b, step(1.5, cell)).mul(255).add(0.5));
+    // Y up the glass's slope (pan.w its sine), so the dots keep round on a raked screen
+    const pan = attribute('pan', 'vec4'), X = pan.z.sub(p.z), Y = p.y.sub(pan.y).mul(pan.w).sub(p.x.sub(pan.x).mul(float(1).sub(pan.w.mul(pan.w)).max(0).sqrt())), board = aaEdge(min(float(0.146).sub(abs(X)), float(0.077).sub(abs(Y)))).mul(step(0.15, normalGeometry.x)).mul(step(abs(p.x.sub(pan.x)), 0.6)).mul(body).mul(step(0.1, pan.y));
+    const tag = texture(this.tagTex(), vec2(lay.add(0.5).div(64), 0.5)), gx = X.div(0.0154).add(9), gy = float(4.5).sub(Y.div(0.0154)), cell = floor(gx.div(6)), cx = floor(gx).sub(cell.mul(6)), ry = floor(gy).sub(1), code = floor(mix(mix(tag.r, tag.g, step(0.5, cell)), tag.b, step(1.5, cell)).mul(255).add(0.5));
     const bit = texture(this.font(), vec2(code.mul(5).add(cx).add(0.5).div(185), ry.add(0.5).div(7))).r, spot = float(0.36).sub(vec2(fract(gx), fract(gy)).sub(0.5).length()).div(fwidth(gx).max(0.0001)).add(0.5).clamp(0, 1), ledOn = step(0.5, tag.a).mul(board).mul(step(0, gx)).mul(step(gx, 18)).mul(step(cx, 4.5)).mul(step(0, ry)).mul(step(ry, 6.5)).mul(spot);
     const glass = aaEdge(M.x).mul(body), lamp = aaEdge(M.y).mul(body).mul(one(glass)), dark = aaEdge(M.z).mul(body).mul(one(lamp)), gap = aaLine(M.w, 0.007).mul(body).mul(one(glass)).mul(one(lamp)).mul(one(dark)), trim = aaEdge(M.x.add(0.016)).mul(body).mul(one(glass)), near = one(ss(0.004, 0.02, fwidth(p.y).add(fwidth(p.z)))), rubber = is(CK.rubber), rim = is(CK.rim), carbon = max(is(CK.carbon), dark), paint = max(body.mul(one(glass)).mul(one(lamp)).mul(one(dark)), is(CK.flat));
     const weave = sin(p.x.add(p.y).add(p.z).mul(300)).mul(sin(p.x.sub(p.z).sub(p.y).mul(300))).mul(0.35).mul(near), hex = ss(0.25, 0.45, abs(fract(p.z.mul(26)).sub(0.5)).add(abs(fract(p.y.mul(30).add(floor(p.z.mul(26)).mul(0.5))).sub(0.5)))).mul(near);

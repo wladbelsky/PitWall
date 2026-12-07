@@ -221,7 +221,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   - **The position's panel** (the user: as on the cars of the long races; then behind the windscreen, in its top corner on the passenger's side — the right, the driver sits on the left; then the driver's name too):
     - 3 characters of 5 × 7 amber dots, behind the glass, read from ahead.
     - It shows the place as three digits (`004`, the user) for `CARS.TAG_T` 4 s, then as long the first three letters of the surname of the driver now in the car (`CARS.who`, from `HUD.sur`; a free race has no names: the place only).
-    - The place on the glass is found once a body (`CARS.panelAt`, kept in `CARS.type(k).pan`, every vertex's `pan`).
+    - The place on the glass is found once a body (`CARS.panelAt`, kept in `CARS.type(k).pan`, every vertex's `pan`: x, y, z and the sine of the glass's rake). Its height runs along the glass's slope, not upright (the user: on the chisel's flat screen it was drawn long — every screen is raked 22–29°, so upright it was 2–2.7 times too tall); 0.29 × 0.15 m, the dots 15.4 mm apart.
     - What each car shows is a texel of `CARS.tagTex` (codes: `CARS.code`, the font `CARS.FONT`), written only when it changes.
     - Off for the safety car and a parked car.
   - **A number per instance reaches the pixels interpolated** (3.9999 here, 4.0001 there): round it (`floor(x + 0.5)`), never floor it. A floored place drew its digits as noise.
@@ -340,7 +340,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=122`.
+  (WE's CEF caches aggressively). Current: `v=123`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

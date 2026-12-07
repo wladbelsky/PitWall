@@ -4,16 +4,18 @@
    h over the road there — so the building follows the straight, its bends and its slope. Numbers: PIT, T.pit (js/trackgen.js).   */
 const TEAMS_HUE = [0xc8201c, 0x1f5fb8, 0xf0b21a, 0x17191d, 0x1d7a48, 0xf4f6f8, 0xff7a1a, 0x7a1fd0, 0x2f9be0, 0x8a8f96, 0x6a1f3c, 0x7fb02a, 0x123a5e, 0xd83a7a, 0x52c0b0];
 const PITS = {
-  shut: [], extra: null, spot: null, root: null,   // which garages are shut (a garage built alone, as the showroom does, has its list too)
+  shut: [], busy: new Set(), extra: null, spot: null, root: null, tvG: new Map(),   // which garages are shut and which are teams' (a garage built alone, as the showroom does, has its lists too)
   along(T, side) {
     const N = T.N; KIT.at = (u, h, v) => { const f = ((u / T.ds) % N + N) % N, i = Math.floor(f) % N, j = (i + 1) % N, t = f - Math.floor(f), o = side * (lerp(T.w[i], T.w[j], t) / 2 + v); return [lerp(T.x[i], T.x[j], t) - lerp(T.tz[i], T.tz[j], t) * o, lerp(MAP.road(T, i, o), MAP.road(T, j, o), t) + h, lerp(T.z[i], T.z[j], t) + lerp(T.tx[i], T.tx[j], t) * o]; };
   },
   /* a thing with a frame of its own, stood at u v and turned by a */
   put(u, h, v, a, f) { const p = KIT.at, c = Math.cos(a), s = Math.sin(a); KIT.at = (x, y, z) => p(u + x * c - z * s, h + y, v + x * s + z * c); f(); KIT.at = p; },
   build(scene, T) {
-    const P = T.pit, rng = mulberry32(T.seed ^ 0x9175), g = this.root = new THREE.Group(); scene.add(g); this.slab(g, T); this.extra = null; this.spot = null; this.shut = [];
+    const P = T.pit, rng = mulberry32(T.seed ^ 0x9175), g = this.root = new THREE.Group(); scene.add(g); this.slab(g, T); this.extra = null; this.spot = null; this.shut = []; this.tvG = new Map();
     const S = this.look = { wall: [0xe9e6de, 0xd8d4ca, 0xc9ccd0, 0xb8a890][Math.floor(rng() * 4)], mark: TEAMS_HUE[Math.floor(rng() * 5)], two: rng() < 0.82, roof: Math.floor(rng() * 3), hue: Math.floor(rng() * 15) };
-    this.along(T, P.side); KIT.open(); const dp = Math.min(PIT.deep, P.D - 18.5); for (let i = 0; i < P.n; i++) this.garage(P.s0 + i * PIT.box, i, dp, S, rng, i === P.n - 1); this.roof(P, dp, S); KIT.mesh(g);
+    /* a team's garage is never shut (the user saw a crew walk out through the shutter: they wait inside); the draws stay as they were */
+    const nt = Math.ceil((CFG.cars || 0) / 2), busy = this.busy = new Set(); for (let k = 0; k < nt; k++) busy.add(RACE.bay(P, k, nt));
+    this.along(T, P.side); KIT.open(); const dp = Math.min(PIT.deep, P.D - 18.5); for (let i = 0; i < P.n; i++) this.garage(P.s0 + i * PIT.box, i, dp, S, rng, i === P.n - 1, busy.has(i)); this.roof(P, dp, S); KIT.mesh(g);
     KIT.open(); this.tower(P, dp, S, P.s1 + 6.4 < P.a1 - P.t * 0.4 ? P.s1 + 5.6 : P.s0 - 5.6); this.wall(T, P, S, rng); KIT.mesh(g); KIT.open(); this.netting(P); KIT.mesh(g, { mat: KIT.net(), shadow: false });
     if (P.D > 46 && !MAP.hq.length) { KIT.open(); this.paddock(P, dp, rng); KIT.mesh(g); } KIT.open(); this.gantry(T, P, S, rng); KIT.mesh(g);
   },
@@ -32,8 +34,8 @@ const PITS = {
       return c.mul(mix(float(1), float(0.5), U.wet));
     })(); const me = new THREE.Mesh(g, m); me.receiveShadow = true; me.renderOrder = -1; root.add(me);
   },
-  garage(u0, i, dp, S, rng, last) {
-    const K = KIT, f = PIT.front, w = PIT.box, u = u0 + w / 2, team = TEAMS_HUE[(S.hue + (i >> 1) * 4) % 15], pale = K.c(team).map(x => lerp(x, 0.8, 0.55)), h = 3.5, deep = Math.min(7.5, dp - 2), shut = rng() < 0.16, R = KIND.room, a = u0 + 0.28, b = u0 + w - 0.28; this.shut[i] = shut;
+  garage(u0, i, dp, S, rng, last, busy) {
+    const K = KIT, f = PIT.front, w = PIT.box, u = u0 + w / 2, team = TEAMS_HUE[(S.hue + (i >> 1) * 4) % 15], pale = K.c(team).map(x => lerp(x, 0.8, 0.55)), h = 3.5, deep = Math.min(7.5, dp - 2), shut = rng() < 0.16 && !busy, R = KIND.room, a = u0 + 0.28, b = u0 + w - 0.28; this.shut[i] = shut;
     K.box(u0, 0, f + 0.3, 0.56, 4.3, 0.6, S.wall, KIND.concrete, 0, 'd');
     // the row's two ends: a wall behind the pillar (from it, not through it: their fronts lay in one plane), and the last garage's own pillar
     // on its right — its wall inside begins behind one, like every other
@@ -56,11 +58,26 @@ const PITS = {
   detail(R, on) {
     const t = typeof GAME !== 'undefined' && GAME.team, key = t && t.paint ? t.paint.pal.join() + '|' + t.main : '';
     if (this.extra && (this.extraK === key || !on)) { this.extra.visible = on; return; } if (!on || !this.root) return; const c = RACE.mine(R); if (!c) return;
-    if (this.extra) { this.root.remove(this.extra); this.extra.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.extra = null; } this.extraK = key;
-    const T = R.T, P = T.pit, w = PIT.box, i = Math.floor((RACE.garage(R, c.team) - P.s0) / w), pal = t && t.paint ? t.paint.pal : [0xc8201c, 0x17191d, 0xf4f4f0], br = t && t.main ? BRANDS.findIndex(q => q.name === t.main) : -1;
+    if (this.extra) this.drop(this.extra); this.extraK = key;
+    const pal = t && t.paint ? t.paint.pal : [0xc8201c, 0x17191d, 0xf4f4f0], br = t && t.main ? BRANDS.findIndex(q => q.name === t.main) : -1; this.extra = this.furnish(R, c.team, pal, br); this.extra.visible = on;
+  },
+  /* the same in a race, while the director's pit shot is on a car in its stop (the user): that team's garage worked out in its car's colours (the
+     player's with its board), one group a team, built at the cut that first wants it, then only shown; a handful kept */
+  tv(R, S) {
+    const c = S && S.k === 'pit' && S.v ? S.v.c : null, k = c && !c.sc && this.root && typeof ACTION !== 'undefined' && ACTION.entries ? c.team : -1, G = this.tvG;
+    if (k >= 0 && !G.has(k)) {
+      const e = ACTION.entries[c.i], t = typeof GAME !== 'undefined' && GAME.team, br = c.mine && t && t.main ? BRANDS.findIndex(q => q.name === t.main) : -1;
+      if (G.size >= 6) { const [k0, g0] = G.entries().next().value; this.drop(g0); G.delete(k0); } G.set(k, this.furnish(R, k, (e.livery || LIVERY.roll(e.paint)).pal, br));
+    }
+    for (const [j, g] of G) g.visible = j === k;
+  },
+  drop(g) { this.root.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); },
+  /* team k's garage worked out, and those beside it that are no team's (a team's is its own), in a group of their own */
+  furnish(R, k, pal, br) {
+    const T = R.T, P = T.pit, w = PIT.box, i = Math.floor((RACE.garage(R, k) - P.s0) / w), g = new THREE.Group();
     this.along(T, P.side); KIT.open();
-    for (const j of [i - 1, i, i + 1]) if (j >= 0 && j < P.n && !(this.shut && this.shut[j])) { const own = j === i, team = TEAMS_HUE[(this.look.hue + (j >> 1) * 4) % 15]; this.fit(P, P.s0 + j * w, own ? pal[0] : team, own ? pal[1] : 0x2a2d31, own ? br : -1, own, mulberry32(T.seed * 31 + j)); }
-    const g = this.extra = new THREE.Group(); KIT.mesh(g); this.root.add(g); g.visible = on;
+    for (const j of [i - 1, i, i + 1]) if (j >= 0 && j < P.n && !this.shut[j] && (j === i || !this.busy.has(j))) { const own = j === i, team = TEAMS_HUE[(this.look.hue + (j >> 1) * 4) % 15]; this.fit(P, P.s0 + j * w, own ? pal[0] : team, own ? pal[1] : 0x2a2d31, own ? br : -1, own, mulberry32(T.seed * 31 + j)); }
+    KIT.mesh(g); this.root.add(g); return g;
   },
   /* one garage's things: col and sec its colours, br its sponsor's board (−1: none), own: the player's — the screens, the laptop, the board */
   fit(P, u0, col, sec, br, own, r) {

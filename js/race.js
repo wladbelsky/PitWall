@@ -280,7 +280,8 @@ const RACE = {
   slot(R, c) { if (c.call && c.call.park && !(c.call.slot >= 0)) c.call.slot = R.cars.filter(e => e !== c && this.parked(e)).length; },
   box(R, c) { const P = R.T.pit; if (this.parked(c)) return this.park(R, c)[0]; return c.sc ? Math.min(P.s1 + 16, P.a1 - P.t - 4) : this.garage(R, c.team); },
   mine: R => R.cars.find(c => c.mine && c.mode !== 'out' && c.mode !== 'gone'),   // the player's first car still in it: the one shown, the one the camera takes
-  garage(R, k) { const P = R.T.pit; return P.s0 + (Math.floor((k + 0.5) * P.n / Math.max(13, Math.ceil(R.cars.length / 2))) + 0.5) * PIT.box; },   // team k's garage: s of its middle
+  garage(R, k) { const P = R.T.pit; return P.s0 + (this.bay(P, k, Math.ceil(R.cars.length / 2)) + 0.5) * PIT.box; },   // team k's garage: s of its middle
+  bay: (P, k, teams) => Math.floor((k + 0.5) * P.n / Math.max(13, teams)),   // which garage of the row is team k's, of so many teams (PITS: those are never shut)
   pit(R, c, dt) {
     const T = R.T, P = T.pit, b = this.box(R, c), lim = 20; let vt = 46, vmax = 1e9; const ss = c.ss, inn = P.s0 - 24, out = P.s1 + 24; if (ss < inn) vt = Math.min(vt, Math.sqrt(lim * lim + 2 * 7 * (inn - ss))); else if (ss < out) vt = lim; if (ss < P.a0 + P.t) vt = Math.min(vt, 27); if (ss > P.a1 - P.t - 20) vt = Math.min(vt, 30);
     if (!c.pit) { const g = b - ss; if (g < 0.25) { c.v = 0; c.pit = c.call && c.call.park ? 3 : 1; c.stop = 0; } else vt = Math.min(vt, Math.sqrt(2 * (g < 24 ? 2.6 : 5) * g) + 0.15); }

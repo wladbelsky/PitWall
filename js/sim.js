@@ -76,7 +76,11 @@ const SIM = {
     // tyres: the lap after the flag and the lap back to the pits are driven too
     if (fuel < 1.6) why.push('fuel'); if (tyre < 1.75 && tyre < left / lap + 2.3) why.push('tyres'); if (slicks ? wet > lerp(0.42, 0.26, st) : wet < 0.12 && R.w.rain < 0.05) why.push('weather'); if (c.hurt > 0.55) why.push('repair');
     if (c.crew.length > 1 && c.stint > STINT - lap * 1.2) why.push('driver'); if (R.must > c.stops && R.t - R.go > R.len * 0.62) why.push('rule');
-    if (!why.length && cheap) { const soon = Math.min(fuel, tyre, (STINT - c.stint) / lap); if (soon < Math.max(6, (R.len / lap) * 0.25) && left > lap * 3 || R.must > c.stops && R.t - R.go > R.len * 0.28) why.push('cheap'); }
+    /* a stop it would have to make anyway, made while it is cheap: only if the fuel, the tyres or (with a driver to change) the stint will not last
+       to the flag and the lap after it, with a margin the engineer's strategy sets (the user, 2026-12-07: five minutes from the end, the safety car
+       out, half the field came in with fuel for eleven laps of four — the bound was a quarter of the race, not what was left; one driver's
+       stint counted too, which never brings a car in) */
+    if (!why.length && cheap) { const soon = Math.min(fuel, tyre, c.crew.length > 1 ? (STINT - c.stint) / lap : 1e9); if (soon < left / lap + lerp(2.2, 1.2, st) && soon < Math.max(6, (R.len / lap) * 0.25) && left > lap * 3 || R.must > c.stops && R.t - R.go > R.len * 0.28) why.push('cheap'); }
     if (!why.length) return null;
     const dry = wet < 0.25 && R.w.rain < 0.1, tyres = why.includes('tyres') || why.includes('weather') || why.includes('cheap') || c.wear > 0.45 || (c.tyre === 'W') === dry, t = !tyres ? null : dry ? (left > 3600 ? 'M' : left > 1500 ? 'S' : 'S') : 'W';
     const kg = clamp(this.need(R, c, Math.min(Math.max(left + lap, lap * 2), STINT * 1.15)) * 1.04 + 2 - c.fuel, 0, FUEL.tank - c.fuel), swap = c.crew.length > 1 && (c.stint > STINT * 0.55 || why.includes('driver'));

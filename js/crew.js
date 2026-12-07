@@ -8,8 +8,11 @@
    from the hips, the arms against them, the body dips at every step and leans in; the leg coming forward is lifted. The figure is one
    model: its legs and arms are marked (attribute limb) and turned in the vertex shader by each one's walk (phase, swing, heading). */
 const CREW = {
-  N: 72, FAR: 260, DOWN: 0.18, S: new Map(), mesh: null, V: 3.6, ACC: 9, STEP: 2.7, HIP: 0.86, SH: 1.28,
-  HOME: [[2.2, 3.3], [3, 3.5], [-1.6, 3.3], [-2.6, 3.5], [-0.6, 3.5], [0.6, 3.4], [3.8, 3.2], [-3.4, 3.2]],
+  N: 72, FAR: 260, DOWN: 0.18, S: new Map(), mesh: null, V: 3.6, ACC: 9, STEP: 2.7, HIP: 0.86, SH: 1.28, GUN: 0.25, PULL: 0.45,
+  /* where they wait: inside their own garage (its door 1.9 m on, its walls at ±2.72), clear of what stands tall in it — the stacks of tyres, the
+     paint's fuel rig — and out of it each by a way of its own (two used to wait in the garages next door, and a shut one's shutter was walked
+     through: the user; a team's garage is never shut now, PITS) */
+  HOME: [[0.95, 2.85], [2.2, 2.75], [-0.95, 2.85], [-0.45, 3.5], [-1.45, 3.3], [0.2, 3.45], [1.75, 2.2], [0, 2.6]],
   glow: THREE.TSL.uniform(0),
   build(scene) {
     this.N = 8 * new Set(ACTION.R.cars.map(c => c.team)).size; this.S.clear();   // everybody of every team: none is ever left out
@@ -29,10 +32,18 @@ const CREW = {
       const im = new THREE.InstancedMesh(g, m, this.N); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.count = 0; scene.add(im); return im;
     });
   },
-  /* where one of them should be, and whether down at a wheel; t the stop, 0 … 1 (under 0 waiting, over 1 done) */
+  /* where one of them should be, and whether down at a wheel; t the stop, 0 … 1 (under 0 waiting, over 1 done). They go as the car stops (they
+     waited an eighth of the stop, and the wheels came off before they were there: the user); 0–3 change the wheels, the garage's side first, the other from a third of
+     the stop (going round takes ~2.4 s: the wheels of either side stay off about as long) */
   task(n, t) {
-    const s = t < 0.45 ? 1 : -1, w = t > 0.12 && t < 0.78; if (t < 0 || t > 0.98) return [...this.HOME[n], 0]; if (n < 4) { if (!w) return [this.HOME[n][0], 2.1, 0]; const f = n < 2 ? 1.34 : -1.34; return n % 2 ? [f + 0.75, s * 1.75, 0] : [f, s * 1.5, 1]; }
-    if (n === 4) return t < 0.86 ? [-1.9, 1.35, 0] : [-1.9, 2.4, 0]; if (n === 5) return t < 0.7 ? [0.1, -1.4, 0] : [0.4, 2.2, 0]; if (n === 6) return [3.3, 0.9, 0]; return t < 0.2 || t > 0.7 ? [-3.2, 0.5, 0] : [-3.4, 1.6, 0];
+    const s = t < 0.34 ? 1 : -1; if (t < 0 || t > 0.98) return [...this.HOME[n], 0]; if (n < 4) { if (t >= 0.78) return [...this.HOME[n], 0]; const f = n < 2 ? 1.34 : -1.34; return n % 2 ? [f + 0.75, s * 1.75, 0] : [f, s * 1.5, 1]; }
+    if (n === 4) return t < 0.86 ? [-1.9, 1.35, 0] : [-1.8, 1.7, 0]; if (n === 5) return t < 0.7 ? [0.1, -1.4, 0] : [0.15, 2, 0]; if (n === 6) return [3.3, 0.9, 0]; return t < 0.2 || t > 0.7 ? [-3.2, 0.5, 0] : [-3.4, 1.15, 0];
+  },
+  /* the way to (f, r) through the car (it takes |f| < 2.75, |r| < 1.3 with a person's width) goes round its end: out of the garage's door first,
+     then along its side to the corner, then round it — between the car and the garages' pillars (r 1.35), never through either */
+  way(m, f, r) {
+    let cut = false; for (let q = 0.1; q < 1 && !cut; q += 0.1) cut = Math.abs(m.f + (f - m.f) * q) < 2.75 && Math.abs(m.r + (r - m.r) * q) < 1.3; if (!cut) return [f, r];
+    const e = (Math.abs(m.f) > 0.3 ? m.f : f) > 0 ? 1 : -1; if (m.r > 1.75) return [clamp(m.f, -2.3, 2.3), 1.35]; if (Math.abs(m.f) < 2.95) return [e * 3.05, clamp(m.r, -1.35, 1.35)]; return [e * 3.05, Math.sign(r) * 1.35];
   },
   update(dt) {
     const R = ACTION.R, T = R.T, P = T.pit, c3 = this._m || (this._m = new THREE.Matrix4()), q = this._q || (this._q = new THREE.Quaternion()), ql = this._l || (this._l = new THREE.Quaternion()), up = this._u || (this._u = new V3(0, 1, 0)), ax = this._x || (this._x = new V3(1, 0, 0)), V = this._v || (this._v = new V3()), one = this._1 || (this._1 = new V3(1, 1, 1)), sq = this._2 || (this._2 = new V3()), n = [0, 0];
@@ -42,7 +53,7 @@ const CREW = {
       let A = this.S.get(team); if (!A) this.S.set(team, A = this.HOME.map(h => ({ f: h[0], r: h[1], a: 0, t: 0, v: 0 })));
       const b = RACE.garage(R, team), t = c.mode === 'pit' && c.pit === 1 ? c.stop / c.hold : -1, i = MAP.si(T, b), o0 = P.side * (T.w[i] / 2 + 16), ta = Math.atan2(T.tz[i], T.tx[i]); pt(b, o0, 0, V); const near = V.distanceToSquared(camera.position) < this.FAR * this.FAR;
       A.forEach((m, k) => {
-        let [f, r, low] = this.task(k, t); if (m.r * r < 0 && Math.abs(m.f) < 2.95) { f = (m.f > 0 ? 1 : -1) * 3.05; r = m.r; } else if (m.r * r < 0 && Math.abs(m.r - r) > 0.3) f = (m.f > 0 ? 1 : -1) * 3.05;   // round the car, not through it
+        let [f, r, low] = this.task(k, t); [f, r] = this.way(m, f, r);
         // a run: faster as far as it can still stop at the place, never faster than V
         const df = f - m.f, dr = r - m.r, d = Math.hypot(df, dr), vt = d > 0.02 ? Math.min(this.V, Math.sqrt(2 * this.ACC * d)) : 0; m.v = clamp(vt, m.v - this.ACC * 1.6 * dt, m.v + this.ACC * dt);
         const s = Math.min(d, m.v * dt); if (d > 0.02) { m.f += df / d * s; m.r += dr / d * s; m.t += s; } else m.v = 0;
@@ -53,6 +64,10 @@ const CREW = {
         pt(b + m.f, o0 + m.r * P.side, 0.014 - this.HIP * (1 - Math.cos(leg)), V); q.setFromAxisAngle(up, yaw).multiply(ql.setFromAxisAngle(ax, -0.14 * run)); c3.compose(V, q, pose ? one : sq.set(1, 1 - 0.36 * m.k, 1)); c3.toArray(this.mesh[pose].instanceMatrix.array, j * 16);   // the body dips as the legs open: the feet stay on the ground
         const G = this.mesh[pose].geometry.attributes; G.hue.array.set(ACTION.hue[c.i], j * 3); const W = G.walk.array; W[j * 4] = ph; W[j * 4 + 1] = sw; W[j * 4 + 2] = Math.cos(yaw); W[j * 4 + 3] = Math.sin(yaw);
       });
+      /* a wheel comes off only once its gun is down at it (GUN s on the nut, PULL s to draw it off: ACTION.wheels), and goes back on before they
+         leave that side: s of each wheel's, its axle's gun (0 front, 2 rear) on its side of the car — the garage's (k & 1 === g) first */
+      const Wh = A.w || (A.w = [0, 0, 0, 0]), g = P.side > 0 ? 0 : 1; A.car = c;
+      for (let k = 0; k < 4; k++) { const m = A[k < 2 ? 0 : 2], sd = (k & 1) === g ? 1 : -1, on = t >= 0 && t < (sd > 0 ? 0.26 : 0.7) && m.k >= 1 && m.r * sd > 0; Wh[k] = clamp(Wh[k] + (on ? dt : -dt), 0, this.GUN + this.PULL); }
     }
     this.mesh.forEach((im, k) => { im.count = n[k]; im.visible = n[k] > 0; if (n[k]) im.instanceMatrix.needsUpdate = im.geometry.attributes.hue.needsUpdate = im.geometry.attributes.walk.needsUpdate = true; });
   }

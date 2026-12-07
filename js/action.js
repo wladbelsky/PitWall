@@ -146,8 +146,9 @@ const ACTION = {
     });
     CARS.bits = R.deb; this.fx(dt); this.lamps(); CREW.update(dt); this.beacon(); this.five.value = R.lights;
   },
-  /* the wheels are off while they are changed */
-  wheels(c) { const t = c.stop / c.hold, g = this.R.T.pit.side > 0 ? 0 : 1, A = this._w || (this._w = [0, 0, 0, 0]); for (let k = 0; k < 4; k++) { const a = (k & 1) === g ? 0.16 : 0.5; A[k] = smoothstep(a, a + 0.05, t) * smoothstep(a + 0.26, a + 0.2, t) * 0.62; } return A.slice(); },
+  /* the wheels are off while they are changed: each only once its gun is down at it (CREW keeps the time; they came off by the stop's clock, before
+     the crew had come: the user) */
+  wheels(c) { const A = CREW.S.get(c.team); return A && A.car === c && A.w ? A.w.map(x => smoothstep(CREW.GUN, CREW.GUN + CREW.PULL, x) * 0.62) : null; },
   fx(dt) {
     const R = this.R, far = CFG.cam === 'over', C = camera.position, wet = R.wet; CARS.list.forEach((v, n) => {
       const c = v.c; if (v.gone || far || (v.x - C.x) ** 2 + (v.z - C.z) ** 2 > 420 * 420) return; const ca = Math.cos(v.a + (v.slip || 0)), sa = Math.sin(v.a + (v.slip || 0)), at = (f, w, k, g, y = 0.15, a = 1) => FX.add(k, v.x + ca * f - sa * w, v.y + y, v.z + sa * f + ca * w, ca * c.v * g, 0, sa * c.v * g, a), go = r => Math.random() < r * dt;

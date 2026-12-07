@@ -132,6 +132,7 @@ function placeCamera(dt) {
     camera.fov = 34; pt(CFG.s, 0, 1, VIEW.tgt); if (QS.has('on')) spot(VIEW.tgt); const i = MAP.si(TRACK, CFG.s), a = VIEW.az + Math.atan2(TRACK.tz[i], TRACK.tx[i]), D = CFG.dist;
     camera.position.set(VIEW.tgt.x + Math.cos(el) * Math.cos(a) * D, VIEW.tgt.y + Math.sin(el) * D, VIEW.tgt.z + Math.cos(el) * Math.sin(a) * D); camera.position.y = Math.max(camera.position.y, groundH(camera.position.x, camera.position.z) + 2); camera.lookAt(VIEW.tgt); near = Math.max(0.5, D * 0.08); sh = D * 4 + 500; focus = D; long = 0.3;
   }
+  PITS.tv(ACTION.R, CFG.cam === 'tv' ? CAMS.shot : null);   // the garage of a car in its stop worked out while the broadcast looks at it
   /* the paint's panel stands on the left: the picture moves right of it; on a telephone held upright the panel is the lower half: the picture moves up */
   const pa = typeof PADDOCK !== 'undefined' && PADDOCK.aside, BC = document.body.classList, aside = !pa ? 0 : BC.contains('phone') && !BC.contains('flat') ? 2 : 0.22;
   if (aside !== VIEW.shift) { VIEW.shift = aside; const W = innerWidth, H = innerHeight; if (aside === 2) camera.setViewOffset(W, H, 0, H * 0.16, W, H); else if (aside) camera.setViewOffset(W, H, -W * aside, 0, W, H); else camera.clearViewOffset(); }   // 2: upwards (VIEW.shift −1 is "to be worked out", resize)

@@ -7,18 +7,31 @@ window.wallpaperPropertyListener = {
   /* Wallpaper Engine's properties (project.json). The picture's quality is built into the renderer: a change of it is kept
      (localStorage — WE passes no URL) and the page starts again with it. */
   applyUserProperties(p, web) {   // web: from the browser's settings (js/settings.js), not from Wallpaper Engine
-    if (!web) CFG.we = true; const has = k => p && p[k] !== undefined && p[k] !== null;
+    const we = !web || web === 'cache'; if (we) CFG.we = true; if (!web) WECACHE.keep('pw.we', p, ['savecode', 'saveqr', 'quality']); const has = k => p && p[k] !== undefined && p[k] !== null;   // 'cache': what Wallpaper Engine gave before this page was loaded again (WECACHE)
     if (has('savecode') && !web) SAVEIO.prop(p.savecode.value); if (has('saveqr') && !web) SAVEIO.qrProp(p.saveqr.value);   // a save code pasted, a QR picture picked: offered on the wallpaper once it is up (js/transfer.js)
     if (has('camera') && !(typeof GAME !== 'undefined' && GAME.mode === 'base')) { CFG.cam = p.camera.value; if (typeof CAMS !== 'undefined') CAMS.shot = null; VIEW.fit = 0; }   // at the base the camera is the base's: a race's page gets the property when it loads
     if (has('follow')) { CFG.follow = p.follow.value; if (typeof CAMS !== 'undefined') CAMS.shot = null; } if (has('labels')) CFG.labels = !!p.labels.value; if (has('start')) CFG.start = p.start.value;   // from the next race on
     if (has('hud')) { CFG.hud = !!p.hud.value; if (typeof HUD !== 'undefined' && HUD.el && !(typeof PADDOCK !== 'undefined' && PADDOCK.on)) HUD.el.style.display = CFG.hud ? '' : 'none'; }
     if (has('timemode')) CFG.timeMode = p.timemode.value; if (has('fixedhour')) CFG.fixedHour = p.fixedhour.value;
     if (has('manager')) CFG.manager = p.manager.value; if (has('wait')) CFG.wait = p.wait.value; if (has('volume')) { CFG.volume = p.volume.value; if (typeof SOUND !== 'undefined') SOUND.level(); }
-    if (has('taskbar') && !web) { CFG.tb = Math.max(0, +p.taskbar.value || 0); document.documentElement.style.setProperty('--tb', CFG.tb + 'px'); if (typeof HUD !== 'undefined' && HUD.el) HUD.fit(); if (typeof PADDOCK !== 'undefined' && PADDOCK.fit) PADDOCK.fit(); }   /* the HUD and the paddock fit themselves again (the review: the paddock's zoom stayed; a resize of its own set the renderer and the shadows going for nothing) */   // Windows' taskbar lies over the wallpaper: the graphics keep above it (the user); the picture stays full
+    if (has('taskbar') && we) { CFG.tb = Math.max(0, +p.taskbar.value || 0); document.documentElement.style.setProperty('--tb', CFG.tb + 'px'); if (typeof HUD !== 'undefined' && HUD.el) HUD.fit(); if (typeof PADDOCK !== 'undefined' && PADDOCK.fit) PADDOCK.fit(); }   /* the HUD and the paddock fit themselves again (the review: the paddock's zoom stayed; a resize of its own set the renderer and the shadows going for nothing) */   // Windows' taskbar lies over the wallpaper: the graphics keep above it (the user); the picture stays full
     if (has('quality')) { let was = 'auto'; try { was = localStorage.getItem('pw.quality') || 'auto'; if (was !== p.quality.value) { localStorage.setItem('pw.quality', p.quality.value); if (typeof GAME !== 'undefined' && ready) GAME.save(); location.reload(); } } catch (e) { /* no storage: the quality stays as it is */ } }
   },
-  applyGeneralProperties(p) { if (p.fps !== undefined) fpsLimit = p.fps; },
+  applyGeneralProperties(p, cached) { if (!cached) WECACHE.keep('pw.weg', p); if (p && p.fps !== undefined) fpsLimit = p.fps; },
   setPaused(v) { paused = v; }
+};
+/* Wallpaper Engine gives its properties once, when the wallpaper starts: a page loaded again (base ↔ race, an event picked, F5 in its
+   devtools) gets none (the user: the taskbar's room was lost, and the frame limit with it). So the last ones it gave are kept and given
+   again as the page starts (`apply`, from init once GAME knows the page: at the base the camera is the base's); what it sends later wins.
+   Only Wallpaper Engine's own calls are written, so a browser never has them; under automation only with ?wecache; the address wins. */
+const WECACHE = {
+  URL: { camera: 'cam', follow: 'follow', labels: 'labels', start: 'start', hud: 'hud', manager: 'manager', wait: 'wait', timemode: 'hour', fixedhour: 'hour', volume: 'volume' },
+  keep(key, p, skip = []) { if (!p) return; try { const o = JSON.parse(localStorage.getItem(key) || '{}') || {}; for (const k of Object.keys(p)) if (p[k] !== undefined && p[k] !== null && !skip.includes(k)) o[k] = p[k]; localStorage.setItem(key, JSON.stringify(o)); } catch (e) { /* no storage: lost on a reload, as before */ } },
+  get(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } },
+  apply() {
+    if (navigator.webdriver && !QS.has('wecache')) return; const u = this.get('pw.we'), g = this.get('pw.weg'), L = window.wallpaperPropertyListener;
+    if (u) { for (const k of Object.keys(u)) if (this.URL[k] && QS.has(this.URL[k])) delete u[k]; L.applyUserProperties(u, 'cache'); } if (g) L.applyGeneralProperties(g, true);
+  }
 };
 
 function init() {
@@ -32,7 +45,7 @@ function init() {
   sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = CFG.shadows; sun.shadow.mapSize.set(CFG.shadowMap, CFG.shadowMap); sun.shadow.camera.near = 1; sun.shadow.camera.far = 9000; sun.shadow.bias = SHADOW_BIAS; scene.add(sun, sun.target);
   csm = new THREE.CSMShadowNode(sun, { cascades: 3, maxFar: 4000, mode: 'practical', lightMargin: 900 }); csm.fade = true; sun.shadow.shadowNode = CARSH.init(csm); camera.layers.enable(CARS.LAYER);
 
-  const B = GAME.boot(), S = B.S, p = B.p; CFG.cars = B.ev.n;   // a race that was on goes on, on its own track; else the event picked, or a first one
+  const B = GAME.boot(), S = B.S, p = B.p; CFG.cars = B.ev.n; WECACHE.apply();   // a race that was on goes on, on its own track; else the event picked, or a first one
   const t0 = performance.now(); TRACK = TRACKGEN.build(p); const t1 = performance.now(); MAP.build(TRACK, p); const t2 = performance.now();
   if (!QS.has('az')) { if (MAP.sea) VIEW.az = MAP.sea.quay ? MAP.sea.a + 0.36 : MAP.sea.a + Math.PI + 0.45; if (MAP.city && !MAP.sea) VIEW.az = MAP.city.dir + Math.PI + 0.12; }   // the sea, the towers: behind the track
   U.low.value = MAP.lowY; SKY.init(scene, sun); TERRAIN.build(scene); TRACKMESH.build(scene, TRACK); WATER.build(scene); TOWN.build(scene); BOATS.build(scene); PITS.build(scene, TRACK); STANDS.build(scene); FENCES.build(scene, TRACK); LIGHTS.build(scene, TRACK); WEATHER.init(scene); if (B.base) { HQV.build(scene); HUD.on = false; if (!QS.has('cam')) CFG.cam = 'base'; } ACTION.begin(scene, TRACK, B.ev); if (S) try { GAME.resume(S); } catch (e) { console.warn('resume', e); try { SAVE.setAside(Date.now()); } catch (q) { } } if (B.base) PADDOCK.open(); CAMS.build(TRACK);

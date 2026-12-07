@@ -41,6 +41,9 @@ Commits and pushes only when asked (the first commit was part of the approved pl
     - Measure with `perfReport(60)` as in the sibling wallpapers; port `PERF`, `perfFlags`, `perfReport` and `GPU` from `../Motherbase/js/main.js` (the same renderer): frames avg / p95 / max,
       hitches, CPU split into steps and drawing, GPU time (`perfFlags({ gputime: true })` + reload), draw calls, triangles. In WE: Settings → General → "CEF devtools port", open it in Chrome, type it in the console.
 
+### Ideas for later (not now)
+- **Records and history** (the user, 2026-12-07: write it down, do not make it yet): each circuit's lap record, the career's numbers (wins, podiums, poles, laps led), favourite circuits — and racing a liked seed again.
+
 ### Decided with the user (2026-12-04)
 - **The loop**: base → a choice of N events → the race → results → base. Back to the base only when the race is over.
 - **Progress widens the choice, it does not make the game harder**: at first only short races come up; a better licence adds
@@ -304,6 +307,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 ## Running & testing
 - **The save out and in** (the user, 2026-12-05: as `../Motherbase`, without its Google Drive): `GAME.exportCode` (`PW1.<base64>.<sum>`), `GAME.importCode` (the present career kept as a snapshot `import.…`, the new one written with `at` = now — the time since the export is not worked out — and the page loaded on it behind the wipe, "SAVE IMPORTED"). `SAVEIO` asks first (`#ask`). The QR code holds `PW3.<digits>` (deflated, as digits) behind `SAVEIO.URL` (the hosted page): a race under way does not fit (~4.7 kB packed, a code holds ~2.9), so between races a finished race is left out (`slim`: the paddock opens over a fresh one). Where: the paddock's SERIES panel (in Wallpaper Engine the only way out: copy, QR), and the browser's settings. WE imports through the properties `savecode` / `saveqr`, each value once (`pw.prop.*`), offered when the picture is up (`SAVEIO.tick` in `step`).
 - **Settings in a browser** (the user: as the other wallpapers, without the music): `js/settings.js` feeds `applyUserProperties(p, 'web')` (so `CFG.we` stays false), keeps **only what differs from the default** in `pw.settings.v2` (v1 kept everything, so a new default never reached anybody: read once without its defaults and without the old manager 'all'); what the address names wins; left out under automation unless `?cfg`. A new property: project.json, then `python tools/gen_properties.py`; `tests/transfer.spec.js` checks the two agree and that the listener handles every key.
+- **Wallpaper Engine gives its properties once** (the user, 2026-12-07: the taskbar's room was lost after base ↔ race; F5 in its devtools did the same): a page loaded again gets no `applyUserProperties` nor `applyGeneralProperties`, so whatever the code's defaults are wins — `CFG.tb` 0 against the property's 48, the frame limit 60 against WE's own. `WECACHE` (js/main.js) keeps every property WE gives (`pw.we`; not `savecode`, `saveqr`, `quality`, which keep themselves) and the general ones (`pw.weg`), and gives them again from `init` once `GAME.boot` knows the page (at the base the camera stays the base's) as `'cache'` — Wallpaper Engine's to the listener, written nowhere; what WE sends later wins. Never in a browser (only WE's own calls write it); under automation only with `?wecache`; what the address names wins.
 - **Installed as an app in a browser** (the user, 2026-12-05, as `../Motherbase`): `appInit` (js/main.js) puts in the manifest, the touch icon, the theme colour and `sw.js` (the network first; a kept `?v=N` file never changes) — only over http(s), never in Wallpaper Engine, not under automation without `?app`; **`?app=0` in a developer's browser** (a kept `?v=N` would hide an edit). Chromium's install question: the strip's INSTALL APP (`APP.ask`).
 - Browser preview: `python -m http.server 8771` here → `/`, `/models.html` (`?m=` `&seed=`) and `/tracks.html` (`?set=seeds&from=1&n=16`). URL parameters:
   `?seed= ?len= ?elev= ?cx= ?vary= ?cars=` (what is left out is rolled from the seed), `?rating=` (0…1, the player's drivers), `?hour=`, `?biome=` (woods autumn alpine desert med coast north city riviera marina), `?weather=` (clear fair overcast rain storm fog drying), `?cam=tv|car|over|fly|at` (`?t=` seconds into the race, `?mins=` its length; `?s=` metres along the lap, `?d=`
@@ -315,7 +319,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=115`.
+  (WE's CEF caches aggressively). Current: `v=116`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

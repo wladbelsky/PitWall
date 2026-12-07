@@ -60,6 +60,17 @@ test('project.json and js/properties.js agree; every property is handled by the 
   expect(r.same, 'run tools/gen_properties.py').toBe(true); expect(r.unhandled).toEqual([]); expect(r.dup).toEqual([]);
 });
 
+/* Wallpaper Engine gives its properties once: a page loaded again (base ↔ race, a pick, F5) got none, and the taskbar's room and the frame limit were lost (the user) */
+test('the properties Wallpaper Engine gave are kept for a page loaded again; at the base the camera stays its own', async ({ wp }) => {
+  const q = '?len=3&elev=0.3&cx=0.4&hour=12&race=1&wecache';
+  await wp.boot({ query: q }); await wp.run(() => { wallpaperPropertyListener.applyUserProperties({ taskbar: { value: 60 }, camera: { value: 'over' }, labels: { value: false }, manager: { value: 'race' }, savecode: { value: '' } }); wallpaperPropertyListener.applyGeneralProperties({ fps: 30 }); });
+  await wp.boot({ query: q });
+  const r = await wp.run(() => { const was = [CFG.cam, GAME.mode]; CFG.cam = 'base'; GAME.mode = 'base'; WECACHE.apply(); const base = CFG.cam; [CFG.cam, GAME.mode] = was;
+    return { tb: CFG.tb, css: getComputedStyle(document.documentElement).getPropertyValue('--tb').trim(), cam: CFG.cam, labels: CFG.labels, manager: CFG.manager, fps: fpsLimit, we: CFG.we, code: 'savecode' in JSON.parse(localStorage.getItem('pw.we')), base }; });
+  expect(r).toEqual({ tb: 60, css: '60px', cam: 'over', labels: false, manager: 'race', fps: 30, we: true, code: false, base: 'base' });
+  await wp.boot({ query: q.replace('&wecache', '') }); expect(await wp.run(() => [CFG.tb, fpsLimit])).toEqual([0, 60]);   // under automation without ?wecache nothing is given again
+});
+
 test('in a browser the settings list every property, feed the same listener, keep what is set; the address wins', async ({ wp }) => {
   await wp.boot({ we: false, query: '?cam=over&hour=12&cfg' });
   const r = await wp.run(() => {

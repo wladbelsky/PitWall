@@ -36,7 +36,7 @@ const SKY = {
 };
 
 const WEATHER = {
-  kind: 'clear', auto: true, R: null, left: 0, cur: Object.assign({}, WX.clear), tgt: WX.clear, wet: 0, line: 0, flash: 0, mesh: null, off: null, box: [44, 26, 44],
+  kind: 'clear', auto: true, R: null, snap: false, left: 0, cur: Object.assign({}, WX.clear), tgt: WX.clear, wet: 0, line: 0, flash: 0, mesh: null, off: null, box: [44, 26, 44],
   set(kind, now) { this.kind = kind; this.tgt = WX[kind]; if (now) { Object.assign(this.cur, this.tgt); if (this.cur.rain) { this.wet = 1; this.line = 0; } } },
   pick() { const w = MAP.B.wx; let t = Math.random() * Object.values(w).reduce((a, b) => a + b, 0); for (const k in w) if ((t -= w[k]) <= 0) return k; return 'clear'; },
   init(scene) {
@@ -45,8 +45,9 @@ const WEATHER = {
     if (QS.has('wet')) this.wet = parseFloat(QS.get('wet'));
   },
   update(dt) {
-    /* a race met for the first time (a page loaded, the next race) or after a jump in time (R cleared) is taken as it is, at once: what init rolled eased out over a minute, rain under a clear sky (the user) */
-    const R = typeof ACTION !== 'undefined' && ACTION.R; if (R) { if (R !== this.R) { this.R = R; this.set(R.w.kind, true); } else if (R.w.kind !== this.kind) this.set(R.w.kind); this.wet = R.w.wet; this.line = R.w.line; this.auto = false; }   // the race has its own sky
+    /* the page's first race, or one after a minute and more away (`snap`, GAME.catchUp: an ease would have ended by then), is taken as it is, at once: what
+       init rolled eased out over a minute, rain under a clear sky (the user). A race begun again on the screen, a short pause: the sky eases as ever */
+    const R = typeof ACTION !== 'undefined' && ACTION.R; if (R) { if (R !== this.R || this.snap) { this.set(R.w.kind, !this.R || this.snap); this.R = R; this.snap = false; } else if (R.w.kind !== this.kind) this.set(R.w.kind); this.wet = R.w.wet; this.line = R.w.line; this.auto = false; }   // the race has its own sky
     if (this.auto && (this.left -= dt) <= 0) { this.set(this.pick()); this.left = lerp(300, 840, Math.random()); }
     const c = this.cur, k = 1 - Math.exp(-dt / 14); for (const i in c) c[i] += (this.tgt[i] - c[i]) * k;
     const r = c.rain > 0.05; if (!R) { this.wet = clamp(this.wet + dt * (r ? c.rain / WET_T : -(0.4 + c.sun) / DRY_T), 0, 1); this.line = clamp(this.line + dt * (r ? -c.rain / 60 : (0.4 + c.sun) / LINE_T), 0, 1); }

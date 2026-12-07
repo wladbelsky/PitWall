@@ -9,7 +9,7 @@
    R.ev: what happened, newest last: { t, k, a, b, s } — pass touch spin off hit part out pit fcy sc in green start end.                          */
 const TIE_W = 8;   // rad/s: how fast a car's tie to the line's movement follows what it should be (RACE.race)
 const RACE = {
-  dt: 0.04, PARTS: { front: 1, rear: 2, wing: 3, wheel: 4 },   // parts are the bits of `off` (CARS.PART); wheels 4 … 7: front right, front left, rear right, rear left
+  dt: 0.04, GRIP: 32, PARTS: { front: 1, rear: 2, wing: 3, wheel: 4 },   // parts are the bits of `off` (CARS.PART); wheels 4 … 7: front right, front left, rear right, rear left
   K: { slip: 1, spin: 0.55, hit: 0.5 },                             // how often drivers make mistakes: ×1 a lively race
   rnd(R) { let s = R.r = (R.r + 0x6D2B79F5) | 0, t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; },
   say(R, k, a, b, s) { R.ev.push({ t: R.t, k, a: a ? a.i : -1, b: b ? b.i : -1, s: s === undefined ? a ? a.s : 0 : s }); if (R.ev.length > 120) R.ev.shift(); },
@@ -78,8 +78,14 @@ const RACE = {
      and more behind it, then jerked after it and over the kerb on to the grass) */
   /* (the step by the mean of the speed across before and after it: by the new one alone a car fell 7 cm a step behind a line that bends as
      in a tight chicane, a metre in all, and took another, sharper way through) */
-  steer(c, dt, r, r1, r2, A, k = 2.1) { const m = Math.max(0.3 * c.v + 0.25, Math.min(Math.abs(r1) * 1.1 + 0.25, 0.8 * c.v), Math.min(Math.abs(c.u) - 14 * dt, 0.8 * c.v + 0.25), c.wait > 0 && c.v < 4 ? 0.9 : 0);   // (a limit that falls — the car leaves the line for a rival — takes the speed across down at 14 m/s², not at once; never more than the car's speed allows: one that stopped kept moving sideways)
-    const u0 = c.u; c.u = clamp(c.u + (r2 + clamp(k * k * (r - c.o) + 2 * k * (r1 - c.u), -A, A)) * dt, -m, m); c.o += (u0 + c.u) / 2 * dt; c.h = lerp(c.h || 0, Math.asin(clamp(c.u / Math.max(c.v, 2.5), -0.9, 0.9)), 1 - Math.pow(0.5, dt / this.dt)); },
+  /* fr, g: how fast the road's frame turns under the car (rad/s) and the grip there. The way the car goes in the world turns no faster than
+     GRIP m/s² across allows (the user: in a tight chicane cars turned 90° at once): a car that holds its place on the road — making for a
+     place of its own, or kept off the line — went round on the road's own radius less its offset, 6 m at 100 km/h on the inside of a corner of
+     13, 100 m/s² and more. Now it goes on straighter and the road moves under it, as a car would; the line itself needs at most ~28 */
+  steer(c, dt, r, r1, r2, A, k = 2.1, fr, g = 1) { const m = Math.max(0.3 * c.v + 0.25, Math.min(Math.abs(r1) * 1.1 + 0.25, 0.8 * c.v), Math.min(Math.abs(c.u) - 14 * dt, 0.8 * c.v + 0.25), c.wait > 0 && c.v < 4 ? 0.9 : 0);   // (a limit that falls — the car leaves the line for a rival — takes the speed across down at 14 m/s², not at once; never more than the car's speed allows: one that stopped kept moving sideways)
+    const u0 = c.u; c.u = clamp(c.u + (r2 + clamp(k * k * (r - c.o) + 2 * k * (r1 - c.u), -A, A)) * dt, -m, m);
+    if (fr !== undefined && c.v > 5) { const v = c.v, O = this.GRIP * g / v, F = 1.12, f0 = Math.asin(clamp(u0 / v, -0.9, 0.9)); c.u = clamp(c.u, v * Math.sin(clamp(f0 - (O + fr) * dt, -F, F)), v * Math.sin(clamp(f0 + (O - fr) * dt, -F, F))); }   // (angles within asin 0.9 both: the bounds within 0.9 rad cut a car crossing fast to 0.78 of its speed in a step; and not at a crawl, where the angle means nothing — one stopped to go round a wreck could not stop moving sideways)
+    c.o += (u0 + c.u) / 2 * dt; c.h = lerp(c.h || 0, Math.asin(clamp(c.u / Math.max(c.v, 2.5), -0.9, 0.9)), 1 - Math.pow(0.5, dt / this.dt)); },
   race(R, c, dt) {
     const T = R.T, Q = T.race, i = c.k, L = T.L, w = T.w[i] / 2, line = this.at(T, T.line, c.s), K = T.K[i], yellow = R.flag === 'sc' || R.flag === 'in' || R.flag === 'fcy', calm = yellow || R.flag === 'end' || R.flag === 'grid' || c.sc, vp = lerp(this.at(T, T.v, c.s), this.at(T, Q.vw, c.s), R.wet);
     // how fast: the profile, the driver, the day; off the line the corner is tighter
@@ -137,7 +143,7 @@ const RACE = {
     for (let q = 0; q < n; q++) {
       const al = Math.sqrt(Math.max(c.v * c.v - c.u * c.u, 0.3 * c.v * c.v)) / Math.max(0.5, 1 - this.at(T, T.k, c.s) * c.o), al0 = c.al || al; c.al = al; c.p += al * h; this.fix(R, c);
       let r1 = 0, r2 = 0, tq = tie; if (c.to === null) { const sl = this.at(T, Q.slope, c.s), w = TIE_W; if (c.tie === undefined) { c.tie = tie; c.tr = 0; } c.tr += (w * w * (tie - c.tie) - 2 * w * c.tr) * h; c.tie = clamp(c.tie + c.tr * h, 0, 1); if (c.tie === 0 || c.tie === 1) c.tr = 0; tq = up === (sl > 0) ? Math.min(c.tie, tie) : c.tie; r1 = sl * al * tq + (1 - tq) * (up ? hiU : loU); r2 = (this.at(T, Q.bend, c.s) * al * al + sl * clamp((al - al0) / h, -150, 150)) * tq + sl * al * c.tr; const l1 = this.at(T, T.line, c.s); want += (l1 - ln) * tq; ln = l1; } else { c.tie = 0; c.tr = 0; }
-      this.steer(c, h, want, r1, r2, A, beside ? 2.8 : 2.1);
+      this.steer(c, h, want, r1, r2, A, beside ? 2.8 : 2.1, this.at(T, T.k, c.s) * al, g);
     }
     this.lapped(R, c, was); if (c.mode !== 'race') return;
     c.st = lerp(c.st, clamp(T.K[c.k] * 2.8 + (c.v > 3 ? clamp(want - c.o, -1, 1) * 0.02 : 0), -0.5, 0.5), 0.35); c.ay = c.v * c.v * T.K[c.k]; this.pose(R, c); this.head(R, c); c.surf = Math.abs(c.o) > w + 0.6 + (c.o > 0 ? kr : kl) ? 1 : 0;
@@ -252,8 +258,10 @@ const RACE = {
   },
 
   /* ---- the pits ---- */
-  /* where a car in the pit lane drives: the lane's middle, and to its own place before the garages */
-  lane(R, c, ss) { const T = R.T, P = T.pit, b = this.box(R, c), A = smoothstep(b - 21, b - 4, ss) * smoothstep(b + 22, b + 4, ss), to = this.parked(c) ? this.park(R, c)[1] : c.call && (c.call.show || c.call.shown) ? this.SHOW : 16; return P.side * (this.at(T, T.w, ss) / 2 + (to === null ? TRACKGEN.pitLane(T, ss) : lerp(TRACKGEN.pitLane(T, ss), to, A))); },
+  /* where a car in the pit lane drives: the lane's middle, and to its own place before the garages — in from 11 m before it to 3 (so that it comes in
+     beside one standing out in the lane, the paint's), out over the first 11 (the user: a chain of cars waiting for the teams ahead to finish. Teams' garages are 12–18 m apart, and in over 21 m, out over 22 a car
+     drove through the place of the garage before or after its own: one standing there held it, and the next behind it, and so on) */
+  lane(R, c, ss) { const T = R.T, P = T.pit, b = this.box(R, c), A = smoothstep(b - 11, b - 3, ss) * smoothstep(b + 11, b + 1, ss), to = this.parked(c) ? this.park(R, c)[1] : c.call && (c.call.show || c.call.shown) ? this.SHOW : 16; return P.side * (this.at(T, T.w, ss) / 2 + (to === null ? TRACKGEN.pitLane(T, ss) : lerp(TRACKGEN.pitLane(T, ss), to, A))); },
   /* after the flag the cars park as they come into the pit lane (slot: the order they came in): before the garages from the far end, then
      in the lane itself, one behind another — a car never passes one that stands (the garages are 6 m apart: two of a team will not fit
      before their own). [s, o from the track's edge, or null: the lane's middle] */
@@ -277,8 +285,12 @@ const RACE = {
     const T = R.T, P = T.pit, b = this.box(R, c), lim = 20; let vt = 46, vmax = 1e9; const ss = c.ss, inn = P.s0 - 24, out = P.s1 + 24; if (ss < inn) vt = Math.min(vt, Math.sqrt(lim * lim + 2 * 7 * (inn - ss))); else if (ss < out) vt = lim; if (ss < P.a0 + P.t) vt = Math.min(vt, 27); if (ss > P.a1 - P.t - 20) vt = Math.min(vt, 30);
     if (!c.pit) { const g = b - ss; if (g < 0.25) { c.v = 0; c.pit = c.call && c.call.park ? 3 : 1; c.stop = 0; } else vt = Math.min(vt, Math.sqrt(2 * (g < 24 ? 2.6 : 5) * g) + 0.15); }
     if (c.pit === 3) { c.v = 0; return; }   // parked after the flag: a state of its own, not an endless stop (no jacks, no crew, no pit shot)
-    if (c.pit === 1) { c.v = 0; c.stop += dt; if (c.sc) { if (!c.out) return; } else if (c.stop < c.hold) return; if (R.all.some(e => e !== c && e.mode === 'pit' && e.v > 2 && ss - e.ss > -3 && ss - e.ss < 24)) return; c.pit = 2; if (!c.sc) SIM.serve(R, c); }
-    for (const e of R.all) if (e !== c && e.mode === 'pit' && e.ss > ss && Math.abs(e.o - c.o) < 2.6) { const g = e.ss - ss - 6.4; vmax = Math.min(vmax, g > 0 ? Math.sqrt(e.v * e.v + 2 * 5 * g) : 0); }
+    if (c.pit === 1) { c.v = 0; c.stop += dt; if (c.sc) { if (!c.out) return; } else if (c.stop < c.hold) return; if (R.all.some(e => e !== c && e.mode === 'pit' && e.v > 2 && ss - e.ss > -3 && ss - e.ss < 24 && (e.pit === 2 || this.box(R, e) > ss + 2))) return;   /* it gives way to a car that will go by, not to one that stops before it */ c.pit = 2; if (!c.sc) SIM.serve(R, c); }
+    // a car ahead is in the way if this one will be level with it when it gets there (its own way, `lane`): out of a garage it stood level with
+    // the one in the next garage, and waited for it. One standing in its place stays there; one moving is in the way where it is or where it
+    // goes (4 m on): a car coming out of its garage and one going into the next cross each other
+    for (const e of R.all) { if (e === c || e.mode !== 'pit' || e.ss <= ss) continue; const pc = e.ss - 4.6 > ss ? this.lane(R, c, e.ss - 4.6) : c.o, still = e.v < 0.1 && (e.pit === 1 || e.pit === 3), pe = still ? e.o : this.lane(R, e, e.ss + 4);
+      if (Math.abs(pc - e.o) < 2.6 || !still && (Math.abs(c.o - e.o) < 2.6 || Math.abs(pc - pe) < 2.6 || Math.abs(c.o - pe) < 2.6)) { const g = e.ss - ss - 6.4; vmax = Math.min(vmax, g > 0 ? Math.sqrt(e.v * e.v + 2 * 5 * g) : 0); } }
     if (!c.pit && this.parked(c) && vmax < 0.3 && c.v < 0.2) { c.pit = 3; c.stop = 0; }   // held in a queue past the places there are: it parks where it is
     const v0 = c.v, tgt = Math.min(vt, vmax), was = c.p; c.v = tgt > c.v ? Math.min(tgt, c.v + 4.5 * dt) : Math.max(tgt, c.v - 11 * dt); c.ax = (c.v - v0) / dt; c.brk = c.ax < -1.5 ? 1 : 0; c.p += c.v * dt; this.fix(R, c); const h0 = c.h || 0; const l0 = this.lane(R, c, c.ss - 2), l1 = this.lane(R, c, c.ss), l2 = this.lane(R, c, c.ss + 2); this.steer(c, dt, l1, (l2 - l0) / 4 * c.v, (l2 - 2 * l1 + l0) / 4 * c.v * c.v, 9, 3.2); c.ay = 0; c.surf = 0;
     c.st = clamp((c.h - h0) * 12, -0.4, 0.4); this.pose(R, c); this.lapped(R, c, was); if (c.ss > P.a1 && c.pit === 2) { this.join(R, c, c.u); c.wait = 5; if (c.sc) c.on = 1; }

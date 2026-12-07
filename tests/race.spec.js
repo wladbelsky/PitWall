@@ -43,6 +43,22 @@ test('a car alone turns smoothly: no jolt in its heading, in tight chicanes too'
   } finally { RACE.dare = dare; }
   expect(kinks / n).toBeLessThan(0.0003);
 });
+/* the user, 2026-12-07 (seed 65575, a tight chicane): a car turned 90° at once. One that held its place on the road went round on the road's own
+   radius less its offset, 6 m at 100 km/h. The way a car goes in the world turns as fast as grip allows (RACE.GRIP) and no faster. Measured
+   once over twelve circuits (ten minutes each): steps over 60 m/s² across 596 → 35 (what is left: contacts), turning faster than 200°/s 66 → 0.
+   Here three of them, the user's among them: over 60 m/s² was ~1 step in 10 000 before (0.011 %), the bound is half of one in 10 000 */
+test('a car turns no faster than its grip allows, in a tight chicane too', () => {
+  test.setTimeout(120000); let steps = 0, hard = 0, yaw = 0;
+  for (const p of [TRACKGEN.roll(3), TRACKGEN.roll(5), { seed: 65575, biome: 'marina', len: 5.79, elev: 0.73, cx: 0.83, vary: 0.45 }]) {
+    const T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(p.seed, 26, [0.4, 0.4]), { seed: p.seed, mins: 10 }), H = new Map();
+    while (!R.over && R.t < 900) { RACE.step(R); for (const c of R.cars) {
+      if (c.mode !== 'race' || R.t < R.go + 20) { H.delete(c.i); continue; } const h = H.get(c.i) || []; h.push([c.x, c.z, c.a]); if (h.length > 3) h.shift(); H.set(c.i, h); if (h.length < 3) continue;
+      const [a, b, d] = h, v = Math.hypot(d[0] - b[0], d[1] - b[1]) / RACE.dt; if (v < 3) continue; steps++;
+      if (Math.abs(angleWrap(Math.atan2(d[1] - b[1], d[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]))) / RACE.dt * v > 60) hard++; if (Math.abs(angleWrap(d[2] - b[2])) / RACE.dt > 200 * Math.PI / 180) yaw++;
+    } }
+  }
+  expect(hard / steps, 'over 60 m/s² across').toBeLessThan(0.00005); expect(yaw, 'turning faster than 200°/s').toBeLessThanOrEqual(2);
+});
 /* the user, 2026-12-06: crashes — "let us bring survival to 90 %". Ten minutes on six circuits without a driver's mistake: the cars that come
    through with no part lost and no stop. 96 % with the line before it cut the corners, 78 % then (the car behind did not see the one it would
    meet on the line as it braked; the line pulled cars into the one beside them), 94 % now; the passes stay */
@@ -52,6 +68,19 @@ test('without mistakes nine cars in ten come through a race undamaged, and they 
     for (const seed of [3, 5, 14, 21, 27, 33]) { const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), { seed, mins: 20 }); for (let i = 0; i < 600 / RACE.dt; i++) RACE.step(R); for (const c of R.cars) { cars++; if (c.mode === 'race' && !c.stops && !c.off) clean++; } }
   } finally { RACE.K = K; RACE.alarm = alarm; RACE.say = say; }
   expect(clean / cars).toBeGreaterThanOrEqual(0.9); expect(passes).toBeGreaterThan(200);
+});
+/* the user, 2026-12-07: in the pit lane a chain of cars waited for the teams ahead to finish. Teams' garages are 12–18 m apart, and a car went in
+   over 21 m and out over 22, through the place of the garage before or after its own, and was held by a car standing there. Forty minutes on
+   eight circuits with a safety car early (everybody comes in at once): standing in the lane outside the stop itself 16.5 s a visit → 4.5, the
+   lane 61 s → 50, cars inside one another 2448 steps → 124. Here three of them */
+test('in the pit lane nobody waits for the garage next door', () => {
+  test.setTimeout(180000); let visits = 0, wait = 0, over = 0;
+  for (const seed of [3, 5, 14]) {
+    const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), { seed, mins: 40 }), V = new Map(); let sc = false;
+    while (!R.over && R.t < 40 * 60 + 600) { RACE.step(R); if (!sc && R.t > R.go + 300) { sc = true; R.flag = 'sc'; R.scT = R.t; R.clearT = R.t + 60; R.sc.out = false; }
+      for (const c of R.cars) { if (c.mode === 'pit' && !(c.call && c.call.park)) { V.set(c.i, (V.get(c.i) || 0) + (c.pit !== 1 && c.v < 0.5 ? RACE.dt : 0)); if (R.cars.some(e => e !== c && e.mode === 'pit' && Math.abs(e.ss - c.ss) < 3.5 && Math.abs(e.o - c.o) < 1.6)) over++; } else if (V.has(c.i)) { visits++; wait += V.get(c.i); V.delete(c.i); } } }
+  }
+  expect(visits).toBeGreaterThan(40); expect(wait / visits, 's standing in the lane a visit').toBeLessThan(8); expect(over / visits, 'steps inside another car a visit').toBeLessThan(2);
 });
 /* repairs are not left to luck (the review: a short race may have no wreck at all): a car hurt mid-race comes in, is mended, goes on */
 test('a car badly hurt comes in for repairs', () => {

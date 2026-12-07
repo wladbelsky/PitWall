@@ -13,11 +13,14 @@ test('a wet track dries, the racing line first', async ({ wp }) => {
   const r = await wp.run(() => { const R = ACTION.R, go = s => { for (let i = 0; i < s * 5; i++) { SIM.weather(R, 0.2); WEATHER.update(0.2); } return [WEATHER.wet, WEATHER.line]; }; const a = go(60); R.w.plan = [[0, 'clear']]; return [a, go(150), go(900), WEATHER.kind]; });   // the race has its own sky; what is seen follows it
   expect(r[0]).toEqual([1, 0]); expect(r[1][0]).toBeGreaterThan(0.4); expect(r[1][1]).toBeGreaterThan(0.5); expect(r[2]).toEqual([0, 1]); expect(r[3]).toBe('clear');
 });
-/* what the page rolled before the race was there is not seen: a new race and a jump in time take the race's sky at once (the user: rain under "clear") */
+/* what the page rolled before the race was there is not seen: the page's first race and a minute and more away take the race's sky at once (the user:
+   rain under "clear"); a race begun again on the screen and a short pause ease into it, as ever (the review: the sky changed in a frame) */
 test("the sky is the race's from the first frame", async ({ wp }) => {
   await wp.boot({ query: '?seed=9&len=2.4&elev=0.3&cx=0.5&weather=clear&hour=14' });
-  const r = await wp.run(() => { const look = () => { WEATHER.update(0.02); const R = ACTION.R; return [R.w.kind, WEATHER.kind, +Math.abs(WEATHER.cur.rain - WX[R.w.kind].rain).toFixed(3), WEATHER.mesh.visible]; }; WEATHER.set('storm', true); ACTION.restart(); const a = look(); WEATHER.set('storm', true); GAME.catchUp(120); return [a, look()]; });
-  for (const x of r) { expect(x[0]).toBe('clear'); expect(x[1]).toBe('clear'); expect(x[2]).toBeLessThan(0.01); expect(x[3]).toBe(false); }
+  const r = await wp.run(() => { const look = () => { WEATHER.update(0.02); const R = ACTION.R; return [R.w.kind, WEATHER.kind, +Math.abs(WEATHER.cur.rain - WX[R.w.kind].rain).toFixed(3), WEATHER.mesh.visible]; }, storm = () => WEATHER.set('storm', true);
+    storm(); WEATHER.R = null; const first = look(); storm(); ACTION.restart(); const again = look(); storm(); GAME.catchUp(4); const pause = look(); storm(); GAME.catchUp(120); return { first, again, pause, away: look() }; });
+  for (const x of [r.first, r.away]) { expect(x[0]).toBe('clear'); expect(x[1]).toBe('clear'); expect(x[2]).toBeLessThan(0.01); expect(x[3]).toBe(false); }
+  for (const x of [r.again, r.pause]) { expect(x[0]).toBe('clear'); expect(x[1]).toBe('clear'); expect(x[2]).toBeGreaterThan(0.5); expect(x[3]).toBe(true); }
 });
 test('a race runs on the screen, and after its end the next one begins', async ({ wp }) => {
   await wp.boot({ query: '?seed=5&len=3&elev=0.3&cx=0.4&hour=14&cam=tv&mins=1&t=20' }); const r = await wp.run(() => { const at = CARS.list.map(v => v.x); for (let i = 0; i < 60; i++) step(0.05); const moved = CARS.list.filter((v, i) => Math.abs(v.x - at[i]) > 3).length, R = ACTION.R; ACTION.rate = 8; for (let i = 0; i < 4000 && ACTION.R === R; i++) { step(0.05); placeCamera(0.05); } return { moved, over: R.over, next: ACTION.R !== R && ACTION.R.flag, win: R.win }; });

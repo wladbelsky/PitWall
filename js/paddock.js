@@ -92,9 +92,9 @@ const PADDOCK = {
       + `<div class="col mk"><div class="h">AVAILABLE</div><div class="sub">New faces after every race</div>${t.market.map((p, i) => this.person(t, p, i)).join('')}</div></div><div class="foot">Wages <b>${CAREER.money(PEOPLE.wages(t))}</b> a day · paid race by race</div>`;
   },
 
+  /* the race's money in one line: what came in less wages and the entry fee — the sum the log and "while you were away" keep (GAME.line) */
+  net(s, ev, M) { const v = GAME.line(ev, s).sum; return `<div class="sum${v < 0 ? ' neg' : ''}"><span>Total</span><b>${v > 0 ? '+' : ''}${M(v)}</b></div>`; },
   /* what happened while the wallpaper was off, in a line */
-  /* the race's money in one line: what came in less wages and the entry fee */
-  net(s, ev, M) { const v = s.prize + s.pay + s.bonus.reduce((a, b) => a + b.sum, 0) + (s.season || 0) - (s.wages || 0) - (ev.paid || 0); return `<div class="sum${v < 0 ? ' neg' : ''}"><span>Total</span><b>${v > 0 ? '+' : ''}${M(v)}</b></div>`; },
   away() { const L = GAME.log; if (!L || !L.races.length || L.s < AWAY_MIN) return ''; const m = L.races.reduce((a, r) => a + r.sum, 0), p = L.races.reduce((a, r) => a + r.rep, 0); return `<span class="aw">While you were away (${CAREER.when(L.s)}): ${L.races.length} ${L.races.length === 1 ? 'event' : 'events'} · <b class="${m >= 0 ? 'ok' : 'no'}">${CAREER.money(m)}</b> · reputation +${p}</span>`; },
 
   /* ---- the base: a label over every building, a card for each ---- */

@@ -75,7 +75,7 @@ const GAME = {
         if (r <= 0) this.homeT = -r;
         else { this.homeT = 0; r -= this.waitT; if (r <= 0) this.waitT = -r; else { this.catching = false; if (this.chain(r, races, all)) return; this.waitT = this.T(); } }
       }
-      this.catching = false; CAMS.shot = null; WEATHER.R = null;
+      this.catching = false; CAMS.shot = null; if (s >= 60) WEATHER.snap = true;
     }
     if (races.length) this.log = { s: all, races };   // the paddock says it too, when it is open
     if (typeof HUD !== 'undefined' && (s > 1 || races.length)) HUD.missed(all, was, ACTION.R, races);

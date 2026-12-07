@@ -11,7 +11,7 @@
    building (the user: a long lens over the track labelled cars behind trees and houses; `hidden`, each car five times a second). DOM over the canvas, laid out every frame after the camera (placeCamera); the text written only when it changes. A label
    no longer wanted fades out, its element kept for the next car. */
 const LABELS = {
-  el: null, items: [], MAX: 4, LIFT: 44, SEE: 1, STAY: 1.2, _v: new V3(), want: [], walls: [], wT: 0,
+  el: null, items: [], MAX: 4, LIFT: 44, SEE: 1, STAY: 1.2, LOST: 0.3, _v: new V3(), want: [], walls: [], wT: 0,
   /* the HUD's panels, read four times a second (the radio grows and shrinks) */
   readWalls(dt) { if ((this.wT -= dt) > 0) return; this.wT = 0.25; this.walls.length = 0; const h = document.getElementById('hud'); if (!h) return; for (const e of h.querySelectorAll('.top, .tower, .map, .radio, .mine, .pop, .lights')) { const r = e.getBoundingClientRect(); if (r.width > 2 && r.height > 2) this.walls.push({ x0: r.left - 5, y0: r.top - 5, x1: r.right + 5, y1: r.bottom + 5 }); } },
   wall(x, y, w, h) { return this.walls.find(r => x < r.x1 && r.x0 < x + w && y < r.y1 && r.y0 < y + h); },
@@ -49,27 +49,35 @@ const LABELS = {
   /* the ink on a colour as the number plates have it (GARAGE.ink); '#888' is '#888888' */
   ink(hex) { const h = hex.length === 4 ? hex.replace(/[0-9a-f]/gi, d => d + d) : hex; return '#' + GARAGE.ink(parseInt(h.slice(1), 16)).toString(16).padStart(6, '0'); },
   on() { const R = ACTION.R, over = CFG.cam === 'over'; return !!(R && HUD.on && CFG.hud && !(typeof PADDOCK !== 'undefined' && PADDOCK.on) && GAME.mode !== 'base' && (over || CFG.labels && (CFG.cam === 'tv' || CFG.cam === 'heli' || CFG.cam === 'car'))); },
+  /* where a car is on the screen, if it can be labelled there: in the picture, not a speck, not under a panel, not hidden */
+  spot(v, dt, W, H, cam, over, f) {
+    const c = v.c; if (!c || v.gone || c.sc || c.mode === 'out' || c.mode === 'gone' || v.x === undefined || over && !c.mine) return null;
+    const p = this._v.set(v.x, v.y + (over ? 1 : 1.5), v.z).project(camera); if (p.z >= 1 || Math.abs(p.x) > 1.02 || Math.abs(p.y) > 1.02) return null;
+    const d = Math.hypot(v.x - cam.x, v.y - cam.y, v.z - cam.z), px = 4.6 * f / Math.max(d, 1); if (!over && px < 30) return null;   // a car of fewer pixels than this is a speck: no label
+    const x = (p.x + 1) / 2 * W, y = (1 - p.y) / 2 * H; if (this.wall(x - 3, y - 3, 6, 6)) return null;   // under a panel: no label
+    if (!over) { if (!((v.visT -= dt) > 0)) { v.visT = 0.2; v.vis = !this.hidden(v.x, v.y + 0.9, v.z); } if (!v.vis) return null; }   // behind the land, a tree, a building: none either
+    return { v, c, x, y, d, first: 0 };
+  },
   /* which cars, where on the screen. A car is labelled once it has been in the shot SEE s and, by how it crosses the screen, will stay in it STAY s
-     more (the user: at a crash every car going past got a label that was gone at once); the one the camera follows at once, the overview's always */
+     more (the user: at a crash every car going past got a label that was gone at once); the one the camera follows at once, the overview's always.
+     Out of it for a moment (a trunk, a panel's edge: under LOST s) a car keeps its count, and its label, faded, comes back at once. A new shot, a
+     new camera, the labels off for a while: everybody counts again. A frame of no time (a resize) moves nothing on */
   pick(dt = 0) {
     const W = innerWidth, H = innerHeight, cam = camera.position, over = CFG.cam === 'over', f = H / (2 * Math.tan(camera.fov / 2 * DEG)), S = typeof CAMS !== 'undefined' && CAMS.shot, out = this.want; out.length = 0;
-    const cut = S !== this.pickShot; this.pickShot = S;
+    const cut = S !== this.pickShot || CFG.cam !== this.pickCam || this.stale; this.pickShot = S; this.pickCam = CFG.cam; this.stale = false;
     for (const v of CARS.list) {
-      const was = cut ? 0 : v.seeT || 0; v.seeT = 0; const c = v.c; if (!c || v.gone || c.sc || c.mode === 'out' || c.mode === 'gone' || v.x === undefined || over && !c.mine) continue;
-      const p = this._v.set(v.x, v.y + (over ? 1 : 1.5), v.z).project(camera); if (p.z >= 1 || Math.abs(p.x) > 1.02 || Math.abs(p.y) > 1.02) continue;
-      const d = Math.hypot(v.x - cam.x, v.y - cam.y, v.z - cam.z), px = 4.6 * f / Math.max(d, 1); if (!over && px < 30) continue;   // a car of fewer pixels than this is a speck: no label
-      const x = (p.x + 1) / 2 * W, y = (1 - p.y) / 2 * H; if (this.wall(x - 3, y - 3, 6, 6)) continue;   // under a panel: no label
-      if (!over) { if (!((v.visT -= dt) > 0)) { v.visT = 0.2; v.vis = !this.hidden(v.x, v.y + 0.9, v.z); } if (!v.vis) continue; }   // behind the land, a tree, a building: none either
-      const first = S && S.v === v ? 1 : 0, k = 1 - Math.exp(-dt * 8); v.seeT = was + dt;
-      if (was > 0 && dt > 0) { v.svx += ((x - v.sx) / dt - v.svx) * k; v.svy += ((y - v.sy) / dt - v.svy) * k; } else v.svx = v.svy = 0; v.sx = x; v.sy = y;   // its speed across the screen, px/s
-      if (!over && !first && !this.items.some(q => q.car === v.i && !q.off)) { const lx = v.svx > 0 ? (W - x) / v.svx : v.svx < 0 ? -x / v.svx : 1e9, ly = v.svy > 0 ? (H - y) / v.svy : v.svy < 0 ? -y / v.svy : 1e9; if (v.seeT < this.SEE || Math.min(lx, ly) < this.STAY) continue; }
-      out.push({ v, c, x, y, d, first });
+      if (cut) { v.seeT = v.lostT = 0; v.sx = undefined; }
+      const a = this.spot(v, dt, W, H, cam, over, f); if (!a) { if ((v.lostT = (v.lostT || 0) + dt) > this.LOST) { v.seeT = 0; v.sx = undefined; } continue; }
+      v.lostT = 0; a.first = S && S.v === v ? 1 : 0;
+      if (dt > 0) { const k = 1 - Math.exp(-dt * 8); if (v.sx !== undefined) { v.svx += ((a.x - v.sx) / dt - v.svx) * k; v.svy += ((a.y - v.sy) / dt - v.svy) * k; } else v.svx = v.svy = 0; v.seeT = (v.seeT || 0) + dt; } v.sx = a.x; v.sy = a.y;   // its speed across the screen, px/s
+      if (!over && !a.first && !this.items.some(q => q.car === v.i)) { const lx = v.svx > 0 ? (W - a.x) / v.svx : v.svx < 0 ? -a.x / v.svx : 1e9, ly = v.svy > 0 ? (H - a.y) / v.svy : v.svy < 0 ? -a.y / v.svy : 1e9; if (v.seeT < this.SEE || Math.min(lx, ly) < this.STAY) continue; }
+      out.push(a);
     }
     out.sort((a, b) => b.first - a.first || a.d - b.d); const max = document.body.classList.contains('phone') ? this.MAX - 1 : this.MAX; if (!over && out.length > max) out.length = max; return out;
   },
   update(dt = 0) {
     const show = this.on(); if (!this.el) { if (!show) return; this.build(); } if (show) this.readWalls(dt || 1);
-    const P = show ? this.pick(dt) : [], W = innerWidth, H = innerHeight, ph = document.body.classList.contains('phone'), top = ph ? 70 : 52, lift = ph ? 30 : this.LIFT, far = Math.min(W, H) * 0.2 + 40;
+    if (!show) this.stale = true; const P = show ? this.pick(dt) : [], W = innerWidth, H = innerHeight, ph = document.body.classList.contains('phone'), top = ph ? 70 : 52, lift = ph ? 30 : this.LIFT, far = Math.min(W, H) * 0.2 + 40;
     const S = typeof CAMS !== 'undefined' && CAMS.shot, cut = S !== this.shotWas || CFG.cam !== this.camWas; this.shotWas = S; this.camWas = CFG.cam;
     for (const q of this.items) q.used = false;
     const L = P.map(a => { const o = this.item(a.v.i), c = a.c; o.used = true; o.idle = 0; o.a = a;

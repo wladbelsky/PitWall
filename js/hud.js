@@ -26,7 +26,7 @@ const HUD = {
     beatRival: ['That is {rival} behind us now — {p}', 'Past {rival}! {p}, {d}', '{d}, you have got {rival} — {p}. Keep them behind', '{rival} behind you, {d}. {p}, well done'],
     passed: ['{o} is through, {p} now', '{d}, {o} got by — {p}. Stay with them', 'Lost one to {o}, {p}. Head down, {d}', '{o} is past, {d}. {p} — let us get it back'],
     swap: ['{n} and {m} swap places — {n} now {p}', 'Our cars change places: {n} ahead, {p}', '{n} gets by {m} for {p}. Clean racing, both of you', 'Easy, you two — {n} through on {m}, {p}. Bring both cars home'],
-    box: ['{d}, box this lap — {why}', 'Box, box, {d}. {why}', '{d}, pit this lap for {why}', 'We want you in this lap, {d} — {why}'],
+    box: ['{d}, box this lap — {why}', 'Box, box, {d} — {why}', '{d}, pit this lap for {why}', 'We want you in this lap, {d} — {why}'],
     park: ['{d}, that is the flag. Bring it in — well done', 'Chequered flag, {d}! Bring it back to the garage', 'That is the race, {d}. Great job — bring it in'],
     stop: ['{n} stop done{w}', 'Good stop! {n} is on its way{w}', '{n} out of the box{w}', 'Clean stop for {n}{w}'],
     best: ['{d}, personal best {t}', '{t}, {d} — your best lap yet', 'Great lap, {d}: {t}', 'That is a personal best, {d} — {t}'],
@@ -104,7 +104,8 @@ const HUD = {
 
   /* ---- the radio: race control for everybody, the pit wall for the player's cars ---- */
   say(R, who, text, c) { this.radio.push({ t: R.t, who, text, col: c ? this.hue(c) : null }); if (this.radio.length > 5) this.radio.shift(); },
-  hush(key, R, s) { const t = this.quiet.get(key); if (t !== undefined && R.t - t < s && R.t >= t) return true; this.quiet.set(key, R.t); return false; },
+  hushed(key, R, s) { const t = this.quiet.get(key); return t !== undefined && R.t - t < s && R.t >= t; },
+  hush(key, R, s) { if (this.hushed(key, R, s)) return true; this.quiet.set(key, R.t); return false; },
   events(R, skip) {
     if (R.mo) for (const m of R.mo.list) { if (this.seen.has(m)) continue; this.seen.add(m); if (skip) continue; this.say(R, 'mo', m.text); this.banner = { text: m.text, until: R.t + 7 }; }
     for (const e of R.ev) {
@@ -118,7 +119,7 @@ const HUD = {
         case 'end': this.say(R, 'rc', 'Chequered flag — ' + n(a) + ' wins'); break;
         case 'out': if (a.mine) this.say(R, 'pw', this.line('out', { d: this.name(a), n: n(a) }), a); else this.say(R, 'rc', n(a) + ' retires'); break;
         case 'hit': if (a.mine && !this.hush('hit' + a.i, R, 8)) this.say(R, 'pw', this.line('hit', { d: this.name(a), n: n(a) }), a); break;
-        case 'touch': if (a && b && a.mine && b.mine) { if (!this.hush('touch' + a.i, R, 12) && !this.hush('touch' + b.i, R, 12)) this.say(R, 'pw', this.line('mates', { d: this.name(a), n: n(a), m: n(b) }), a); break; }   // our two cars: one line to both
+        case 'touch': if (a && b && a.mine && b.mine) { if (!this.hushed('touch' + a.i, R, 12) && !this.hushed('touch' + b.i, R, 12)) { this.hush('touch' + a.i, R, 12); this.hush('touch' + b.i, R, 12); this.say(R, 'pw', this.line('mates', { d: this.name(a), n: n(a), m: n(b) }), a); } break; }   // our two cars: one line to both, both quiet after it (not one quiet for a line never said)
           for (const [m, o] of [[a, b], [b, a]]) if (m && o && m.mine && !this.hush('touch' + m.i, R, 12)) this.say(R, 'pw', this.line('touch', { d: this.name(m), n: n(m), o: n(o) }), m); break;
         case 'pass': if (a && b && a.mine && b.mine) { if (!this.hush('swap', R, 10)) this.say(R, 'pw', this.line('swap', { n: n(a), m: n(b), p: 'P' + a.pos }), a); }   // team mates: our cars changing places, not a rival beaten (the user)
           else if (a && a.mine && b && this.rival && b.tid === this.rival.id && !this.hush('rival' + a.i, R, 20)) this.say(R, 'pw', this.line('beatRival', { d: this.name(a), rival: this.rival.name, p: 'P' + a.pos }), a);

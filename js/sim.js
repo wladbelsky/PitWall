@@ -119,7 +119,7 @@ const SIM = {
         const v = L / (T.lap * 1.045) * this.pace(R, c) * (c.done ? 0.62 : slow) * lerp(1, 0.86, R.wet * 0.9) * (1 + (rnd() - 0.5) * 0.01), was = c.p; c.p += v * dt; this.use(R, c, v * dt, dt); this.fixS(R, c);
         if (this.crossed(T, was, c.p, P.a0 - 300)) c.call = this.plan(R, c);
         if (c.call && this.crossed(T, was, c.p, P.a0)) { c.mode = 'pit'; RACE.slot(R, c); c.at = c.p - (c.p - was) * 0; c.lost = (P.a1 - P.a0) / 19 - (P.a1 - P.a0) / v + c.call.hold; continue; }
-        if (Math.floor(c.p / L) > Math.floor(was / L)) this.lap(R, c, was);
+        if (Math.floor(c.p / L) > Math.floor(was / L)) this.lap(R, c, was, R.t - dt * (c.p - Math.floor(c.p / L) * L) / (c.p - was));   // when in the step it crossed the line
         if (this.crossed(T, was, c.p, (T.corners[Math.floor(rnd() * T.corners.length)] || { ia: 0 }).ia * T.ds) && f === 'green') {   // now and then a mistake, about as often as on the screen
           const k = (1.5 - c.rating) * this.risk(R, c) * RACE.K.spin, x = rnd(); if (x < 0.0016 * k) { c.mode = 'out'; RACE.say(R, 'out', c); if (rnd() < 0.5) { R.flag = 'sc'; R.clearT = R.t + T.lap * 1.6; } else { R.flag = 'fcy'; R.clearT = R.t + 45; } } else if (x < 0.02 * k) c.lost = 4 + rnd() * 14;
         }
@@ -132,7 +132,10 @@ const SIM = {
   home(R) { const S = R.sc, T = R.T; if (S.mode === 'pit' && !S.out) return; Object.assign(S, { mode: 'pit', out: false, pit: 1, v: 0, hold: 1e9, p: Math.floor(S.p / T.L) * T.L + T.pit.s1 + 16 }); RACE.fix(R, S); S.o = RACE.lane(R, S, S.ss); },
   crossed(T, a, b, s) { const L = T.L, x = ((s % L) + L) % L; return Math.floor((b - x) / L) > Math.floor((a - x) / L); },
   fixS(R, c) { const L = R.T.L; c.s = ((c.p % L) + L) % L; c.k = Math.min(R.T.N - 1, Math.floor(c.s / R.T.ds)); c.ss = c.s > L / 2 ? c.s - L : c.s; },
-  lap(R, c, was) { const L = R.T.L, n = Math.floor(c.p / L); c.lap = Math.max(c.lap, n); if (R.flag === 'end' && !c.done) { c.done = true; c.endT = R.t; } else if (!c.done && R.t > R.go + R.len && (c === R.first || R.win >= 0)) { if (R.win < 0) { R.win = c.i; R.endT = R.t; R.flag = 'end'; } c.done = true; c.endT = R.t; } },
+  /* a lap ended at t: its time too, as RACE keeps it (the user, 2026-12-08: after time away the last lap was the one before it, and the next on the
+     screen was timed from then — ten minutes) */
+  lap(R, c, was, t = R.t) { const L = R.T.L, n = Math.floor(c.p / L); if (n > Math.floor(was / L) && !c.sc) { if (n > 1 && c.lapT !== undefined) { c.last = t - c.lapT; if (!c.best || c.last < c.best) c.best = c.last; } c.lapT = t; }
+    c.lap = Math.max(c.lap, n); if (R.flag === 'end' && !c.done) { c.done = true; c.endT = t; } else if (!c.done && t > R.go + R.len && (c === R.first || R.win >= 0)) { if (R.win < 0) { R.win = c.i; R.endT = t; R.flag = 'end'; } c.done = true; c.endT = t; } },
   /* after a safety car: the field one behind the other, the leader's lap first */
   bunch(R) { const A = R.cars.filter(c => c.mode === 'race' && !c.done).sort((a, b) => b.p - a.p); if (!A.length) return; const L = R.T.L, f = A[0]; A.forEach((c, i) => { if (f.p - c.p < L * 0.9) c.p = f.p - i * 14; this.fixS(R, c); }); },
   /* back on the screen: every car on the road where the laps put it, none in another, those in the pits in their box */

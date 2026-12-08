@@ -325,7 +325,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 - **Accidents**: `hit` takes parts off (bits of `off`), `alarm` decides: marshals fetch it, a full-course yellow, or the safety car. It waits for the leader, comes in after one lap with the field behind it.
 - Tune it without a screen: run races in Node as `tests/race.spec.js` does and count `R.ev`.
 - **`SIM` (js/sim.js)** is the strategy over `RACE`: `TYRE`, `FUEL`, `STINT` are its tables; `SIM.pace`/`risk` feed the driving, `SIM.plan` decides a stop 300 m before the pit entry (`c.call`), `SIM.serve` does it. **A cheap stop under yellow only if it is needed before the flag** (the user, 2026-12-07: five minutes from the end half the field came in under the safety car with fuel for eleven laps of four): the fuel, the tyres or — with a driver to change — the stint must not last to the end and the lap after it, with a margin the engineer's strategy sets (2.2 laps … 1.2); a lone driver's stint never brings a car in (in races of 70 min – 2 h it did at every yellow). Nine races with a safety car five minutes from the end: stops in the last seven minutes 75 → 17, those not needed 65 → 3. The weather belongs to the race (`R.w`, `SIM.weather`); `WEATHER` in sky.js only follows it.
-- **Time away**: `GAME` (action.js) saves every 15 s and on hiding the page; on load it resumes and `catchUp(s)` — under 90 s fine steps, else `SIM.ahead` in 2 s steps, then `SIM.settle` puts the cars back on the road. A frame gap over 3 s is time away too. A new field in a car = a line in `KEEP`; a new version of the state = a migration in `MIGRATE`.
+- **Time away**: `GAME` (action.js) saves every 15 s and on hiding the page; on load it resumes and `catchUp(s)` — under 90 s fine steps, else `SIM.ahead` in 2 s steps, then `SIM.settle` puts the cars back on the road. A frame gap over 3 s is time away too. A new field in a car = a line in `KEEP`; a new version of the state = a migration in `MIGRATE`. The lap times (`last`, `best`, `lapT`) are kept over a reload and timed by `SIM.ahead` as `RACE` times them, at the moment in its step the line was crossed (the user, 2026-12-08: after time away the next lap on the screen was timed from before it, ten minutes).
 
 ### The land, the weather, the night
 - **A new biome is a row in `BIOMES`** (relief, woods, crops, houses, plants, weather, palette, how the whole-track view frames it). A seed
@@ -362,7 +362,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=132`.
+  (WE's CEF caches aggressively). Current: `v=133`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

@@ -242,3 +242,13 @@ test('reputation is lost at the back of the field, never below nothing', () => {
   const t = CAREER.team(4); t.rep = 2; t.sponsors = []; const o = CAREER.settle(t, Object.assign({ fee: 0, paid: 0, name: 'Test' }, ev), [{ pos: 20, done: true }, { pos: 20, done: false }]); expect([t.rep, o.rep]).toEqual([0, -2]);   // what it shows is what it took
 });
 test('a change of reputation is written with its sign, and CAREER still signs sponsors', () => { expect([CAREER.signed(12), CAREER.signed(-4), CAREER.signed(0)]).toEqual(['+12', '−4', '+0']); const t = CAREER.team(3); CAREER.pitches(t); const n = t.sponsors.length; expect(CAREER.sign(t, 0)).toBe(true); expect(t.sponsors.length).toBe(n + 1); });
+
+/* the user, 2026-12-08: are the last and the best lap kept? Over a reload they are (KEEP); over time away the last lap stayed the one before it, and
+   the next on the screen was timed from then — ten minutes. SIM.ahead times the laps it runs as RACE does */
+test('the lap times survive a reload and time away: the last lap is a lap, and so is the next on the screen', () => {
+  test.setTimeout(60000); const T = track(5), R = race(T, 5, { mins: 60 }); while (R.t < 400) RACE.step(R);
+  const D = JSON.parse(JSON.stringify(SIM.save(R))), b = SIM.load(race(T, 5, { mins: 60 }), D); expect(b.cars.map(c => [c.last, c.best, c.lapT])).toEqual(R.cars.map(c => [c.last, c.best, c.lapT]));
+  SIM.ahead(R, 600); const on = R.cars.filter(c => c.mode === 'race'), last = on.map(c => c.last / T.lap).sort((a, b) => a - b), mid = last[last.length >> 1];
+  expect(mid).toBeGreaterThan(0.95); expect(mid).toBeLessThan(1.25); for (const c of on) expect(R.t - c.lapT).toBeLessThan(T.lap * 2);
+  const f = R.first, n = f.lap; while (f.lap === n) RACE.step(R); expect(f.last / T.lap).toBeLessThan(1.3);
+});

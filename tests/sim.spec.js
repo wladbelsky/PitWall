@@ -252,3 +252,16 @@ test('the lap times survive a reload and time away: the last lap is a lap, and s
   expect(mid).toBeGreaterThan(0.95); expect(mid).toBeLessThan(1.25); for (const c of on) expect(R.t - c.lapT).toBeLessThan(T.lap * 2);
   const f = R.first, n = f.lap; while (f.lap === n) RACE.step(R); expect(f.last / T.lap).toBeLessThan(1.3);
 });
+
+/* the user, 2026-12-08: the rain over and the track drying, under the safety car cars took wets and came in for slicks a lap or two later. On slicks they
+   stay on slicks while the track dries within a few laps; a shower still sends the field to wets, and back once */
+test('the rain over and the track drying, nobody goes to wets for a lap or two; a shower still sends them to wets and back', () => {
+  test.setTimeout(120000); const T = track(5); let toW = 0, flips = 0;
+  for (const at of [0.3, 0.45, 0.7]) { const R = race(T, 5, { mins: 50, weather: 'rain', wet: 1 }); R.w.plan = [[0, 'rain'], [600, 'overcast']]; while (R.t < 600 || R.w.wet > at) RACE.step(R);
+    for (const c of R.cars) { c.tyre = 'M'; c.wear = 0.45; c.call = null; } RACE.alarm(R, null, 100); if (R.flag !== 'sc') { R.flag = 'sc'; R.scT = R.t; R.clearT = R.t + 70; R.sc.out = false; }
+    const t0 = R.t; while (R.t < t0 + T.lap * 6 && !R.over) { RACE.step(R); for (const c of R.cars) if (c.tyre === 'W') toW++; } }
+  expect(toW).toBe(0);
+  const R = race(T, 5, { mins: 40, weather: 'clear' }); R.w.plan = [[0, 'clear'], [400, 'rain'], [1100, 'overcast']]; const seq = new Map(R.cars.map(c => [c.i, ['S']]));
+  while (!R.over && R.t < 40 * 60) { RACE.step(R); for (const c of R.cars) { const s = seq.get(c.i), k = c.tyre === 'W' ? 'W' : 'S'; if (s[s.length - 1] !== k) s.push(k); } }
+  const S = [...seq.values()].map(s => s.join('')); expect(S.filter(s => s.includes('W')).length).toBeGreaterThan(R.cars.length * 0.8); expect(S.filter(s => /WSW/.test(s)).length).toBe(0); expect(S.filter(s => /WS/.test(s)).length).toBeGreaterThan(R.cars.length * 0.6);
+});

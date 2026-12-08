@@ -87,7 +87,12 @@ const SIM = {
     // fuel for what is left and the lap after it, and never less than two laps: past the end a stop for fuel put in none and came again every lap (2026-12-05)
     const fuel = c.fuel / (T.L * this.burn(c)), tyre = (1 - c.wear) * TYRE[c.tyre].km * 1000 / T.L / this.rub(R, c), slicks = c.tyre !== 'W', why = [];
     // tyres: the lap after the flag and the lap back to the pits are driven too
-    if (fuel < 1.6) why.push('fuel'); if (tyre < 1.75 && tyre < left / lap + 2.3) why.push('tyres'); if (slicks ? wet > lerp(0.42, 0.26, st) : wet < 0.12 && R.w.rain < 0.05) why.push('weather'); if (c.hurt > 0.55) why.push('repair');
+    // the weather as it will be (the user, 2026-12-08: the rain over and the track drying, half the field took wets under the safety car and came in
+    // for slicks a lap or two later). Slicks are slower only while the track is wetter than about 0.35 (`grip`), and drying from 0.7 it is there in
+    // three or four laps: what wets win in that time is less than the stop back to slicks. So: wets while it rains or will within two laps; a car on
+    // slicks takes them only if the track stays that wet for 4–6 laps (the strategy), one on wets keeps them only if it does for a lap and a half
+    const O = this.outlook(R, lap * 2, 0.35), wetW = O.rain || O.dry > (slicks ? lap * lerp(6, 4, st) : lap * 1.5);
+    if (fuel < 1.6) why.push('fuel'); if (tyre < 1.75 && tyre < left / lap + 2.3) why.push('tyres'); if (slicks ? wet > lerp(0.42, 0.26, st) && wetW : !O.rain && (wet < 0.12 || this.outlook(R, 0, 0.2).dry < lap * 0.5)) why.push('weather'); if (c.hurt > 0.55) why.push('repair');
     if (c.crew.length > 1 && c.stint > STINT - lap * 1.2) why.push('driver'); if (R.must > c.stops && R.t - R.go > R.len * 0.62) why.push('rule');
     /* a stop it would have to make anyway, made while it is cheap: only if the fuel, the tyres or (with a driver to change) the stint will not last
        to the flag and the lap after it, with a margin the engineer's strategy sets (the user, 2026-12-07: five minutes from the end, the safety car
@@ -95,11 +100,13 @@ const SIM = {
        stint counted too, which never brings a car in) */
     if (!why.length && cheap) { const soon = Math.min(fuel, tyre, c.crew.length > 1 ? (STINT - c.stint) / lap : 1e9); if (soon < left / lap + lerp(2.2, 1.2, st) && soon < Math.max(6, (R.len / lap) * 0.25) && left > lap * 3 || R.must > c.stops && R.t - R.go > R.len * 0.28) why.push('cheap'); }
     if (!why.length) return null;
-    const dry = wet < 0.25 && R.w.rain < 0.1, tyres = why.includes('tyres') || why.includes('weather') || why.includes('cheap') || c.wear > 0.45 || (c.tyre === 'W') === dry, t = !tyres ? null : dry ? (left > 3600 ? 'M' : left > 1500 ? 'S' : 'S') : 'W';
+    const dry = !wetW, tyres = why.includes('tyres') || why.includes('weather') || why.includes('cheap') || c.wear > 0.45 || (c.tyre === 'W') === dry, t = !tyres ? null : dry ? (left > 3600 ? 'M' : left > 1500 ? 'S' : 'S') : 'W';
     const kg = clamp(this.need(R, c, Math.min(Math.max(left + lap, lap * 2), STINT * 1.15)) * 1.04 + 2 - c.fuel, 0, FUEL.tank - c.fuel), swap = c.crew.length > 1 && (c.stint > STINT * 0.55 || why.includes('driver'));
     const cw = this.crew(R, c), slip = RACE.rnd(R) < 0.12 * (1 - cw.care) * (1 + cw.fat);   // a wheel nut that sticks: the crew's care, the more so tired
     return { why, tyre: t, fuel: kg, swap, slip, hold: 3 + Math.max(kg / (FUEL.rate * lerp(0.9, 1.1, cw.speed)), t ? 15 * lerp(1.3, 0.8, cw.speed) : 0, swap ? 10 : 0, c.hurt > 0.3 ? (12 + c.hurt * 14) * (sp.fix || 1) : 0) + (slip ? 3 + RACE.rnd(R) * 9 : 0) };
   },
+  /* the track ahead as the engineers read the race's sky (R.w.plan): rain now or within `ahead` s, and in how many seconds it dries to `to` */
+  outlook(R, ahead, to) { const w = R.w; let rain = w.rain > 0.05 || WX[w.kind].rain > 0.05; for (const [t, k] of w.plan) if (t > R.t && t < R.t + ahead && WX[k].rain > 0.05) rain = true; return { rain, dry: rain ? 1e9 : Math.max(0, w.wet - to) / ((0.4 + w.sun) / DRY_T) }; },
   /* the stop is over: what was done is done */
   serve(R, c) { const q = c.call; if (!q) return; if (q.tyre) { c.tyre = q.tyre; c.wear = 0; if (c.dirt) c.dirt[4] = [0, 0, 0]; } if (c.dirt) for (let k = 0; k < 4; k++) if (c.off >> k & 1) c.dirt[k] = [0, 0, 0];   /* a new part, new wheels: clean */ c.fuel = Math.min(FUEL.tank, c.fuel + q.fuel); if (q.swap) { c.dr = (c.dr + 1) % c.crew.length; c.rating = c.crew[c.dr]; c.stint = 0; } c.stops++; c.off = 0; c.hurt = 0; c.call = null; },
 

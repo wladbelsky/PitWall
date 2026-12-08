@@ -99,15 +99,19 @@ test('a race that ended in a short absence still shows its result', async ({ wp 
 
 /* the pit wall says each thing in several ways, never the same twice running, every blank filled (the user: it read like a log); our two cars
    passing or touching each other are team mates, not a rival beaten */
-test('the radio: each line in its ways; our two cars are team mates on it', async ({ wp }) => {
+test('the radio: each line in its ways; our two cars are team mates on it; at the flag by the place against the start', async ({ wp }) => {
   await wp.boot({ query: '?seed=9&mins=30&t=200&cam=tv&hud=1' }); await wp.sim(0.5);
-  const r = await wp.run(() => { const v = { d: 'Mika (#7)', n: '#7', o: '#12', m: '#8', p: 'P3', why: 'tyres', w: ' — softs', t: '1:32.4', part: 'rear wing', rival: 'Vantor', cars: '#3 and #4' }, out = {};
+  const r = await wp.run(() => { const v = { d: 'Mika (#7)', n: '#7', o: '#12', m: '#8', p: 'P3', why: 'tyres', w: ' — softs', t: '1:32.4', part: 'rear wing', rival: 'Vantor', cars: '#3 and #4', from: 'from P9', k: '3 places' }, out = {};
     for (const k in HUD.LINES) { const said = []; for (let i = 0; i < 12; i++) said.push(HUD.line(k, v)); out[k] = { ways: HUD.LINES[k].length, seen: new Set(said).size, twice: said.some((x, i) => i && x === said[i - 1]), blank: said.some(x => /[{}]|undefined/.test(x)) }; }
     const R = ACTION.R, [a, b] = R.cars.filter(c => c.mine), text = k => { R.ev.push({ k, a: a.i, b: b.i, t: R.t }); HUD.quiet.clear(); HUD.events(R); return HUD.radio[HUD.radio.length - 1].text; };
     const fill = (k, x) => HUD.LINES[k].map(s => s.replace(/\{(\w+)\}/g, (_, q) => x[q])), pass = text('pass'), touch = text('touch');
-    return { out, pass: fill('swap', { n: '#' + a.no, m: '#' + b.no, p: 'P' + a.pos }).includes(pass), touch: fill('mates', { d: HUD.name(a), n: '#' + a.no, m: '#' + b.no }).includes(touch), pass_text: pass }; });
+    /* at the flag by the place against the start (the user, 2026-12-08): the car's place on the grid is c.i + 1 */
+    const at = (i, pos) => { const c = Object.assign({}, a, { i, pos }); return Object.keys(HUD.LINES).find(k => fill(k, { d: 'Mika (#7)', p: 'P' + pos, from: i ? 'from P' + (i + 1) : 'from pole', k: Math.abs(i + 1 - pos) + (Math.abs(i + 1 - pos) === 1 ? ' place' : ' places') }).includes(HUD.flagged(c, 'Mika (#7)'))); };
+    const flag = [at(5, 1), at(0, 1), at(0, 3), at(9, 4), at(3, 4), at(3, 9)];
+    return { out, flag, pass: fill('swap', { n: '#' + a.no, m: '#' + b.no, p: 'P' + a.pos }).includes(pass), touch: fill('mates', { d: HUD.name(a), n: '#' + a.no, m: '#' + b.no }).includes(touch), pass_text: pass }; });
   for (const k in r.out) { const o = r.out[k]; expect(o.ways, k).toBeGreaterThanOrEqual(3); expect(o.seen, k).toBeGreaterThanOrEqual(2); expect([o.twice, o.blank], k).toEqual([false, false]); }
   expect([r.pass, r.touch], r.pass_text).toEqual([true, true]);
+  expect(r.flag).toEqual(['win', 'win', 'podium', 'gained', 'held', 'lost']);
 });
 
 /* the radio's messages fade out and go (the user: the faded ones stayed for good); the team waits for the player by default */

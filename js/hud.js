@@ -14,7 +14,7 @@ const HUD = {
   WHY: { fuel: 'fuel', tyres: 'tyres', weather: 'the weather', repair: 'repairs', driver: 'driver change', rule: 'the mandatory stop', cheap: 'a cheap stop under yellow' },
   PART: ['front bumper', 'rear bumper', 'rear wing'],
   /* the pit wall's lines, each in several ways (the user: the radio read like a log, always the same) — race control keeps its one.
-     {d} the driver it talks to (the first name, as on a real radio, and the car's number: HUD.name), {n} that car, {o} another car, {m} our other car, {p} the place,
+     {d} the driver it talks to (the first name, as on a real radio, and the car's number: HUD.name), {n} that car, {o} another car, {m} our other car, {p} the place, {from} where it started (at the flag), {k} places won or lost,
      {why} what a stop is for, {w} what a stop did (with its dash, or nothing), {t} a lap time, {part}, {rival} the rival team, {cars} its cars */
   LINES: {
     rival: ['The ones to beat today: {rival}, {cars}', '{rival} are here with {cars} — they are the ones to beat', 'Keep an eye on {rival} today: {cars}', 'Our rivals today: {rival}, {cars}. Let us finish ahead of them'],
@@ -27,7 +27,12 @@ const HUD = {
     passed: ['{o} is through, {p} now', '{d}, {o} got by — {p}. Stay with them', 'Lost one to {o}, {p}. Head down, {d}', '{o} is past, {d}. {p} — let us get it back'],
     swap: ['{n} and {m} swap places — {n} now {p}', 'Our cars change places: {n} ahead, {p}', '{n} gets by {m} for {p}. Clean racing, both of you', 'Easy, you two — {n} through on {m}, {p}. Bring both cars home'],
     box: ['{d}, box this lap — {why}', 'Box, box, {d} — {why}', '{d}, pit this lap for {why}', 'We want you in this lap, {d} — {why}'],
-    park: ['{d}, that is the flag. Bring it in — well done', 'Chequered flag, {d}! Bring it back to the garage', 'That is the race, {d}. Great job — bring it in'],
+    /* at the flag, by the place against the start (the user, 2026-12-08): a win the loudest, a podium, places won, the place kept, places lost */
+    win: ['{d}, YOU WON IT! P1! Unbelievable — the whole garage is going mad!', 'WINNERS! We are the winners, {d}! What a drive, what a drive!', 'P1, {d}! P1! {from} to the top step — get in there!', 'YES! YES! {d}, you have won it! Massive job — thank you, thank you!', 'That is the win, {d}! Everybody on the pit wall is jumping — bring it home, champion!'],
+    podium: ['{p}, {d}! A podium — fantastic job!', 'Podium! {p}, {d}. Brilliant drive, well done!', 'That is a podium, {d}! {p} — the team is proud of you', '{d}, {p} — on the podium! Great work, enjoy that one', 'On the podium, {d}! {p} {from} — superb'],
+    gained: ['{p}, {d} — {k} up on the start. Good job', 'Good drive, {d}: {p}, {from}. Well done', 'Nice work, {d}. {p}, {k} better than we started', '{d}, {p}. {k} gained — solid race, thank you', 'Well driven, {d}! {p} at the flag, {k} up'],
+    held: ['{p}, {d}. Where we started — a clean, solid race', 'That is {p}, {d}. We kept our place — good, tidy job', '{p} at the flag, {d}. No mistakes, we will take it', 'We hold {p}, {d}. Steady drive — thank you'],
+    lost: ['{p}, {d}. Not our day — it happens. We go again next time', 'That is {p}, {d}. A tough one, but that is racing. Bring it in', '{d}, {p}. Not what we wanted, but the car is home. We will look at it together', '{p} at the flag. Head up, {d} — we will be back stronger', 'A hard race, {d}. {p} — these things happen. Thanks for bringing it home'],
     stop: ['{n} stop done{w}', 'Good stop! {n} is on its way{w}', '{n} out of the box{w}', 'Clean stop for {n}{w}'],
     best: ['{d}, personal best {t}', '{t}, {d} — your best lap yet', 'Great lap, {d}: {t}', 'That is a personal best, {d} — {t}'],
     part: ['{n} has lost the {part}', '{d}, you have lost the {part}', 'The {part} is gone on {n} — we will look at it', '{d}, the {part} is off. Drive around it'],
@@ -39,6 +44,8 @@ const HUD = {
   },
   /* one of a line's ways, not the one just said; {x} filled from v */
   line(key, v = {}) { const L = this.LINES[key], last = this.said.get(key); let k = Math.floor(Math.random() * L.length); if (L.length > 1 && k === last) k = (k + 1 + Math.floor(Math.random() * (L.length - 1))) % L.length; this.said.set(key, k); return L[k].replace(/\{(\w+)\}/g, (_, x) => v[x] === undefined ? '' : v[x]); },
+  /* the pit wall at the flag: the place against where the car started (`c.i` is its place on the grid) */
+  flagged(c, d) { const p = c.pos, g = c.i + 1, k = Math.abs(g - p); return this.line(p === 1 ? 'win' : p <= 3 ? 'podium' : p < g ? 'gained' : p === g ? 'held' : 'lost', { d, p: 'P' + p, from: g === 1 ? 'from pole' : 'from P' + g, k: k + (k === 1 ? ' place' : ' places') }); },
   name(c) { return this.who(c, true).split(' ')[0] + ' (#' + c.no + ')'; },   // a driver as the pit wall calls them: the first name, the car's number with it (the user)
 
   build() {
@@ -132,7 +139,7 @@ const HUD = {
   watch(R, skip) {
     for (const c of R.cars) {
       if (!c.mine) continue; const o = this.mine.get(c.i), s = { call: c.call, q: c.call || (o && o.q), stops: c.stops, best: c.best, off: c.off & 7 }; this.mine.set(c.i, s); if (skip || !o) continue; const n = '#' + c.no;
-      const d = this.name(c); if (c.call && !o.call && !c.call.show && !c.call.shown) this.say(R, 'pw', c.call.park ? this.line('park', { d }) : this.line('box', { d, why: c.call.why.map(w => this.WHY[w]).join(', ') }), c);
+      const d = this.name(c); if (c.call && !o.call && !c.call.show && !c.call.shown) this.say(R, 'pw', c.call.park ? this.flagged(c, d) : this.line('box', { d, why: c.call.why.map(w => this.WHY[w]).join(', ') }), c);
       if (c.stops > o.stops && o.q) { const q = o.q, w = [q.tyre && this.TN[q.tyre] + 's', q.fuel > 1 && Math.round(q.fuel) + ' kg', q.swap && this.who(c, true) + ' in'].filter(Boolean); this.say(R, 'pw', this.line('stop', { n, w: w.length ? ' — ' + w.join(', ') : '' }), c); s.q = null; }
       if (c.best && o.best && c.best < o.best - 0.05 && !this.hush('best' + c.i, R, 40)) this.say(R, 'pw', this.line('best', { d, t: this.tm(c.best, 1) }), c);
       for (let k = 0; k < 3; k++) if ((s.off >> k & 1) && !(o.off >> k & 1)) this.say(R, 'pw', this.line('part', { d, n, part: this.PART[k] }), c);

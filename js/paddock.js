@@ -23,7 +23,7 @@ const PADDOCK = {
   },
   /* a telephone: the strip runs to two or three rows, the panel starts under it */
   below() { if (!this.el || !document.body.classList.contains('phone')) return; const S = this.el.querySelector('.strip'), y = S.offsetTop + S.offsetHeight + 6; if (y !== this.y) { this.y = y; this.el.style.setProperty('--top', y + 'px'); } },
-  update(dt) { if ((this.it = (this.it || 0) + dt) > 0.25) { this.it = 0; this.idle(); } if (!this.on || GAME.leaving) return; this.place(); if (CFG.manager !== 'off') GAME.waitT -= dt; if (GAME.waitT <= 0) { const O = GAME.offer; if (CFG.manager === 'all') CAREER.manage(GAME.team, Date.now()); GAME.pick(O.indexOf(CAREER.pick(GAME.team, O))); return; } if ((this.sureT -= dt) <= 0) this.sure = 0; if ((this.t -= dt) <= 0) { this.t = 0.5; this.draw(); } },
+  update(dt) { if ((this.it = (this.it || 0) + dt) > 0.25) { this.it = 0; this.idle(); } if (!this.on || GAME.leaving) return; this.place(); if (CFG.manager !== 'off') GAME.waitT -= dt; if (GAME.waitT <= 0) { const O = GAME.offer; if (CFG.manager === 'all') CAREER.manage(GAME.team, Date.now()); else CAREER.sponsor(GAME.team); GAME.pick(O.indexOf(CAREER.pick(GAME.team, O))); return; } if ((this.sureT -= dt) <= 0) this.sure = 0; if ((this.t -= dt) <= 0) { this.t = 0.5; this.draw(); } },
 
   /* the lap of an event, small: its outline is laid out once (TRACKGEN.outline, ~60 ms: no racing line), not saved */
   lap(ev) { return ev.T || null; },

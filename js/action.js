@@ -102,7 +102,7 @@ const GAME = {
   /* r seconds of events the screen did not see: picked, worked out, until one is under way → it is raced for real (true) */
   chain(r, races, all) {
     const t = this.team; if (CFG.manager === 'off') return false; for (let k = 0; r > 0 && k < 600; k++) {
-      const now = Date.now() - r * 1000; BASE.tick(t, now); if (CFG.manager === 'all') CAREER.manage(t, now); const ev = CAREER.pick(t, this.offer);
+      const now = Date.now() - r * 1000; BASE.tick(t, now); if (CFG.manager === 'all') CAREER.manage(t, now); else CAREER.sponsor(t); const ev = CAREER.pick(t, this.offer);
       if (r < ev.mins * 60 + 300) { this.pick(this.offer.indexOf(ev), r, { s: all, races }); return true; }
       CAREER.enter(t, ev); const q = CAREER.quick(t, ev); races.push(this.line(ev, q.out)); this.event = Object.assign(ev, { done: true }); delete ev.T; this.sum = q.out; this.offer = CAREER.offers(t); r -= ev.mins * 60 + 300 + HOME_T + this.T();
     }

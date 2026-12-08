@@ -73,7 +73,7 @@
 				"value": "off",
 				"options": [
 					{ "label": "Runs everything", "value": "all" },
-					{ "label": "Picks races only", "value": "race" },
+					{ "label": "Races & sponsors", "value": "race" },
 					{ "label": "Off (team waits)", "value": "off" }
 				]
 			},

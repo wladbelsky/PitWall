@@ -92,7 +92,7 @@ const WE_PROPERTIES = {
     "value": "all"
    },
    {
-    "label": "Picks races only",
+    "label": "Races & sponsors",
     "value": "race"
    },
    {

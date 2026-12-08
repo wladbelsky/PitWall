@@ -17,7 +17,7 @@ const HELLO = {
   CHOICE: {
     play: { t: 'TO PLAY', rows: [['Team manager', 'Off (team waits)', 'the default: nothing is decided without you'], ['Race graphics', 'on'], ['Driver labels', 'on'], ['Camera in a race', 'Broadcast, or Behind your car']],
       note: 'Between races the strip at the top of the screen is yours: click it to enter a race, hire people, buy and paint cars, build.' },
-    mid: { t: 'SOMEWHERE IN BETWEEN', rows: [['Team manager', 'Picks races only', 'the races go on by themselves; the people, the cars and the base stay yours'], ['Manager waits, s', 'how long you have to pick a race before he does'], ['Race graphics', 'on']],
+    mid: { t: 'SOMEWHERE IN BETWEEN', rows: [['Team manager', 'Races & sponsors', 'the races and the sponsors go on by themselves; the people, the cars and the base stay yours'], ['Manager waits, s', 'how long you have to pick a race before he does'], ['Race graphics', 'on']],
       note: 'Look in now and then to hire, upgrade and build: the calendar never stops.' },
     watch: { t: 'TO WATCH', rows: [['Team manager', 'Runs everything', 'races, people, sponsors, licences: all by itself'], ['Camera in a race', 'Broadcast, or Helicopter'], ['Race graphics', 'off for a clean picture, on to follow the race'], ['Driver labels', 'as you like']],
       note: 'The team grows by itself, and you can take over any time.' }

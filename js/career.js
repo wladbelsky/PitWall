@@ -49,8 +49,7 @@ const CAREER = {
   },
   /* what the team manager does when nobody else does: fills the sponsors' slots, buys the next licence when it leaves money to race */
   manage(t, now) {
-    PEOPLE.manage(t); t.slots = PEOPLE.slots(t); if (now) BASE.manage(t, now); GARAGE.manage(t);
-    while (t.sponsors.length < t.slots && t.pitch.length) { let b = 0, bv = -1; t.pitch.forEach((p, i) => { const v = p.per * p.races + p.bonus * (p.goal.k === 'win' ? 0.15 : 0.5); if (v > bv) { bv = v; b = i; } }); this.sign(t, b); }
+    PEOPLE.manage(t); t.slots = PEOPLE.slots(t); if (now) BASE.manage(t, now); GARAGE.manage(t); this.sponsor(t);
     const L = this.next(t); if (L && this.can(t) && t.money - L.fee >= 20000) this.upgrade(t);
   },
   /* what the series gave after the race was settled (js/rivals.js: reputation for finishing ahead of the rival, the season's prize and
@@ -94,6 +93,8 @@ const CAREER = {
     }
     t.pitch = out;
   },
+  /* the sponsors' slots filled from the offers, the best first: the team manager does it picking races only too (the user, 2026-12-08: they ran out and nobody signed) */
+  sponsor(t) { while (t.sponsors.length < t.slots && t.pitch.length) { let b = 0, bv = -1; t.pitch.forEach((p, i) => { const v = p.per * p.races + p.bonus * (p.goal.k === 'win' ? 0.15 : 0.5); if (v > bv) { bv = v; b = i; } }); if (!this.sign(t, b)) break; } },
   sign(t, i) { const p = t.pitch[i]; if (!p || t.sponsors.length >= t.slots) return false; t.sponsors.push({ name: p.name, what: p.what, left: p.races, races: p.races, per: p.per, goal: p.goal, bonus: p.bonus, have: 0, got: false }); t.pitch.splice(i, 1); return true; },
   goal(g) { return g.k === 'top' ? `a top ${g.pos} finish` + (g.need > 1 ? ` ×${g.need}` : '') : g.k === 'both' ? `both cars to the flag ×${g.need}` : 'a win'; },
   when(s) { const m = Math.round(s / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : ''); },

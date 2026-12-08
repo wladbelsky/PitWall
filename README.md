@@ -65,7 +65,7 @@ There is no keyboard and no scrolling: everything is a click (a panel too tall f
 | Driver labels | place, car number, driver and team over the cars in the picture, a line down to each |
 | Race graphics | the order, the map and the radio on or off |
 | Race start | per event (the default; the event's card says which), standing (from the grid, on the lights), or rolling (two by two behind the safety car) |
-| Team manager | off: the team waits for you (the default) · picks races only · runs everything |
+| Team manager | off: the team waits for you (the default) · picks races and signs sponsors · runs everything |
 | Manager waits, s | how long you have to pick before the manager does |
 | Picture | auto · high · low (for integrated graphics; no multisampling, smaller shadows) — reloads |
 | Time of day | your clock, or a fixed hour |

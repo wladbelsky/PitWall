@@ -86,8 +86,9 @@ test('in a browser the settings list every property, feed the same listener, kee
 test('in a browser the time away is worked out with the settings kept: the team manager picks race after race', async ({ wp }) => {
   const q = '?len=3&elev=0.3&cx=0.4&hour=12&race=1&cfg&noreload';
   await wp.boot({ we: false, query: q }); await wp.run(() => { localStorage.setItem('pw.settings.v2', JSON.stringify({ props: { manager: 'race' } })); const S = GAME.state(); S.at = Date.now() - 3 * 3600e3; GAME.leaving = true; SAVE.write(S, S.at); });
-  await wp.boot({ we: false, query: q }); const r = await wp.run(() => ({ manager: CFG.manager, races: SAVE.load(Date.now(), SIM.valid).state.team.races }));
+  await wp.boot({ we: false, query: q }); const r = await wp.run(() => { const t = SAVE.load(Date.now(), SIM.valid).state.team; return { manager: CFG.manager, races: t.races, sponsors: t.sponsors.length, slots: t.slots }; });
   expect(r.manager).toBe('race'); expect(r.races).toBeGreaterThanOrEqual(3);
+  expect(r.sponsors).toBe(r.slots);   /* picking races only it signs sponsors as they run out too (the user, 2026-12-08) */
 });
 test('no settings drawer inside Wallpaper Engine', async ({ wp }) => { await wp.boot({ query: '?cam=over&hour=12&cfg' }); expect(await wp.run(() => [!!document.getElementById('cfgGear'), document.body.classList.contains('web')])).toEqual([false, false]); });
 

@@ -50,6 +50,15 @@ test('the paint at the base: the other car brought in, a new model delivered wit
   expect(e.types[1]).toEqual([1, r.old, r.old]); expect(await wp.run(() => GAME.team.garage.map(q => q.type))).toEqual([r.k]); expect(errs).toEqual([]);
 });
 
+/* a driver's car is chosen in TEAM (its button: data-act "seat"): the paint's CAR 1 / CAR 2 had the same action and took every such click, so
+   no driver moved (the user, 2026-12-09); the switch is "look" now */
+test('a driver is put in the other car from the team panel', async ({ wp }) => {
+  await wp.boot({ query: '?hour=12&cam=over' }); await wp.sim(0.5);
+  const r = await wp.run(() => { document.querySelector('#paddock [data-act=tab][data-tab=team]').click(); PADDOCK.draw(); const b = document.querySelector('#paddock [data-act=seat]'), p = GAME.team.staff.find(q => q.id === +b.dataset.id), was = p.seat, car = PADDOCK.car; b.click();
+    return { was, now: p.seat, car, after: PADDOCK.car, switch: [...document.querySelectorAll('#paddock .turn button')].filter(q => q.dataset.act === 'seat').length }; });
+  expect(r.now).not.toBe(r.was); expect([r.after, r.switch]).toEqual([r.car, 0]);
+});
+
 /* every scheme in its eight variants: each drawn without a fault, none the same as another (the user: a selector, not "another cut") */
 test('every scheme draws, and its eight variants differ', async ({ wp }) => {
   test.setTimeout(300000); await wp.boot({ query: '?hour=12&cam=over' });

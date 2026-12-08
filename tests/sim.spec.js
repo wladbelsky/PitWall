@@ -299,3 +299,12 @@ test('under the safety car the field closes up behind it', () => {
     const C = R.cars.filter(c => c.mode === 'race').sort((a, b) => a.pos - b.pos), gaps = C.slice(1).map((c, i) => RACE.apart(T, c.s, C[i].s)).sort((a, b) => a - b); med.push(gaps[gaps.length >> 1]); }
   expect(Math.max(...med), JSON.stringify(med)).toBeLessThan(35);
 });
+
+/* a driver's car (the user, 2026-12-09: in the team panel no driver moved): with two drivers the button swaps them; with a third the one moved
+   off car 2 rests and the third takes the car; a car always keeps a driver */
+test('a driver is put in the other car, and the cars keep a driver each', () => {
+  const t = CAREER.team(5), D = () => PEOPLE.of(t, 'driver'), seats = () => D().map(p => p.seat); expect(D().length).toBe(2); const [a, b] = D(), s0 = [a.seat, b.seat];
+  PEOPLE.seat(t, a.id); expect([a.seat, b.seat]).toEqual([s0[1], s0[0]]); PEOPLE.seat(t, a.id); expect([a.seat, b.seat]).toEqual(s0);
+  const c = Object.assign(JSON.parse(JSON.stringify(b)), { id: 9999, seat: -1, fat: 0 }); t.staff.push(c); const one = D().find(p => p.seat === 1);
+  PEOPLE.seat(t, one.id); expect(one.seat).toBe(-1); expect(c.seat).toBe(1); for (const k of [0, 1]) expect(seats()).toContain(k);
+});

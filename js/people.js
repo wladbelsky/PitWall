@@ -51,8 +51,10 @@ const PEOPLE = {
   logis(t) { return 1.15 - 0.35 * this.best(t, 'mgr', 'logis'); },
 
   /* ---- a car's line-up for a race: its drivers, the freshest first; the crew and its engineer ---- */
-  seats(t) {   // every car keeps a driver: a resting one is sat in if a car has none
-    for (const k of [0, 1]) if (!this.of(t, 'driver').some(p => p.seat === k)) { const f = this.of(t, 'driver').filter(p => p.seat < 0).sort((a, b) => a.fat - b.fat)[0] || this.of(t, 'driver').filter(p => p.seat !== 1 - k || this.of(t, 'driver').filter(q => q.seat === 1 - k).length > 1)[0]; if (f) f.seat = k; }
+  /* every car keeps a driver: a resting one is sat in if a car has none, else one from the other car if it has two — never `keep`, the one
+     just moved, while there is another (the user, 2026-12-09: with two drivers the first, moved to car 2, was sat back in car 1 at once) */
+  seats(t, keep = null) {
+    const D = this.of(t, 'driver'); for (const k of [0, 1]) if (!D.some(p => p.seat === k)) { const ok = p => p.seat < 0 || p.seat === 1 - k && D.filter(q => q.seat === 1 - k).length > 1, A = D.filter(ok).sort((a, b) => (b.seat < 0) - (a.seat < 0) || a.fat - b.fat), f = A.find(p => p !== keep) || A[0]; if (f) f.seat = k; }
   },
   lineup(t, k) {
     this.seats(t); const D = this.of(t, 'driver').filter(p => p.seat === k).sort((a, b) => a.fat - b.fat), CR = this.crews(t), C = CR[0], E = this.of(t, 'eng'), e = E[k] || E[0], sk = (p, x) => p ? p.s[x] : NONE[x];
@@ -86,7 +88,8 @@ const PEOPLE = {
     const p = t.staff.find(q => q.id === id); if (!p || !this.canTrain(t, p)) return null; const r = CAREER.rng(t, 5), k = this.target(p);
     const B = BASE.train(t), g = Math.min(p.pot - p.s[k], lerp(STAFF.train.gain[0], STAFF.train.gain[1], r()) * B.gain); t.money -= this.cost(p); p.s[k] = +(p.s[k] + g).toFixed(3); p.tr = STAFF.train.cool; if (p.role === 'driver') p.fat = Math.min(1, p.fat + STAFF.train.tire * B.tire); p.wage = this.pay(p.role, this.ov(p)); return { k, g };
   },
-  seat(t, id) { const p = t.staff.find(q => q.id === id); if (!p || p.role !== 'driver') return; p.seat = p.seat === 0 ? 1 : p.seat === 1 ? -1 : 0; this.seats(t); },
+  /* a driver's button: car 1 → car 2 → resting → car 1; with only two drivers the two change cars (a car is never left without one) */
+  seat(t, id) { const p = t.staff.find(q => q.id === id); if (!p || p.role !== 'driver') return; p.seat = p.seat === 0 ? 1 : p.seat === 1 && this.of(t, 'driver').length > 2 ? -1 : 0; this.seats(t, p); },
 
   /* ---- after a race of mins minutes: wages paid, fatigue, a little experience. Fatigue halves in STAFF.rest minutes, sooner with a better
      manager's logistics (it worked the other way round) and the motorhome: in the race for those who rest, then for all to the next one ---- */

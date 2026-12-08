@@ -1,7 +1,7 @@
 // The race as a model, in Node: js/sim.js is pure
 const fs = require('fs'), path = require('path'); const { test, expect } = require('@playwright/test');
 const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue', 'brands', 'bodywork', 'entry', 'race', 'sim', 'save', 'people', 'career', 'base', 'garage', 'rivals'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join(String.fromCharCode(10)), M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in the model'); };
-const { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS, STAFF, SHIFT } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS, STAFF, SHIFT };')(M);
+const { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS, STAFF, SHIFT, PAINT } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS, STAFF, SHIFT, PAINT };')(M);
 const track = seed => { const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); return T; }, race = (T, seed, o) => RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), Object.assign({ seed, mins: 60, weather: 'clear' }, o));
 test('a long race: everybody stops for fuel and tyres, never runs dry, hands the car over to the next driver', () => {
   test.setTimeout(60000); const T = track(5), R = race(T, 5, { mins: 180 }); SIM.ahead(R, 3 * 3600 + 600);
@@ -205,3 +205,17 @@ test('after the flag every car drives a slow lap and parks at its garage, a team
   const R3 = race(T, 5, { mins: 6 }); SIM.load(R3, S); SIM.settle(R3, false); expect(live(R3).every(c => c.pit === 3)).toBe(true); expect(overlap(live(R3))).toBe(0);
   expect(new Set(live(R3).map(c => c.team)).size).toBeLessThan(live(R3).length);   // (teams with both cars in: the mates stand beside each other)
 });
+
+/* the dirt of a car (the user, before the release: dirt and wear over a race, a new part clean): it grows with the distance, a dusty land and
+   the desert give more dust, rain washes the dust off but not the grime, a part put on in the pits and new tyres are clean; saved rounded */
+test('a car gathers dirt over a race; rain washes the dust, a new part is clean', () => {
+  test.setTimeout(60000); const T = track(5), R = race(T, 5, { mins: 60, soil: [3, 0.5] }); SIM.ahead(R, 1800);
+  const on = R.cars.filter(c => c.mode === 'race'), g = c => c.dirt[0][0], s = c => c.dirt[0][1];
+  for (const c of on) { expect(g(c)).toBeGreaterThan(0.1); expect(g(c)).toBeLessThan(1); expect(s(c)).toBeGreaterThan(0.2); expect(c.dirt[4][0]).toBeGreaterThan(c.stops ? 0 : g(c)); }
+  const c = on[0], d0 = s(c), g0 = g(c); R.w.plan = [[0, 'storm']]; SIM.ahead(R, 600); expect(s(c)).toBeLessThan(d0 * 0.5); expect(g(c)).toBeGreaterThan(g0);
+  c.off = 0b0011; c.call = { fuel: 0, tyre: 'W' }; SIM.serve(R, c); expect(c.dirt[0]).toEqual([0, 0, 0]); expect(c.dirt[1]).toEqual([0, 0, 0]); expect(c.dirt[2][0]).toBeGreaterThan(0); expect(c.dirt[4]).toEqual([0, 0, 0]);
+  const d = JSON.parse(JSON.stringify(SIM.save(R))); expect(d.cars[0].dirt[2][0]).toBe(Math.round(c.dirt[2][0] * 1000) / 1000);
+  const old = JSON.parse(JSON.stringify(d)); for (const q of old.cars) delete q.dirt; const b = SIM.load(race(T, 5, { mins: 60 }), old); expect(b.cars[0].dirt[0]).toEqual([0, 0, 0]);   // a save from before: clean
+  const city = race(T, 5, { mins: 60, soil: BIOMES.city.soil }); SIM.ahead(city, 1800); expect(s(city.cars.find(q => q.mode === 'race'))).toBeLessThan(d0 / 3);
+});
+test('the paint\'s finish goes round gloss, matt, pearl', () => { expect(PAINT.FINISH.map(f => f[0])).toEqual(['GLOSS', 'MATT', 'PEARL']); expect([1, 0.15, 0.6, 0.62].map(g => PAINT.finish(g)[0])).toEqual(['GLOSS', 'MATT', 'PEARL', 'PEARL']); });

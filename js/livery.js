@@ -11,8 +11,8 @@ const PALETTES = [   // the body, two colours that go with it, the ink of its le
 const LIVERY = {
   SAFETY: { sc: true, pal: [0xf4f4f0, 0xff6a10, 0x17191d, 0x17191d], scheme: 'two', r: [0, 0.37, 0.9, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0], gloss: 1 },
   tex: null, FACE: LOGO.FACE, SCHEMES: GARAGE_SCHEMES,
-  /* a livery from a seed: { pal, scheme, no, brands: [four companies], r: numbers the scheme is drawn by, gloss 0 matt … 1 } */
-  roll(seed, no) { const r = mulberry32(seed * 7919 + 13), b = []; while (b.length < 5) { const k = Math.floor(r() * BRANDS.length); if (!b.includes(k)) b.push(k); } return { pal: PALETTES[Math.floor(r() * PALETTES.length)], scheme: this.SCHEMES[Math.floor(r() * this.SCHEMES.length)], no: no || 1 + Math.floor(r() * 99), brands: b, r: Array.from({ length: 12 }, r), gloss: r() < 0.16 ? 0.15 : 1 }; },
+  /* a livery from a seed: { pal, scheme, no, brands: [four companies], r: numbers the scheme is drawn by, gloss: 0.15 matt, 0.6 pearl, 1 gloss } */
+  roll(seed, no) { const r = mulberry32(seed * 7919 + 13), b = []; while (b.length < 5) { const k = Math.floor(r() * BRANDS.length); if (!b.includes(k)) b.push(k); } const o = { pal: PALETTES[Math.floor(r() * PALETTES.length)], scheme: this.SCHEMES[Math.floor(r() * this.SCHEMES.length)], no: no || 1 + Math.floor(r() * 99), brands: b, r: Array.from({ length: 12 }, r), gloss: r() < 0.16 ? 0.15 : 1 }; if (r() < 0.1 && o.gloss === 1) o.gloss = 0.6; return o; },   // a tenth of the glossy ones pearl: drawn last, so nothing else moves
   css: LOGO.css, lum: h => ((h >> 16) * 0.3 + (h >> 8 & 255) * 0.59 + (h & 255) * 0.11) / 255,
   ctx: null,
   draw(L) {

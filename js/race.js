@@ -209,7 +209,7 @@ const RACE = {
     // tyres: locked they brake it, sideways they hold it more; both together no more than they can
     const v0 = Math.hypot(vf, vs), mf = (G === 0 ? 7.2 : G === 1 ? 5.2 : 10 + v0 * 0.1) * wet, ms = (G === 0 ? 10.2 : G === 1 ? 7 : 11) * wet, af = clamp(vf * 9, -mf, mf), as = clamp(vs * 9, -ms, ms), q0 = Math.max(1, Math.hypot(af / mf, as / ms)); vf -= af / q0 * dt; vs -= as / q0 * dt; c.vx = vf * C - vs * S; c.vz = vf * S + vs * C; const n = Math.hypot(vf, vs), sl = n > 0.5 ? Math.abs(vs) / n : 0;
     if (c.wt > 0) { c.wt -= dt; c.w += clamp(c.ws - c.w, -9 * dt, 9 * dt); } else c.w *= Math.exp(-dt * (G === 2 ? 1.5 : 0.3)); if (n < 8) c.w *= Math.exp(-dt * (8 - n) * 0.5);
-    c.x += c.vx * dt; c.z += c.vz * dt; c.a += c.w * dt; c.v = n; c.skid = G === 0 ? Math.min(1, 0.3 + sl) : 0; c.st *= 0.9; c.brk = 1; c.ax = c.ay = 0; this.find(R, c);
+    if (G && n > 2) SIM.soil(R, c, 0, dt, n * dt);   /* grass and gravel thrown over it */ c.x += c.vx * dt; c.z += c.vz * dt; c.a += c.w * dt; c.v = n; c.skid = G === 0 ? Math.min(1, 0.3 + sl) : 0; c.st *= 0.9; c.brk = 1; c.ax = c.ay = 0; this.find(R, c);
     // the barrier
     const sg = c.o > 0 ? 1 : 0, W = T.race.wall[sg], lim = W[c.k] - this.reach(T, c); if (Math.abs(c.o) > lim) {
       const i = c.k, N = T.N, sl2 = (W[(i + 2) % N] - W[(i + N - 2) % N]) / (4 * T.ds), q = sg ? 1 : -1; let nx = T.tz[i] * q + T.tx[i] * sl2, nz = -T.tx[i] * q + T.tz[i] * sl2; const l = Math.hypot(nx, nz); nx /= l; nz /= l;   // towards the track

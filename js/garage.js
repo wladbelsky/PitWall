@@ -19,7 +19,9 @@ const UPGRADE = {   // a level's price: cost × grow^level; what a level gives; 
   aero: { label: 'Aero', cost: 30000, grow: 1.7, max: 6, gives: { pace: 0.032 }, needs: 'tunnel' },
   chassis: { label: 'Chassis', cost: 18000, grow: 1.7, max: 6, gives: { tyres: 0.04, tough: 0.035 }, needs: 'workshop' }
 };
-const PAINT = { colours: [0xc8201c, 0xf0741a, 0xf2c21a, 0x7fb02a, 0x0f5a3c, 0x0a7a8a, 0x2f9be0, 0x123a6e, 0x5a1f7a, 0xd83a7a, 0x7a1a2a, 0xf4f4f0, 0x8a8f96, 0x17191d], main: 1.15, trade: 0.4 };
+const PAINT = { colours: [0xc8201c, 0xf0741a, 0xf2c21a, 0x7fb02a, 0x0f5a3c, 0x0a7a8a, 0x2f9be0, 0x123a6e, 0x5a1f7a, 0xd83a7a, 0x7a1a2a, 0xf4f4f0, 0x8a8f96, 0x17191d], main: 1.15, trade: 0.4,
+  FINISH: [['GLOSS', 1], ['MATT', 0.15], ['PEARL', 0.6]],   // paint.gloss: the shader takes 0.6 for pearl (the user, before the release); the button goes round them
+  finish(g) { return this.FINISH.reduce((b, f) => Math.abs(f[1] - g) < Math.abs(b[1] - g) ? f : b); } };
 const GARAGE = {
   start(t) {
     const r = mulberry32(t.seed * 613 + 29), L = LIVERY_ROLL(t.seed); t.cars = [0, 1].map(() => ({ type: 'box', up: { engine: 0, aero: 0, chassis: 0 } }));

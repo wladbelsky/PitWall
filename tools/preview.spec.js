@@ -158,3 +158,17 @@ for (const [name, hour] of [['night cars', 22.5], ['dusk cars', 20]]) test(name,
     await wp.sim(4);
   }
 });
+
+/* the cars by day (… -g "dirt cars"): one car followed close — clean, after 150 km, after 600 km, its nose new after a repair — in the desert
+   and in the rain on a city's streets (km driven are worked out by SIM.soil at once: the screen does not wait hours) */
+for (const [name, q] of [['dirt desert', '?seed=31&biome=desert&hour=13&weather=clear'], ['dirt rain', '?seed=12&biome=city&hour=13&weather=rain']]) test(name, async ({ wp }) => {
+  test.setTimeout(600000); fs.mkdirSync('review', { recursive: true }); const f = n => `review/${name.replace(/ /g, '-')}-${n}.jpg`;
+  await wp.boot({ query: q + '&cam=at&d=20&el=30&dof=0' }); await wp.sim(30);
+  await wp.run(() => { window.__pc = ACTION.R.cars[3]; const pc = placeCamera, V = new V3(), W = (v, p, o) => o.set(v.x + Math.cos(v.a) * p[0] - Math.sin(v.a) * p[2], v.y + p[1], v.z + Math.sin(v.a) * p[0] + Math.cos(v.a) * p[2]);
+    placeCamera = dt => { pc(dt); const v = CARS.list[__pc.i]; W(v, window.__view[0], camera.position); W(v, window.__view[1], V); camera.lookAt(V); camera.fov = 40; camera.near = 0.1; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); CARS.update(camera.position, innerHeight / (2 * Math.tan(20 * DEG))); }; });
+  let n = 0; for (const [km, fix] of [[0], [150], [600], [600, true]]) {
+    await wp.run(([km, fix]) => { const R = ACTION.R, c = __pc; if (!fix) { c.dirt = SIM.clean(); for (let k = 0; k < km; k++) SIM.soil(R, c, 1000, 18); } else { c.off = 0b0010; c.call = { fuel: 0 }; SIM.serve(R, c); } }, [km, fix]);
+    for (const view of [[[3.2, 1.3, 4.2], [0.2, 0.45, 0]], [[-5.5, 1.6, -2.4], [-1.2, 0.5, 0]], [[5.8, 0.9, -0.6], [0, 0.45, 0]]]) { await wp.run(v => { window.__view = v; }, view); await wp.sim(0.05); await page2(wp, f(++n)); }
+    console.log(km, fix || '', JSON.stringify(await wp.run(() => __pc.dirt.map(q => q.map(v => +v.toFixed(2))))));
+  }
+});

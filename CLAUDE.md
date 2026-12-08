@@ -43,12 +43,14 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ### Before the release (the user, 2026-12-07): in this order, each with screenshots and a stop, pushed when the user says
 1. The cars at night: hot discs, pops from the pipes, the numbers lit, the position's panel — **done**.
-2. The cars by day: dirt and wear over a race (a new part clean), a pearl paint.
+2. The cars by day: dirt and wear over a race (a new part clean), a pearl paint — **done**.
 3. Marshals at their posts waving flags (yellow, blue, green, the safety car's board, the chequered at the line).
 4. The broadcast's helicopter seen in the sky, an airliner with its contrail.
 5. City circuits: the streets end at a road round the track (T-junctions), not cut off at it.
 6. A docks street circuit: a container terminal inside the loop, cranes and ships at the quay.
-7. An eighth car: a mid-engined GT in the spirit of the user's reference (a GT3 of the R8's kind) — our own lines, lamps and grille; no real marque.
+7. Kerbs and run-off (the user, 2026-12-08): more colours for the striped kerbs, more kinds of the painted run-off beyond them (its stripes) in colours that go with the kerbs, more patterns, now and then a sponsor's logo painted on it.
+8. An eighth car: a mid-engined GT in the spirit of the user's reference (a GT3 of the R8's kind) — our own lines, lamps and grille; no real marque.
+9. The cameras (the user, 2026-12-08): a camera following a car lags more when the car turns sharply — through a chicane it swings too abruptly.
 
 ### Ideas for later (not now)
 - **Records and history** (the user, 2026-12-07: write it down, do not make it yet): each circuit's lap record, the career's numbers (wins, podiums, poles, laps led), favourite circuits — and racing a liked seed again.
@@ -226,6 +228,11 @@ Commits and pushes only when asked (the first commit was part of the approved pl
     - Off for the safety car and a parked car.
   - **A number per instance reaches the pixels interpolated** (3.9999 here, 4.0001 there): round it (`floor(x + 0.5)`), never floor it. A floored place drew its digits as noise.
   - Review: `-g "night cars|dusk cars"` (a career race, a car followed from beside, behind, ahead, the panel close); the showroom takes `?heat=1.2&tag=004`.
+- **The cars by day** (the user, 2026-12-07, before the release):
+  - **Dirt** (`SIM.soil`, pure, for the eye only): each car's five parts (shell, front, rear, wing — `CARS.PART` — and the wheels) carry `[grime, dust, flies]` 0 … 1 (`c.dirt`, in `KEEP`, saved to 0.001; an old save: clean). Grime by the km (1 − e^(−km/260), ×3.5 in the wet, the wheels twice: brake dust), never washed; dust by the land (`BIOMES` `soil[0]`: the desert 3, a city 0.5) and a lot off the track (`RACE.free` on grass or gravel), washed off by rain in ~5 min; flies by the land (`soil[1]`), fewer in the wet. A part put on in the pits is clean, new tyres clean wheels (`SIM.serve`). The base and the paint: clean (`CARS.clean`).
+  - Drawn from `CARS.dirtTex` (a texel a part, a column a car, written only when it changes); a body part's number is its instance's `car.w` (a wheel's is its rim colour). Grime low down and on the tail in streaks (`TEX.noise` a), dust from below and on the tops in patches, flies as specks on what faces ahead (a tint far off); the glass is wiped, the plates read; dirt takes the gloss and dims the lamps. The dust's colour is the land's (`CARS.dustU`: the soil and the gravel).
+  - **Pearl** (`PAINT.FINISH`: gloss 1, matt 0.15, pearl 0.6 in `paint.gloss`; the paint's button goes round them): as glossy as gloss, and as the surface turns away its hue turns towards blue (red to rose, teal to blue) and goes milky — turned in gamma, not linear light (there a red's tiny blue doubled read pink at any angle). A tenth of the rivals' glossy liveries (`LIVERY.roll`, a draw added last).
+  - Review: `-g "dirt desert|dirt rain"` (0, 150, 600 km, a new nose); the showroom takes `?dirt=0.6` (or grime,dust,flies) and `?gloss=0.6`.
 - **A line comment in the middle of a long line hides the rest of the line** (it cost five bugs, and two in the tests: an `expect` and a `wp.sim`): put the note on a line of its own. `tests/repo.spec.js` looks for it in `js/` and `tests/`.
 
 ### The base's grounds
@@ -341,7 +348,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=125`.
+  (WE's CEF caches aggressively). Current: `v=126`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

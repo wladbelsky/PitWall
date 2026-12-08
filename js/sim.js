@@ -26,11 +26,11 @@ const SIM = {
   v: 8,
   /* what a race is given at the start: a crew for every car, tyres and fuel, the sky's plan */
   setup(R, list, opt) {
-    const r = mulberry32((opt.seed || 1) * 977 + 5), long = R.len > 2.5 * 3600; R.must = R.len >= 25 * 60 ? 1 : 0; R.w = this.sky(R, opt, r); R.darkT = opt.dark || null; R.dark = R.darkT ? R.darkT[0] : 0;
+    const r = mulberry32((opt.seed || 1) * 977 + 5), long = R.len > 2.5 * 3600; R.must = R.len >= 25 * 60 ? 1 : 0; R.w = this.sky(R, opt, r); R.soil = opt.soil || [1, 1]; R.darkT = opt.dark || null; R.dark = R.darkT ? R.darkT[0] : 0;
     R.cars.forEach((c, i) => { const e = list[i], n = R.len > 6 * 3600 ? 3 : R.len > 2 * 3600 ? 2 : 1; c.dv = e.dv ? e.dv.slice(0, n) : Array.from({ length: n }, (_, k) => { const b = k ? clamp(e.rating + (r() - 0.5) * 0.12, 0.02, 0.98) : e.rating, q = () => +clamp(b + (r() - 0.5) * 0.14, 0.02, 0.98).toFixed(3); return { pace: b, cons: q(), rain: q(), night: q(), stam: q(), fat: 0 }; }); c.crew = c.dv.map(d => d.pace);
       if (e.kit && e.kit.crews) e.kit.crews = e.kit.crews.slice(0, n);   // the team's pit crews, the freshest first: one in a race up to 2 hours, two in shifts to 6, three past that
       c.kit = e.kit || (() => { const q = () => +clamp(e.rating + (r() - 0.5) * 0.14, 0.02, 0.98).toFixed(3); return { speed: q(), care: q(), setup: q(), tyres: q(), strat: q(), pace: +lerp(0.44, 0.6, e.rating).toFixed(3) }; })(); c.dr = 0; c.rating = c.crew[0]; c.stint = 0; c.stops = 0; c.call = null;
-      c.tyre = R.w.wet > 0.3 ? 'W' : long ? 'M' : r() < 0.5 ? 'S' : 'M'; c.wear = 0; c.fuel = Math.min(FUEL.tank, this.need(R, c, R.len) * 1.04 + 3); });
+      c.tyre = R.w.wet > 0.3 ? 'W' : long ? 'M' : r() < 0.5 ? 'S' : 'M'; c.wear = 0; c.dirt = this.clean(); c.fuel = Math.min(FUEL.tank, this.need(R, c, R.len) * 1.04 + 3); });
   },
   /* the sky this race gets: what it starts with, and now and then something else */
   sky(R, opt, r) {
@@ -64,7 +64,16 @@ const SIM = {
   /* how fast the tyres go, against their nominal life: the wrong tyre for the weather, a car hard on them */
   rub(R, c) { return (c.tyre === 'W' ? 1 + 4 * (1 - R.wet) ** 2 : 1 + R.wet) * (c.kit ? 1.15 - 0.3 * c.kit.tyres : 1); },
   /* what d metres take; after the flag a car only rolls round: its tyres are spared */
-  use(R, c, d, dt) { const T = TYRE[c.tyre]; if (!c.done) c.wear += d / (T.km * 1000) * this.rub(R, c); c.fuel = Math.max(0, c.fuel - d * this.burn(c)); c.stint += dt; },
+  use(R, c, d, dt) { const T = TYRE[c.tyre]; if (!c.done) c.wear += d / (T.km * 1000) * this.rub(R, c); c.fuel = Math.max(0, c.fuel - d * this.burn(c)); c.stint += dt; this.soil(R, c, d, dt); },
+  /* the dirt a car gathers (the user, before the release: dirt and wear over a race, a new part clean) — for the eye only, nothing in the race
+     hangs on it. Five parts, as CARS.PART and the wheels: shell, front, rear, wing, wheels; each [grime, dust, flies], 0 … 1. Grime from the road
+     and its rubber, faster in the wet, never washed off (the wheels' twice as fast: brake dust); dust by the land (BIOMES soil[0]) and a lot more
+     off the track (`off`: a metre on grass or gravel), washed off by rain; flies by the land (soil[1]), fewer in the wet */
+  clean() { return [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]; },
+  soil(R, c, d, dt, off = 0) {
+    const P = c.dirt || (c.dirt = this.clean()), km = d / 1000, wet = R.wet || 0, S = R.soil || [1, 1], rain = R.w ? R.w.rain : 0, g = km / 260 * (1 + 2.5 * wet) + off * 0.004, s = (km / 380 * (1 - wet) + off * 0.012) * S[0], f = km / 520 * S[1] * (1 - 0.7 * wet), wash = rain > 0.05 ? dt * rain / 300 : 0;
+    for (let k = 0; k < 5; k++) { const q = P[k], w = k === 4 ? 2 : 1; q[0] += (1 - q[0]) * Math.min(1, g * w); q[1] += (1 - q[1]) * Math.min(1, s) - q[1] * wash; q[2] += (1 - q[2]) * Math.min(1, f); }
+  },
   /* on its way to the pits' entry: does it come in this lap, and for what? → { tyre, fuel, swap } or null */
   plan(R, c) {
     // the flag taken, the lap after it driven slowly: into its garage, and there it stays — the paddock may wait a long while (the user, 2026-12-05)
@@ -88,7 +97,7 @@ const SIM = {
     return { why, tyre: t, fuel: kg, swap, slip, hold: 3 + Math.max(kg / (FUEL.rate * lerp(0.9, 1.1, cw.speed)), t ? 15 * lerp(1.3, 0.8, cw.speed) : 0, swap ? 10 : 0, c.hurt > 0.3 ? (12 + c.hurt * 14) * (sp.fix || 1) : 0) + (slip ? 3 + RACE.rnd(R) * 9 : 0) };
   },
   /* the stop is over: what was done is done */
-  serve(R, c) { const q = c.call; if (!q) return; if (q.tyre) { c.tyre = q.tyre; c.wear = 0; } c.fuel = Math.min(FUEL.tank, c.fuel + q.fuel); if (q.swap) { c.dr = (c.dr + 1) % c.crew.length; c.rating = c.crew[c.dr]; c.stint = 0; } c.stops++; c.off = 0; c.hurt = 0; c.call = null; },
+  serve(R, c) { const q = c.call; if (!q) return; if (q.tyre) { c.tyre = q.tyre; c.wear = 0; if (c.dirt) c.dirt[4] = [0, 0, 0]; } if (c.dirt) for (let k = 0; k < 4; k++) if (c.off >> k & 1) c.dirt[k] = [0, 0, 0];   /* a new part, new wheels: clean */ c.fuel = Math.min(FUEL.tank, c.fuel + q.fuel); if (q.swap) { c.dr = (c.dr + 1) % c.crew.length; c.rating = c.crew[c.dr]; c.stint = 0; } c.stops++; c.off = 0; c.hurt = 0; c.call = null; },
 
   /* ---- time away: lap by lap, without the screen ---- */
   ahead(R, secs) {
@@ -137,8 +146,8 @@ const SIM = {
   },
 
   /* ---- the race as plain data ---- */
-  KEEP: ['p', 'o', 'v', 'u', 'D', 'h', 'lap', 'mode', 'rating', 'tid', 'tyre', 'wear', 'fuel', 'crew', 'dv', 'kit', 'dr', 'stint', 'stops', 'hurt', 'off', 'best', 'last', 'lapT', 'done', 'endT', 'call', 'pit', 'stop', 'hold', 'seen', 'form', 'launch'],
-  save(R) { const one = c => { const o = {}; for (const k of this.KEEP) if (c[k] !== undefined) o[k] = c[k]; if (o.mode === 'free' || o.mode === 'back') o.mode = 'race'; return o; }; return { t: R.t, r: R.r, len: R.len, go: R.go, rolling: R.rolling || 0, darkT: R.darkT, flag: R.flag, scT: R.scT || 0, clearT: R.clearT, over: R.over, win: R.win, endT: R.endT, w: R.w, must: R.must, cars: R.cars.map(one), sc: Object.assign(one(R.sc), { out: R.sc.out, on: R.sc.on }) }; },
+  KEEP: ['p', 'o', 'v', 'u', 'D', 'h', 'lap', 'mode', 'rating', 'tid', 'tyre', 'wear', 'fuel', 'crew', 'dv', 'kit', 'dr', 'stint', 'stops', 'hurt', 'off', 'best', 'last', 'lapT', 'done', 'endT', 'call', 'pit', 'stop', 'hold', 'seen', 'form', 'launch', 'dirt'],
+  save(R) { const one = c => { const o = {}; for (const k of this.KEEP) if (c[k] !== undefined) o[k] = c[k]; if (o.dirt) o.dirt = o.dirt.map(q => q.map(v => Math.round(v * 1000) / 1000)); if (o.mode === 'free' || o.mode === 'back') o.mode = 'race'; return o; }; return { t: R.t, r: R.r, len: R.len, go: R.go, rolling: R.rolling || 0, darkT: R.darkT, flag: R.flag, scT: R.scT || 0, clearT: R.clearT, over: R.over, win: R.win, endT: R.endT, w: R.w, must: R.must, cars: R.cars.map(one), sc: Object.assign(one(R.sc), { out: R.sc.out, on: R.sc.on }) }; },
   /* a rolling start's R.go is only a guess: its formation goes on after a load */
   load(R, D) { for (const k of ['t', 'r', 'len', 'go', 'rolling', 'darkT', 'flag', 'scT', 'clearT', 'over', 'win', 'endT', 'w', 'must']) R[k] = D[k]; D.cars.forEach((d, i) => Object.assign(R.cars[i], d)); Object.assign(R.sc, D.sc); if (R.flag === 'grid' && R.t > R.go && !R.rolling) R.flag = 'green'; for (const c of R.cars) if (c.mode === 'grid' && R.t > R.go) c.mode = 'race'; RACE.order(R); this.settle(R, true); return R; },
   valid: S => !!(S && S.v && S.track && S.team && (S.event || S.mode === 'base') && (S.race ? Array.isArray(S.race.cars) : true)),   // at the base before the first race there is no event yet

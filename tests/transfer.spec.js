@@ -89,6 +89,8 @@ test('in a browser the time away is worked out with the settings kept: the team 
   await wp.boot({ we: false, query: q }); const r = await wp.run(() => { const t = SAVE.load(Date.now(), SIM.valid).state.team; return { manager: CFG.manager, races: t.races, sponsors: t.sponsors.length, slots: t.slots }; });
   expect(r.manager).toBe('race'); expect(r.races).toBeGreaterThanOrEqual(3);
   expect(r.sponsors).toBe(r.slots);   /* picking races only it signs sponsors as they run out too (the user, 2026-12-08) */
+  /* the race the team manager began while nobody looked, loaded: its cars as dirty as three hours made them, not clean (the user, 2026-12-08) */
+  await wp.boot({ we: false, query: q }); expect(await wp.run(() => [ACTION.R.t < 3 * 3600, ACTION.R.cars.every(c => c.dirt[0][0] > 0.5)])).toEqual([true, true]);
 });
 test('no settings drawer inside Wallpaper Engine', async ({ wp }) => { await wp.boot({ query: '?cam=over&hour=12&cfg' }); expect(await wp.run(() => [!!document.getElementById('cfgGear'), document.body.classList.contains('web')])).toEqual([false, false]); });
 

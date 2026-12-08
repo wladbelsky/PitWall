@@ -59,9 +59,11 @@ test('drivers’ labels: over the cars in the picture, off when asked, the playe
   let a = []; for (let i = 0; i < 30 && !a.length; i++) { await wp.sim(1); a = await seen(); }   // the director's next shot may be from far off
   expect(a.length).toBeGreaterThan(0); expect(a.length).toBeLessThanOrEqual(4);
   for (const l of a) { expect(l.pos).toBeGreaterThan(0); expect(l.no).toMatch(/^#\d{1,2}$/); expect(l.nm).toMatch(/^[A-Z]\. \S+/); expect(l.tm.length).toBeGreaterThan(2); expect(l.line).toBeGreaterThanOrEqual(8); }
-  const at = () => wp.run(() => [...document.querySelectorAll('#tags .dl:not(.off)')].map(e => [e.querySelector('.bx').style.transform, e.querySelector('.ln').style.transform]));
-  await wp.run(() => { CAMS.shot.T = 999; }); const b0 = await at(); await wp.sim(0.5); const b1 = await at();   // one shot: the box stands, the line follows its car
-  expect(b1.length).toBeGreaterThan(0); expect(b1.some(([bx], i) => b0[i] && bx === b0[i][0])).toBe(true); expect(b1.some(([, ln], i) => b0[i] && ln !== b0[i][1])).toBe(true);
+  const at = () => wp.run(() => Object.fromEntries([...document.querySelectorAll('#tags .dl:not(.off)')].map(e => [e.querySelector('.no').textContent, [e.querySelector('.bx').style.transform, e.querySelector('.ln').style.transform]])));
+  // one shot: the box stands, the line follows its car (by the car's number: a label that went shifted the rest; a few half seconds, as a car that
+  // rises on the screen takes its box up with it: then the director's next shots, three at the most)
+  let stood = false, seen0 = ''; for (let s = 0; s < 3 && !stood; s++) { if (s) { await wp.run(() => { CAMS.shot.T = 0; }); for (let i = 0; i < 20 && !Object.keys(await at()).length; i++) await wp.sim(1); } await wp.run(() => { CAMS.shot.T = 999; }); for (let k = 0; k < 6 && !stood; k++) { const b0 = await at(); await wp.sim(0.5); const b1 = Object.entries(await at()).filter(([no]) => b0[no]); seen0 += JSON.stringify([b0, b1]).slice(0, 300); stood = b1.some(([no, [bx, ln]]) => bx === b0[no][0] && ln !== b0[no][1]); } }
+  expect(stood, seen0).toBe(true);
   // a car hidden behind something has none (the user: cars behind trees and houses were labelled): a crown of 40 m round a labelled car
   const behind = await wp.run(() => { const o = LABELS.items.find(q => q.car >= 0 && !q.off), v = CARS.list[o.car], O = LABELS.occ || LABELS.occluders(), r = 40; for (let i = Math.floor((v.x - r) / O.C); i <= Math.floor((v.x + r) / O.C); i++) for (let j = Math.floor((v.z - r) / O.C); j <= Math.floor((v.z + r) / O.C); j++) { const k = O.key(i, j); if (!O.G.get(k)) O.G.set(k, []); O.G.get(k).push({ b: 0, x: v.x, y: v.y + 1, z: v.z, iw: 1 / (r * r), ih: 1 / (r * r) }); } CAMS.shot.T = 999; return [o.car, LABELS.hidden(v.x, v.y + 0.9, v.z)]; });
   expect(behind[1], 'seen as hidden').toBe(true); await wp.sim(0.6); expect(await wp.run(i => LABELS.items.some(q => q.car === i && !q.off), behind[0]), 'its label gone').toBe(false); await wp.run(() => { LABELS.occ = null; CAMS.shot.T = 0; }); for (let k = 0; k < 30 && !(await seen()).length; k++) await wp.sim(1);   // (back again, and the director free: a car is labelled after a second in the shot, and the held one may have gone by)
@@ -72,8 +74,8 @@ test('drivers’ labels: over the cars in the picture, off when asked, the playe
   expect(hid, 'boxes under the table').toBe(0); expect(shown, 'labels still shown beside it').toBeGreaterThan(0); await wp.run(() => { document.querySelector('#hud .tower').style.cssText = ''; });
   await wp.run(() => wallpaperPropertyListener.applyUserProperties({ labels: { value: false } })); await wp.sim(0.6); expect((await seen()).length).toBe(0);
   await wp.run(() => wallpaperPropertyListener.applyUserProperties({ camera: { value: 'over' } })); await wp.sim(0.6);
-  // every one of the player's cars still running (one may have crashed out by now: the race is a real one)
-  const o = await seen(), mine = await wp.run(() => CARS.list.filter(v => v.c && v.c.mine && !v.gone && v.c.mode !== 'out').length); expect(mine).toBeGreaterThan(0); expect(o.length).toBe(mine); expect(o.every(l => l.me)).toBe(true);
+  // every one of the player's cars still running (one may have crashed out by now: the race is a real one) and not under a panel (none is labelled there)
+  const o = await seen(), mine = await wp.run(() => CARS.list.filter(v => v.c && v.c.mine && !v.gone && v.c.mode !== 'out' && LABELS.spot(v, 0, innerWidth, innerHeight, camera.position, true, innerHeight / (2 * Math.tan(camera.fov / 2 * DEG)))).length); expect(mine).toBeGreaterThan(0); expect(o.length).toBe(mine); expect(o.every(l => l.me)).toBe(true);
   await wp.run(() => wallpaperPropertyListener.applyUserProperties({ hud: { value: false } })); await wp.sim(0.6); expect((await seen()).length).toBe(0);
 });
 

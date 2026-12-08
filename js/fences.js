@@ -29,11 +29,16 @@ const FENCES = {
     const K = KIT, A = K.at(m, 0, v), B = K.at(m + 2, 0, v), nx = W.nx[m], nz = W.nz[m], right = (B[0] - A[0]) * nz - (B[2] - A[2]) * nx > 0, [u0, v0, u1, v1] = KIT.board(cell).map((q, k) => q + (k < 2 ? 0.002 : -0.002)), U = t => lerp(u0, u1, right ? t : 1 - t), h = 0.28, t = 0.78;
     for (const k of [0, 1]) { const P = [[m + k, h, v], [m + k + 1, h, v], [m + k + 1, h + t, v], [m + k, h + t, v]], Q = [[U(k / 2), v0], [U((k + 1) / 2), v0], [U((k + 1) / 2), v1], [U(k / 2), v1]]; if (!right) { P.reverse(); Q.reverse(); } K.face(P, 0xffffff, KIND.sign, Q); }
   },
-  /* a marshals' post: a platform with a roof, the corner's number, a panel of lights; u looks at the track */
+  /* a marshals' post (MAP.posts, its kind): 0 a platform with a roof, the corner's number, the box of its light panel on a pole; 1 the same without the
+     panel (flags only); 2 the panel alone on a pole by the barrier, the number under it. u looks at the track (the marshals, the panel's light: MARSH) */
+  panel: p => p.kind === 2 ? [1.3, 0, 2.3] : [0.7, 1.75, 2.3],   // where its panel's box stands: u, v, the box's foot
   post(p) {
-    const K = KIT; K.turn(p.x, p.y, p.z, p.a); const o = 0xff7a1a, h = 0.95; K.box(0, h, 0, 2, 0.12, 2.6, 0x9a9ea2); for (const [u, v] of [[-0.95, -1.2], [0.95, -1.2], [-0.95, 1.2], [0.95, 1.2]]) K.beam([u, -0.6, v], [u, h + 2.35, v], 0.09, 0xd8dcde); K.box(0, h + 2.35, 0, 2.5, 0.12, 3.1, o); K.box(0.95, h + 0.12, 0, 0.06, 0.95, 2.5, o); K.box(-0.2, h + 0.12, -1.25, 1.5, 0.95, 0.05, 0xe4e6e8); K.box(-0.2, h + 0.12, 1.25, 1.5, 0.95, 0.05, 0xe4e6e8);
-    const d = [Math.cos(p.a), Math.sin(p.a)]; if (p.no) K.poster([0.99, h + 0.16, -0.43], [0.99, h + 0.16, 0.43], 0.86, d, K.MARK.no(Math.min(30, p.no)), true); for (const v of [1.75]) { K.beam([0.7, -0.4, v], [0.7, 3.2, v], 0.1, 0x2a2d31); K.box(0.7, 2.3, v, 0.18, 1, 1, 0x17191d); K.face([[0.8, 2.38, v - 0.42], [0.8, 2.38, v + 0.42], [0.8, 3.22, v + 0.42], [0.8, 3.22, v - 0.42]], 0x0c2a14, KIND.lamp); }
-    for (let k = 0; k < 3; k++) K.rod([-0.5 + k * 0.28, h + 0.12, -0.9], [-0.5 + k * 0.28, h + 0.62, -0.9], 0.09, 0.09, 7, 0xc8201c, 0, true); const was = K.at; for (const v of [-0.5, 0.35]) { K.at = (a, b, c) => was(0.1 - c, b, v + a); STANDS.person(0, h + 0.12, 0, o, SKIN[v > 0 ? 1 : 2], true, 0xe4e6e8); } K.at = was;   // two marshals
+    const K = KIT; K.turn(p.x, p.y, p.z, p.a); const o = 0xff7a1a, h = 0.95, d = [Math.cos(p.a), Math.sin(p.a)], [pu, pv, ph] = this.panel(p);
+    if (p.kind !== 2) { K.box(0, h, 0, 2, 0.12, 2.6, 0x9a9ea2); for (const [u, v] of [[-0.95, -1.2], [0.95, -1.2], [-0.95, 1.2], [0.95, 1.2]]) K.beam([u, -0.6, v], [u, h + 2.35, v], 0.09, 0xd8dcde); K.box(0, h + 2.35, 0, 2.5, 0.12, 3.1, o); K.box(0.95, h + 0.12, 0, 0.06, 0.95, 2.5, o); K.box(-0.2, h + 0.12, -1.25, 1.5, 0.95, 0.05, 0xe4e6e8); K.box(-0.2, h + 0.12, 1.25, 1.5, 0.95, 0.05, 0xe4e6e8);
+      if (p.no) K.poster([0.99, h + 0.16, -0.43], [0.99, h + 0.16, 0.43], 0.86, d, K.MARK.no(Math.min(30, p.no)), true);
+      for (let k = 0; k < 3; k++) K.rod([-0.5 + k * 0.28, h + 0.12, -0.9], [-0.5 + k * 0.28, h + 0.62, -0.9], 0.09, 0.09, 7, 0xc8201c, 0, true); }
+    else if (p.no) K.poster([pu + 0.11, 1.35, pv - 0.36], [pu + 0.11, 1.35, pv + 0.36], 0.72, d, K.MARK.no(Math.min(30, p.no)), true);
+    if (p.kind !== 1) { K.beam([pu, -0.4, pv], [pu, 3.2, pv], 0.1, 0x2a2d31); K.box(pu, ph, pv, 0.18, 1, 1, 0x17191d); }
   },
   mark(m) { const K = KIT, y = groundH(m.x, m.z); K.turn(m.x, y, m.z, m.a); const d = [-Math.cos(m.a), -Math.sin(m.a)]; K.beam([0.06, -0.3, 0], [0.06, 0.7, 0], 0.1, 0x9aa2a6); K.box(0.06, 0.6, 0, 0.08, 1.04, 1.04, 0x17191d); K.poster([0, 0.62, -0.5], [0, 0.62, 0.5], 1, d, K.MARK[m.m], true); },
   /* a frame from one end of a span to the other: u across the track, v the way the race runs */

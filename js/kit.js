@@ -40,7 +40,7 @@ const KIT = {
   },
   /* a company's board, or one of the small signs (KIT.MARK); P: bottom left, bottom right, top right, top left as it is read */
   sign(P, cell, small) { const [a, b, c, d] = small ? [(cell % 16) / 16, 1 - (13 + (cell >> 4)) / 16, (cell % 16 + 1) / 16, 1 - (12 + (cell >> 4)) / 16] : this.board(cell), e = 0.002; this.face(P, 0xffffff, KIND.sign, [[a + e, b + e], [c - e, b + e], [c - e, d - e], [a + e, d - e]]); },
-  MARK: { no: n => n - 1, 200: 32, 150: 33, 100: 34, 50: 35, right: 36, left: 37, check: 38, P: 39 },
+  MARK: { no: n => n - 1, 200: 32, 150: 33, 100: 34, 50: 35, right: 36, left: 37, check: 38, P: 39, SC: 40 },
   /* the geometry put together → a mesh (or just the geometry) */
   geo(b = this.b) { const g = new THREE.BufferGeometry(); for (const [n, a, m] of [['position', b.pos, 3], ['normal', b.nor, 3], ['color', b.col, 3], ['kit', b.kit, 4]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, m)); g.computeBoundingSphere(); return g; },
   mesh(root, o = {}) { if (!this.b.pos.length) return null; const m = new THREE.Mesh(this.geo(), o.mat || this.mat()); m.castShadow = o.shadow !== false; m.receiveShadow = true; root.add(m); return m; },
@@ -57,7 +57,7 @@ const KIT = {
     const cell = (k, f) => { g.save(); g.translate((k % 16) * 128, 1536 + (k >> 4) * 128); f(); g.restore(); }, text = (t, bg, fg, s) => { g.fillStyle = bg; g.fillRect(0, 0, 128, 128); g.fillStyle = fg; g.font = F[0].replace('%', s); g.fillText(t, 64, 70); };
     for (let n = 1; n <= 30; n++) cell(n - 1, () => text(n, '#f4f6f8', '#14161a', n > 9 ? 76 : 92)); for (const [n, s] of [[200, 54], [150, 54], [100, 54], [50, 72]]) cell(this.MARK[n], () => text(n, '#14161a', '#f4f6f8', s));
     for (const [k, d] of [[36, 1], [37, -1]]) cell(k, () => { g.fillStyle = '#c8201c'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#fff'; g.lineWidth = 26; g.beginPath(); for (const o of [-26, 26]) { g.moveTo(64 - d * 22 + o, 10); g.lineTo(64 + d * 22 + o, 64); g.lineTo(64 - d * 22 + o, 118); } g.stroke(); });
-    cell(38, () => { for (let i = 0; i < 64; i++) { g.fillStyle = (i + (i >> 3)) % 2 ? '#14161a' : '#f4f6f8'; g.fillRect((i % 8) * 16, (i >> 3) * 16, 16, 16); } }); cell(39, () => text('P', '#1f5fb8', '#fff', 92));
+    cell(38, () => { for (let i = 0; i < 64; i++) { g.fillStyle = (i + (i >> 3)) % 2 ? '#14161a' : '#f4f6f8'; g.fillRect((i % 8) * 16, (i >> 3) * 16, 16, 16); } }); cell(39, () => text('P', '#1f5fb8', '#fff', 92)); cell(40, () => { text('SC', '#f4f6f8', '#14161a', 74); g.strokeStyle = '#14161a'; g.lineWidth = 7; g.strokeRect(8, 8, 112, 112); });   // the safety car's board (MARSH)
     const t = this.tex = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
   },
   mat() {

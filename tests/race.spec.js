@@ -122,3 +122,17 @@ test('a rolling start: two by two behind the safety car, the green at the line, 
   }
   for (const seed of [3, 14]) { const { R, over, still, off } = run(seed, 10, 0, 'rolling'), say = 'seed ' + seed + ' rolling'; expect(R.over, say).toBe(true); expect(R.rolling, say).toBe(1); expect(over, say).toBeLessThan(40); expect(still, say).toBeLessThan(400); expect(off, say).toBeLessThan(60); }
 });
+
+/* the user, 2026-12-08, in a storm: cars crashed and the field queued behind them while the leaders went away. A car that had locked up behind a car
+   standing at the road's edge stopped in its lane, and its mistake (over only at the end of its corner) held it there with no plan to go round —
+   up to half a minute, the field behind it. Now a mistake ends as the car all but stops, and one stopped behind a standing car creeps on to go round */
+test('a car stopped behind a standing car, after a mistake, goes round it', () => {
+  test.setTimeout(60000); const K = RACE.K, A = RACE.alarm; RACE.K = { slip: 0, spin: 0, hit: 0 }; RACE.alarm = () => {};
+  try {
+    const p = TRACKGEN.roll(5), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(5, 12, [0.4, 0.4]), { seed: 5, mins: 10 }); while (R.t < R.go + 40) RACE.step(R);
+    const on = R.cars.filter(c => c.mode === 'race').sort((a, b) => a.p - b.p), [b, a] = on, w = T.w[a.k] / 2; a.mode = 'out'; a.v = 0; a.o = -(w - 1.3); RACE.fix(R, a); RACE.pose(R, a);
+    b.p = a.p - 6.6; b.o = a.o + 1.6; b.v = 0; b.u = 0; RACE.fix(R, b); RACE.pose(R, b); b.err = { k: 'lock', ia: b.k, i1: (b.k + 40) % T.N, t: R.t + 30, out: 1, q: 0.6, far: 3 };
+    let by = -1; for (let t = 0; t < 15 && by < 0; t += RACE.dt) { RACE.step(R); if (b.p > a.p + 6) by = t; }
+    expect(b.err).toBe(null); expect(by).toBeGreaterThan(0); expect(by).toBeLessThan(3.5);   // (4.1 s before, its mistake still on)
+  } finally { RACE.K = K; RACE.alarm = A; }
+});

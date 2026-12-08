@@ -70,9 +70,13 @@ const SIM = {
      and its rubber, faster in the wet, never washed off (the wheels' twice as fast: brake dust); dust by the land (BIOMES soil[0]) and a lot more
      off the track (`off`: a metre on grass or gravel), washed off by rain; flies by the land (soil[1]), fewer in the wet */
   clean() { return [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]; },
+  /* the cars as `sec` seconds of racing unseen would leave them, by the time alone at the track's pace and in its weather now (the user,
+     2026-12-08: back after a night the team manager had raced on, the race on the screen began after the reload and its cars were clean —
+     the races before it are worked out without cars) */
+  age(R, sec) { if (!(sec > 1)) return; const d = R.T.L / R.T.lap * sec; for (const c of R.cars) this.soil(R, c, d, sec); },
   soil(R, c, d, dt, off = 0) {
     const P = c.dirt || (c.dirt = this.clean()), km = d / 1000, wet = R.wet || 0, S = R.soil || [1, 1], rain = R.w ? R.w.rain : 0, g = km / 260 * (1 + 2.5 * wet) + off * 0.004, s = (km / 380 * (1 - wet) + off * 0.012) * S[0], f = km / 520 * S[1] * (1 - 0.7 * wet), wash = rain > 0.05 ? dt * rain / 300 : 0;
-    for (let k = 0; k < 5; k++) { const q = P[k], w = k === 4 ? 2 : 1; q[0] += (1 - q[0]) * Math.min(1, g * w); q[1] += (1 - q[1]) * Math.min(1, s) - q[1] * wash; q[2] += (1 - q[2]) * Math.min(1, f); }
+    for (let k = 0; k < 5; k++) { const q = P[k], w = k === 4 ? 2 : 1; q[0] += (1 - q[0]) * Math.min(1, g * w); q[1] += (1 - q[1]) * Math.min(1, s) - q[1] * Math.min(1, wash); q[2] += (1 - q[2]) * Math.min(1, f); }
   },
   /* on its way to the pits' entry: does it come in this lap, and for what? → { tyre, fuel, swap } or null */
   plan(R, c) {

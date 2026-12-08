@@ -216,6 +216,29 @@ test('a car gathers dirt over a race; rain washes the dust, a new part is clean'
   c.off = 0b0011; c.call = { fuel: 0, tyre: 'W' }; SIM.serve(R, c); expect(c.dirt[0]).toEqual([0, 0, 0]); expect(c.dirt[1]).toEqual([0, 0, 0]); expect(c.dirt[2][0]).toBeGreaterThan(0); expect(c.dirt[4]).toEqual([0, 0, 0]);
   const d = JSON.parse(JSON.stringify(SIM.save(R))); expect(d.cars[0].dirt[2][0]).toBe(Math.round(c.dirt[2][0] * 1000) / 1000);
   const old = JSON.parse(JSON.stringify(d)); for (const q of old.cars) delete q.dirt; const b = SIM.load(race(T, 5, { mins: 60 }), old); expect(b.cars[0].dirt[0]).toEqual([0, 0, 0]);   // a save from before: clean
+  // back after a night the team manager raced on (the user, 2026-12-08): the race begun after it is as dirty as the time away made it, by the time alone
+  const n = race(T, 5, { mins: 60, soil: [3, 0.5] }); n.w.rain = 0; SIM.age(n, 8 * 3600); for (const q of n.cars) { expect(q.dirt[0][0]).toBeGreaterThan(0.9); expect(q.dirt[0][1]).toBeGreaterThan(0.5); expect(q.dirt[1][2]).toBeGreaterThan(0.5); }
+  const w = race(T, 5, { mins: 60, soil: [3, 0.5] }); w.w.rain = 0.8; SIM.age(w, 8 * 3600); for (const q of w.cars) for (const p of q.dirt) for (const v of p) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); }   // the rain now washes, never below clean
   const city = race(T, 5, { mins: 60, soil: BIOMES.city.soil }); SIM.ahead(city, 1800); expect(s(city.cars.find(q => q.mode === 'race'))).toBeLessThan(d0 / 3);
 });
 test('the paint\'s finish goes round gloss, matt, pearl', () => { expect(PAINT.FINISH.map(f => f[0])).toEqual(['GLOSS', 'MATT', 'PEARL']); expect([1, 0.15, 0.6, 0.62].map(g => PAINT.finish(g)[0])).toEqual(['GLOSS', 'MATT', 'PEARL', 'PEARL']); });
+
+/* the marshals' posts (the user, 2026-12-08): some a shelter, its marshals and a light panel, some flags only, some a panel alone by the barrier;
+   a circuit more modern (more panels) or older (more flags) */
+test('marshals’ posts of three kinds, mixed by the circuit', () => {
+  test.setTimeout(120000); const all = [0, 0, 0], share = []; for (let seed = 1; seed <= 10; seed++) { track(seed); const n = [0, 0, 0]; for (const q of MAP.posts) { n[q.kind]++; all[q.kind]++; } share.push(n[2] / MAP.posts.length); }
+  for (const k of all) expect(k).toBeGreaterThan(5); expect(Math.max(...share) - Math.min(...share)).toBeGreaterThan(0.15);
+});
+
+/* the user, 2026-12-08: reputation can be lost (never below nothing) — a car in the last quarter of the field costs it; both cars at the back, the race
+   costs reputation; one first and one last, less than the first alone; a car out counts as the last */
+test('reputation is lost at the back of the field, never below nothing', () => {
+  const ev = { n: 20, mins: 30, str: 0.4, purse: 10000 }, r = c => CAREER.repOf(ev, c);
+  expect(r({ pos: 1, done: true })).toBeGreaterThan(r({ pos: 2, done: true })); expect(r({ pos: 15, done: true })).toBeGreaterThan(0); expect(r({ pos: 17, done: true })).toBeLessThan(0);
+  expect(r({ pos: 20, done: true })).toBeLessThan(0); expect(r({ pos: 9, done: false })).toBe(r({ pos: 20, done: true }));
+  const race = res => { const t = CAREER.team(4); t.rep = 30; t.sponsors = []; const o = CAREER.settle(t, Object.assign({ fee: 0, paid: 0, name: 'Test' }, ev), res); return [o.rep, t.rep]; };
+  const [both] = race([{ pos: 19, done: true }, { pos: 20, done: true }]), [mix] = race([{ pos: 1, done: true }, { pos: 20, done: true }]), [one] = race([{ pos: 1, done: true }, { pos: 10, done: true }]);
+  expect(both).toBeLessThan(0); expect(mix).toBeGreaterThan(0); expect(mix).toBeLessThan(one);
+  const t = CAREER.team(4); t.rep = 2; t.sponsors = []; const o = CAREER.settle(t, Object.assign({ fee: 0, paid: 0, name: 'Test' }, ev), [{ pos: 20, done: true }, { pos: 20, done: false }]); expect([t.rep, o.rep]).toEqual([0, -2]);   // what it shows is what it took
+});
+test('a change of reputation is written with its sign, and CAREER still signs sponsors', () => { expect([CAREER.signed(12), CAREER.signed(-4), CAREER.signed(0)]).toEqual(['+12', '−4', '+0']); const t = CAREER.team(3); CAREER.pitches(t); const n = t.sponsors.length; expect(CAREER.sign(t, 0)).toBe(true); expect(t.sponsors.length).toBe(n + 1); });

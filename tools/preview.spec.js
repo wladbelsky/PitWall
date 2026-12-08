@@ -49,6 +49,24 @@ test('film', async ({ wp }) => {
   for (let i = 0; i < +(process.env.FRAMES || 8); i++) { await wp.sim(+(process.env.STEP || 3)); await wp.shot(`review/film-${i}.jpg`, 0.85); console.log(i, await wp.run(() => { const S = CAMS.shot, R = ACTION.R; return `t ${R.t.toFixed(0)} ${R.flag} ${S ? S.k + ' car ' + S.v.no + ' ' + S.v.c.mode + ' v ' + (S.v.c.v * 3.6).toFixed(0) + ' pos ' + S.v.c.pos + ' fov ' + camera.fov.toFixed(0) : ''}`; })); }
 });
 
+/* the marshals (the user, before the release): a local yellow waved at the post before a car spinning and held at the one before; the safety
+   car's — yellow and the board at every post; blue ahead of a car about to be lapped; the chequered flag at the line; green at a rolling
+   start → review/marshals-N.jpg */
+test('marshals', async ({ wp }) => {
+  test.setTimeout(900000); await wp.page.setViewportSize({ width: 960, height: 540 }); fs.mkdirSync('review', { recursive: true }); let n = 0; const shot = () => wp.shot(`review/marshals-${n++}.jpg`, 0.88);
+  const Q = '?seed=7&hour=11&weather=clear&hud=0&labels=0&cam=at&el=7&fresh', look = () => wp.run(() => { const T = TRACK, q = MARSH.posts.reduce((b, p) => Math.abs(p.s - CFG.s) < Math.abs(b.s - CFG.s) ? p : b), i = q.p.i, o = (q.p.z - T.z[i]) * T.tx[i] - (q.p.x - T.x[i]) * T.tz[i]; VIEW.az = (o > 0 ? -110 : 110) * DEG; });
+  await wp.boot({ query: Q + '&mins=12&on=post&s=2278&d=18' }); await look();
+  await wp.run(() => { const R = ACTION.R, T = R.T, s0 = 2278, ahead = q => ((s0 - q.s) % T.L + T.L) % T.L; for (let i = 0; i < 9000 && R.t < R.go + 50; i++) RACE.step(R); let c = null; for (let i = 0; i < 30000 && !c; i++) { RACE.step(R); c = R.cars.find(q => q.mode === 'race' && ahead(q) > 60 && ahead(q) < 140) || null; } RACE.trip(R, c, 'spin'); for (let i = 0; i < 3000 && c.mode === 'race'; i++) RACE.step(R); });
+  await wp.sim(1.2); await shot(); await wp.run(() => { CFG.s = 2106; }); await look(); await wp.sim(0.6); await shot();
+  await wp.run(() => { const R = ACTION.R; R.flag = 'sc'; R.scT = R.t; R.clearT = R.t + 120; R.sc.out = false; CFG.s = 2278; CFG.dist = 13; }); await look(); await wp.sim(2); await shot();
+  await wp.boot({ query: Q + '&mins=30&on=post&d=16' }); await wp.run(() => { const R = ACTION.R; let c = null; for (let i = 0; i < 45000 && !c; i++) { RACE.step(R); c = R.flag === 'green' && R.cars.find(q => q.mode === 'race' && q.blue !== undefined && R.t - q.blue < 0.05) || null; } if (c) CFG.s = MARSH.posts[Math.max(0, MARSH.after(c.s))].s; });
+  await look(); await wp.sim(1); await shot();
+  for (const q of ['&mins=2&start=standing', '&mins=12&start=rolling']) {
+    await wp.boot({ query: Q + q + '&d=11' }); await wp.run(() => { const L = PITS.line, R = ACTION.R; CFG.s = L.s - 6; VIEW.az = (TRACK.pit.side > 0 ? -100 : 100) * DEG; for (let i = 0; i < 40000 && !(R.rolling ? R.flag === 'green' : R.flag === 'end'); i++) RACE.step(R); });
+    await wp.sim(1.4); await shot();
+  }
+});
+
 // Wallpaper Engine's thumbnail (project.json "preview"), animated: a few seconds of a race as the director shows it
 // → copy review/preview.gif to preview.gif (tools/gif.js writes it; under 1 MB for the Workshop)
 test('preview gif', async ({ wp }) => {

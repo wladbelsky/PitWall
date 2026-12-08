@@ -112,6 +112,9 @@ Object.assign(MAP, {
       const i = (i0 + N) % N, s = this.sAt(T, i); if (this.posts.some(q => Math.abs(((q.i - i + N * 1.5) % N) - N / 2) * ds < (no ? 45 : 150))) continue;
       for (const sg of [sg0, -sg0]) { if (sg === P.side && s > P.a0 - 10 && s < P.a1 + 10) continue; const w = this.wallBy(T, i, sg); if (!w) continue; const x = w[0] - w[2] * 2.1, z = w[1] - w[3] * 2.1; if (this.sample(this.room, x, z) > -2.4 || this.wet(x, z, 0.6)) continue; this.posts.push({ i, no, x, z, a: Math.atan2(w[3], w[2]), y: this.sample(this.h, x, z) }); break; }
     }
+    /* what a post has (the user, 2026-12-08): 0 a shelter, its marshals and a light panel; 1 the shelter and marshals with flags only; 2 a light panel
+       on a pole by the barrier and nobody. A circuit is more modern or older (more panels, or more flags), from a stream of its own */
+    const r = mulberry32(T.seed ^ 0x5017), m = r(); for (const q of this.posts) { const u = r(); q.kind = u < 0.35 * m ? 2 : u < 0.35 * m + 0.35 * (1 - m) ? 1 : 0; }
   },
   /* countdown boards before the braking zones */
   boards(T) {

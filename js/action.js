@@ -79,6 +79,7 @@ const GAME = {
   catchUp(s, log) {
     if (this.mode === 'base') { this.atBase(s, log); return; }
     const R = ACTION.R; s = Math.min(s, AWAY_MAX); const races = log ? log.races.slice() : [], all = (log ? log.s : 0) + Math.max(0, s), was = R.cars.filter(c => c.mine).map(c => ({ i: c.i, pos: c.pos, lap: c.lap, stops: c.stops }));
+    if (log && !this.free) SIM.age(R, Math.min(log.s, AWAY_MAX) - Math.max(0, s));   // a race the team manager began while nobody looked: its cars as dirty as the time away made them, less what this catching up runs
     if (s > 1) {
       this.away += s; this.catching = true; const t0 = R.t; if (!R.over) { if (s < 90) for (let n = Math.round(s / RACE.dt); n > 0 && !R.over; n--) RACE.step(R); else SIM.ahead(R, s); }
       let r = s - (R.t - t0);
@@ -119,7 +120,7 @@ addEventListener('visibilitychange', () => { if (document.hidden && ACTION.R) GA
 const ACTION = {
   R: null, acc: 0, u: 1, rate: 1, seed: 1, entries: null, men: [],
   begin(scene, T, ev) {
-    this.ev = ev; this.seed = ev.seed; const L = ev.drivers ? null : [0, 1].map(k => PEOPLE.lineup(GAME.team, k)); this.entries = ENTRY.roll(ev.es || ev.seed, ev.n, L ? L.map(l => l.rating) : ev.drivers, ev.str, L && GAME.team.world ? WORLD.field(GAME.team, ev) : undefined); if (L) { const t = GAME.team, P = GARAGE.livery(t); for (const e of this.entries) if (e.mine) Object.assign(e, { dv: L[e.slot].dv, kit: L[e.slot].kit, type: t.cars[e.slot].type, livery: P, rim: t.paint.rim, dark: t.paint.dark }); } const sc = { type: 'muscle', paint: 7, rim: 1, dark: 0, no: 'SC', sc: true }; CARS.clean = !!this.ev.test; CARS.field(scene, [...this.entries, sc]); for (const v of CARS.list) this.lampAt(v.type); this.restart(T); if (GAME.mode === 'base' && !this.ev.drivers) PITS.lamp(this.R, scene); FX.build(scene, CFG.cars + 1); CREW.build(scene); this.bar(scene); this.lights(scene); if (QS.has('t')) for (let n = parseFloat(QS.get('t')) / RACE.dt; n > 0; n--) RACE.step(this.R);
+    this.ev = ev; this.seed = ev.seed; const L = ev.drivers ? null : [0, 1].map(k => PEOPLE.lineup(GAME.team, k)); this.entries = ENTRY.roll(ev.es || ev.seed, ev.n, L ? L.map(l => l.rating) : ev.drivers, ev.str, L && GAME.team.world ? WORLD.field(GAME.team, ev) : undefined); if (L) { const t = GAME.team, P = GARAGE.livery(t); for (const e of this.entries) if (e.mine) Object.assign(e, { dv: L[e.slot].dv, kit: L[e.slot].kit, type: t.cars[e.slot].type, livery: P, rim: t.paint.rim, dark: t.paint.dark }); } const sc = { type: 'muscle', paint: 7, rim: 1, dark: 0, no: 'SC', sc: true }; CARS.clean = !!this.ev.test; CARS.field(scene, [...this.entries, sc]); for (const v of CARS.list) this.lampAt(v.type); this.restart(T); if (GAME.mode === 'base' && !this.ev.drivers) PITS.lamp(this.R, scene); FX.build(scene, CFG.cars + 1); CREW.build(scene); MARSH.build(scene); this.bar(scene); this.lights(scene); if (QS.has('t')) for (let n = parseFloat(QS.get('t')) / RACE.dt; n > 0; n--) RACE.step(this.R);
     this.hue = this.entries.map(e => { const c = new THREE.Color(); let b = 0, s = -1; (e.livery || LIVERY.roll(e.paint)).pal.slice(0, 3).forEach((h, i) => { const q = {}; c.setHex(h).getHSL(q); const v = q.s * (0.4 + q.l) - i * 0.12; if (v > s) { s = v; b = h; } }); return c.setHex(b).toArray(); }); this.hue.push([1, 0.5, 0.05]); this.pose(0);
   },
   restart(T = TRACK) { if (this.R && this.R.over && typeof HUD !== 'undefined') HUD.finish(this.R, GAME.catching); this.R = RACE.start(T, this.entries, { seed: this.seed++, mins: this.ev.mins, start: this.ev.test ? 'standing' : this.ev.start || (CFG.start === 'random' ? CAREER.start(this.ev) : CFG.start), wx: MAP.B.wx, soil: MAP.B.soil, weather: QS.get('weather') || undefined, wet: QS.has('wet') ? parseFloat(QS.get('wet')) : undefined, dark: this.dark(this.ev.mins * 60) }); this.acc = 0; this.pits = null; },
@@ -156,7 +157,7 @@ const ACTION = {
       // the discs heat as the car brakes (by the power it sheds, the front more) and cool in a few seconds: they glow at night (the user)
       const H = v.heat || (v.heat = [0, 0, 0, 0]), pw = c.brk && c.mode !== 'free' ? -Math.min(c.ax, 0) * c.v / 1800 * dt : 0, cool = Math.exp(-dt / 3.2); for (let k = 0; k < 4; k++) H[k] = Math.min(1.4, H[k] * cool + pw * (k < 2 ? 1 : 0.62));
     });
-    CARS.bits = R.deb; this.fx(dt); this.lamps(); CREW.update(dt); this.beacon(); this.five.value = R.lights;
+    CARS.bits = R.deb; this.fx(dt); this.lamps(); CREW.update(dt); MARSH.update(dt); this.beacon(); this.five.value = R.lights;
   },
   /* the wheels are off while they are changed: each only once its gun is down at it (CREW keeps the time; they came off by the stop's clock, before
      the crew had come: the user) */

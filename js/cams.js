@@ -26,9 +26,12 @@ const CAMS = {
   },
   /* what a car is worth looking at */
   worth(v, n) {
-    const c = v.c, R = ACTION.R; if (v.gone || c.mode === 'out' || c.sc && R.flag !== 'sc' || this.only && !c.mine) return -9; let q = this.rng() * 1.3 + (26 - c.pos) * 0.035 + (c.mine ? 1.3 : 0) + (c.sc ? 1.2 : 0) - (n === this.last ? 1 : 0) + (MOMENTS.hot(R).get(c.i) || 0) * 0.8; if (c.err && c.err.k === 'spin' || c.mode === 'free') q += 7; if (c.err) q += 1; if (c.att >= 0) q += 2; if (c.mode === 'pit') q += c.pit === 1 && c.stop < c.hold - 5 ? (c.mine ? 3 : 0.8) : -3;
+    const c = v.c, R = ACTION.R; if (v.gone || c.mode === 'out' || c.sc && !this.scSeen(R, c) || this.only && !c.mine) return -9; let q = this.rng() * 1.3 + (26 - c.pos) * 0.035 + (c.mine ? 1.3 : 0) + (c.sc ? 1.2 : 0) - (n === this.last ? 1 : 0) + (MOMENTS.hot(R).get(c.i) || 0) * 0.8; if (c.err && c.err.k === 'spin' || c.mode === 'free') q += 7; if (c.err) q += 1; if (c.att >= 0) q += 2; if (c.mode === 'pit') q += c.pit === 1 && c.stop < c.hold - 5 ? (c.mine ? 3 : 0.8) : -3;
     if (c.mode === 'race' && R.t > R.go + 5) for (const e of R.cars) if (e !== c && e.mode === 'race') { const g = RACE.apart(R.T, c.s, e.s); if (g > 0 && g < 24) { q += 1.4 - g * 0.03; break; } } return q;
   },
+  /* the safety car is looked at only on its way: sent out of its box and moving, or on the road with the field close behind it — not standing in
+     its box nor going round alone for the leader (the user, 2026-12-08: twenty seconds of a still picture) */
+  scSeen(R, c) { if (R.flag !== 'sc') return false; if (c.mode === 'pit') return !!c.out && c.v > 2; const f = RACE.next(R, c); return !!f && RACE.apart(R.T, f.s, c.s) < 120; },
   /* only the player's cars, when that is asked for and one of them is running */
   mine() { return CFG.follow === 'mine' && CARS.list.some(v => v.c && v.c.mine && !v.gone && v.c.mode !== 'out'); },
   cut() {
@@ -42,7 +45,7 @@ const CAMS = {
   },
   /* is it time for another picture? */
   over(S, dt) {
-    const R = ACTION.R, c = S.v.c; S.age += dt; if (S.age > S.T || S.k === 'own' || S.v.gone) return true;
+    const R = ACTION.R, c = S.v.c; S.age += dt; if (S.age > S.T || S.k === 'own' || S.v.gone) return true; if (c.sc && S.age > 1 && !this.scSeen(R, c)) return true;
     if (S.k === 'post' && S.age > 0.8) { S.lost = this.clear(S.post, S.v.x, S.v.y + 0.9, S.v.z) ? 0 : (S.lost || 0) + dt; if (S.lost > 0.3) return true; }   // it has gone out of sight
     if (S.k === 'post' && S.age > 3) { const g = RACE.apart(R.T, S.post.s, c.s); if (g > 75 && c.mode !== 'free' || c.mode === 'back' && S.age > 8) return true; }
     if (S.k === 'pit' && (c.mode !== 'pit' || c.pit === 2 && S.age > 3 && c.ss > RACE.box(R, c) + 18)) return true;

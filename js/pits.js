@@ -4,7 +4,7 @@
    h over the road there — so the building follows the straight, its bends and its slope. Numbers: PIT, T.pit (js/trackgen.js).   */
 const TEAMS_HUE = [0xc8201c, 0x1f5fb8, 0xf0b21a, 0x17191d, 0x1d7a48, 0xf4f6f8, 0xff7a1a, 0x7a1fd0, 0x2f9be0, 0x8a8f96, 0x6a1f3c, 0x7fb02a, 0x123a5e, 0xd83a7a, 0x52c0b0];
 const PITS = {
-  shut: [], busy: new Set(), extra: null, spot: null, root: null, tvG: new Map(),   // which garages are shut and which are teams' (a garage built alone, as the showroom does, has its lists too)
+  shut: [], busy: new Set(), extra: null, spot: null, root: null, tvG: new Map(), line: null,   // which garages are shut and which are teams' (a garage built alone, as the showroom does, has its lists too)
   along(T, side) {
     const N = T.N; KIT.at = (u, h, v) => { const f = ((u / T.ds) % N + N) % N, i = Math.floor(f) % N, j = (i + 1) % N, t = f - Math.floor(f), o = side * (lerp(T.w[i], T.w[j], t) / 2 + v); return [lerp(T.x[i], T.x[j], t) - lerp(T.tz[i], T.tz[j], t) * o, lerp(MAP.road(T, i, o), MAP.road(T, j, o), t) + h, lerp(T.z[i], T.z[j], t) + lerp(T.tx[i], T.tx[j], t) * o]; };
   },
@@ -134,12 +134,20 @@ const PITS = {
   },
   /* the pit wall itself, and the stands the teams run their race from */
   wall(T, P, S, rng) {
-    const K = KIT, a = P.s0 - 28, b = P.s1 + 28, v = PIT.wall + 0.2, n = Math.ceil((b - a) / 4), w = (b - a) / n; for (let i = 0; i < n; i++) { const u = a + (i + 0.5) * w; K.box(u, 0, v, w, 1.05, 0.36, 0xd4d2cb, KIND.concrete, 0, 'drl' + (i ? '' : '')); if (i % 3 === 0 && rng() < 0.75) { const s = this.read(u, v); K.poster([u - 2, 0.12, v - 0.2], [u + w * 1.5 - 0.1, 0.12, v - 0.2], 0.78, s, Math.floor(rng() * BRANDS.length)); } K.beam([a + i * w, 1.05, v], [a + i * w, 2.4, v], 0.07, 0x9aa2a6); } for (const u of [a, b]) K.face([[u, 0, v - 0.18], [u, 0, v + 0.18], [u, 1.05, v + 0.18], [u, 1.05, v - 0.18]], 0xf0b21a);
+    const K = KIT, a = P.s0 - 28, b = P.s1 + 28, v = PIT.wall + 0.2, n = Math.ceil((b - a) / 4), w = (b - a) / n; for (let i = 0; i < n; i++) { const u = a + (i + 0.5) * w; K.box(u, 0, v, w, 1.05, 0.36, 0xd4d2cb, KIND.concrete, 0, 'drl' + (i ? '' : '')); if (i % 3 === 0 && rng() < 0.75) { const s = this.read(u, v); K.poster([u - 2, 0.12, v - 0.2], [u + w * 1.5 - 0.1, 0.12, v - 0.2], 0.78, s, Math.floor(rng() * BRANDS.length)); } K.beam([a + i * w, 1.05, v], [a + i * w, 2.4, v], 0.07, 0x9aa2a6); } for (const u of [a, b]) K.face([[u, 0, v - 0.18], [u, 0, v + 0.18], [u, 1.05, v + 0.18], [u, 1.05, v - 0.18]], 0xf0b21a); this.starter(T, P);
     for (let i = 0; i < P.n; i += 2) {
       const u = P.s0 + (i + 1) * PIT.box, team = TEAMS_HUE[(S.hue + (i >> 1) * 4) % 15], z = v + 0.3, W = 3.6, x0 = u - W / 2, x1 = u + W / 2; K.box(u, 0, z + 0.9, W, 0.5, 1.5, 0x3a3d42, 0, 0, 'd'); K.box(u, 0.5, z + 0.25, W, 0.75, 0.3, team, 0, 0, 'd');   // a platform, a desk
       K.box(u, 2.75, z + 0.75, W + 0.3, 0.14, 2, team); for (const x of [x0, x1]) { K.beam([x, 0.5, z + 1.6], [x, 2.75, z + 1.6], 0.09, 0xd8dcde); K.beam([x, 1.2, z + 0.1], [x, 2.75, z - 0.1], 0.07, 0xd8dcde); } K.face([[x0, 2.2, z - 0.12], [x1, 2.2, z - 0.12], [x1, 2.75, z - 0.12], [x0, 2.75, z - 0.12]], team);
       const s = this.read(u, z).map(q => -q); for (let k = 0; k < 3; k++) K.screen(u - 1.15 + k * 1.15, 1.3, z + 0.28, 1, 0.58, s, 0.2 + k * 0.23); for (let k = 0; k < 3; k++) { K.rod([u - 1.15 + k * 1.15, 0.5, z + 1], [u - 1.15 + k * 1.15, 1.08, z + 1], 0.05, 0.05, 5, 0x9aa2a6); K.box(u - 1.15 + k * 1.15, 1.08, z + 1, 0.42, 0.09, 0.42, 0x1c1d20); } K.rod([x1, 2.8, z + 1.5], [x1, 4.6, z + 1.5], 0.025, 0.012, 4, 0x2a2d31);
     }
+  },
+  /* the starter's platform over the pit wall, just before the line, between two teams' stands and clear of the gantry's foot: the marshal with the
+     chequered flag stands on it (MARSH, PITS.line: where, which way the track is) */
+  starter(T, P) {
+    const K = KIT, v = PIT.wall + 0.95, H = 2.45; let u = P.s0 + 12 * Math.round((-4 - P.s0) / 12); if (Math.abs(u - 5) < 3) u -= 12;
+    for (const a of [-0.6, 0.6]) for (const b of [-0.55, 0.55]) K.beam([u + a, -0.2, v + b], [u + a, H, v + b], 0.08, 0x9aa2a6); K.box(u, H, v, 1.4, 0.1, 1.3, 0x3a3d42);
+    for (const [a, b] of [[[-0.66, 0.6], [0.66, 0.6]], [[-0.66, -0.6], [-0.66, 0.6]], [[0.66, -0.6], [0.66, 0.6]]]) { K.beam([u + a[0], H + 1.05, v + a[1]], [u + b[0], H + 1.05, v + b[1]], 0.05, 0xf0b21a); for (const p of [a, b]) K.beam([u + p[0], H + 0.1, v + p[1]], [u + p[0], H + 1.05, v + p[1]], 0.05, 0xf0b21a); }
+    const i = MAP.si(T, u), A = K.at(u, H + 0.1, v - 0.45), sd = P.side; this.line = { x: A[0], y: A[1], z: A[2], h: Math.atan2(-sd * T.tz[i], sd * T.tx[i]), s: u };
   },
   netting(P) { const a = P.s0 - 28, b = P.s1 + 28, n = Math.ceil((b - a) / 4), w = (b - a) / n, v = PIT.wall + 0.2; for (let i = 0; i < n; i++) { const u = a + i * w; KIT.face([[u, 1.05, v], [u + w, 1.05, v], [u + w, 2.4, v], [u, 2.4, v]], 0xffffff); } },
   /* over the start: a truss, or a slab; the five lights look back at the grid */

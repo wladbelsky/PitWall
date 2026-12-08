@@ -12,7 +12,7 @@ const LICENCE = [
   { name: 'ELITE', mins: [1440], rep: 2400, fee: 1500000 }
 ];
 const PURSE = { base: 18000, mins: 30, pow: 0.85, fee: 0.03, start: 0.012, share: [0.22, 0.16, 0.12, 0.1, 0.08, 0.07, 0.06, 0.05, 0.04, 0.03] };   // a car's entry fee: fee × the purse; start: what a car that finishes gets, whatever its place
-const REP = { car: 8, win: 6, podium: 3 };
+const REP = { car: 8, win: 6, podium: 3, cut: 0.75, loss: 0.5 };   // a car's place: +car first … nothing at `cut` of the field … −loss·car last, or out
 const TEAM0 = { money: 60000, offers: 3 };   // the people: js/people.js
 const SPONSOR = { per: 1500, rep: 14, bonus: 0.8, goal: { both: 0.6, top: 1.3, win: 2.5 } };   // money a race, and how it grows with reputation; the bonus: × what the races pay
 const PADDOCK_T = 90;   // seconds the paddock waits for the player before the team manager picks
@@ -61,16 +61,21 @@ const CAREER = {
   /* res: the player's cars, [{ pos, done }] of a field of n. → what it brought */
   settle(t, ev, res) {
     const out = { prize: 0, rep: 0, pay: 0, wages: 0, bonus: [], ended: [], best: Math.min(...res.map(c => c.done ? c.pos : 99)), res: res.map(c => c.done ? c.pos : 0) }, k = Math.sqrt(ev.mins / PURSE.mins) * (0.6 + ev.str);
-    for (const c of res) if (c.done) { out.prize += this.paid(ev, c.pos); out.rep += Math.round((ev.n - c.pos) / (ev.n - 1) * REP.car * k + (c.pos === 1 ? REP.win : c.pos <= 3 ? REP.podium : 0) * k); }
+    for (const c of res) { if (c.done) out.prize += this.paid(ev, c.pos); out.rep += Math.round(this.repOf(ev, c) * k); }
     GARAGE.names(t); const main = t.main;   // the name on the doors (the one that pays most) is paid for them
     for (const s of t.sponsors) {
       out.pay += Math.round(s.per * (s.name === main ? PAINT.main : 1)); s.left--; if (!s.got && this.met(s.goal, res)) { s.have++; if (s.have >= s.goal.need) { s.got = true; out.bonus.push({ name: s.name, sum: s.bonus }); out.rep += 3; } }
       if (s.left <= 0) out.ended.push(s.name);
     }
     t.sponsors = t.sponsors.filter(s => s.left > 0); out.wages = PEOPLE.after(t, ev); t.slots = PEOPLE.slots(t); const all = out.prize + out.pay + out.bonus.reduce((a, b) => a + b.sum, 0) - out.wages;
-    t.money += all + out.wages; t.earned += all; t.rep += out.rep; t.races++; t.hist.unshift({ name: ev.name, mins: ev.mins, n: ev.n, res: out.res, sum: all - (ev.paid || 0), rep: out.rep }); if (t.hist.length > 30) t.hist.length = 30;
+    t.money += all + out.wages; t.earned += all; const was = t.rep; t.rep = Math.max(0, t.rep + out.rep); out.rep = t.rep - was; t.races++; t.hist.unshift({ name: ev.name, mins: ev.mins, n: ev.n, res: out.res, sum: all - (ev.paid || 0), rep: out.rep }); if (t.hist.length > 30) t.hist.length = 30;
     this.pitches(t); return out;
   },
+  /* what a car's place does to the reputation (the user, 2026-12-08: it can be lost, never below nothing): from the first to `cut` of the field it
+     gains, behind that it costs, the last (or a car out) −loss of a first's; a win, a podium more. Both cars at the back: the race costs reputation;
+     one first and one last: less than the first alone */
+  repOf(ev, c) { const f = c.done ? (c.pos - 1) / Math.max(1, ev.n - 1) : 1, v = f <= REP.cut ? 1 - f / REP.cut : -REP.loss * (f - REP.cut) / (1 - REP.cut); return v * REP.car + (c.done ? c.pos === 1 ? REP.win : c.pos <= 3 ? REP.podium : 0 : 0); },
+  signed: v => (v < 0 ? '−' : '+') + Math.abs(v),   // a change of reputation as it is written: +12, −4 (`sign` signs a sponsor)
   paid(ev, pos) { return Math.round(ev.purse * ((PURSE.share[pos - 1] || 0) + PURSE.start) / 10) * 10; },
   met(g, res) { const ok = res.filter(c => c.done); return g.k === 'top' ? ok.some(c => c.pos <= g.pos) : g.k === 'both' ? ok.length === res.length : g.k === 'win' ? ok.some(c => c.pos === 1) : false; },
   /* the results of a race the screen never showed (time away, more than the race in progress): by the drivers' ratings and luck */

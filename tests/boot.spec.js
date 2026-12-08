@@ -137,3 +137,15 @@ test('a wheel is found where it stands on the track, on the inside of a tight co
     return { worst, n, tight }; });
   expect(r.tight).toBeGreaterThan(20); expect(r.worst).toBeLessThan(0.05);
 });
+
+/* the user, 2026-12-08: under the safety car the broadcast showed it standing in its box waiting for the leader, twenty seconds of a still picture —
+   it is looked at only on its way: sent out of its box and moving, or on the road with the field close behind it */
+test('the broadcast looks at the safety car only on its way', async ({ wp }) => {
+  test.setTimeout(180000); await wp.boot({ query: '?seed=7&mins=12&cam=tv&hud=0&q=low&start=standing' });
+  const r = await wp.run(() => {
+    const R = ACTION.R, S = R.sc, n = CARS.list.findIndex(q => q.c === S), v = CARS.list[n], w = () => CAMS.worth(v, n); for (let i = 0; i < 2500; i++) RACE.step(R);
+    R.flag = 'sc'; R.scT = R.t; R.clearT = R.t + 1e4; S.out = false; const out = { box: w(), moving: null, alone: null, train: null };
+    for (let i = 0; i < 30000 && out.train === null; i++) { RACE.step(R); if (S.mode === 'pit' && S.out && S.v > 2 && out.moving === null) out.moving = w(); if (S.mode === 'race') { const f = RACE.next(R, S), g = f ? RACE.apart(R.T, f.s, S.s) : 1e9; if (g > 300 && out.alone === null) out.alone = w(); if (g < 60) out.train = w(); } }
+    return out; });
+  expect(r.box).toBe(-9); expect(r.moving).toBeGreaterThan(-9); expect(r.train).toBeGreaterThan(-9); if (r.alone !== null) expect(r.alone).toBe(-9);
+});

@@ -15,6 +15,8 @@ const LABELS = {
   /* the HUD's panels, read four times a second (the radio grows and shrinks) */
   readWalls(dt) { if ((this.wT -= dt) > 0) return; this.wT = 0.25; this.walls.length = 0; const h = document.getElementById('hud'); if (!h) return; for (const e of h.querySelectorAll('.top, .tower, .map, .radio, .mine, .pop, .lights')) { const r = e.getBoundingClientRect(); if (r.width > 2 && r.height > 2) this.walls.push({ x0: r.left - 5, y0: r.top - 5, x1: r.right + 5, y1: r.bottom + 5 }); } },
   wall(x, y, w, h) { return this.walls.find(r => x < r.x1 && r.x0 < x + w && y < r.y1 && r.y0 < y + h); },
+  /* the free span of the screen a car at x, y has before a panel or the edge, across and up and down: a car going under the order table left the picture there */
+  room(x, y, W, H) { let x0 = 0, x1 = W, y0 = 0, y1 = H; for (const r of this.walls) { if (y > r.y0 && y < r.y1) { if (r.x1 <= x) x0 = Math.max(x0, r.x1); else if (r.x0 >= x) x1 = Math.min(x1, r.x0); } if (x > r.x0 && x < r.x1) { if (r.y1 <= y) y0 = Math.max(y0, r.y1); else if (r.y0 >= y) y1 = Math.min(y1, r.y0); } } return [x0, x1, y0, y1]; },
   /* what hides a car: a ball for each tree's crown, a box for each building (houses, the city's blocks), on a grid of 24 m made once a page;
      the land is read along the way */
   occ: null,
@@ -69,11 +71,15 @@ const LABELS = {
       if (cut) { v.seeT = v.lostT = 0; v.sx = undefined; }
       const a = this.spot(v, dt, W, H, cam, over, f); if (!a) { if ((v.lostT = (v.lostT || 0) + dt) > this.LOST) { v.seeT = 0; v.sx = undefined; } continue; }
       v.lostT = 0; a.first = S && S.v === v ? 1 : 0;
-      if (dt > 0) { const k = 1 - Math.exp(-dt * 8); if (v.sx !== undefined) { v.svx += ((a.x - v.sx) / dt - v.svx) * k; v.svy += ((a.y - v.sy) / dt - v.svy) * k; } else v.svx = v.svy = 0; v.seeT = (v.seeT || 0) + dt; } v.sx = a.x; v.sy = a.y;   // its speed across the screen, px/s
-      if (!over && !a.first && !this.items.some(q => q.car === v.i)) { const lx = v.svx > 0 ? (W - a.x) / v.svx : v.svx < 0 ? -a.x / v.svx : 1e9, ly = v.svy > 0 ? (H - a.y) / v.svy : v.svy < 0 ? -a.y / v.svy : 1e9; if (v.seeT < this.SEE || Math.min(lx, ly) < this.STAY) continue; }
+      if (dt > 0) { const k = 1 - Math.exp(-dt * 8); if (v.sx !== undefined) { const ux = v.svx, uy = v.svy; v.svx += ((a.x - v.sx) / dt - v.svx) * k; v.svy += ((a.y - v.sy) / dt - v.svy) * k; v.sax += ((v.svx - ux) / dt - v.sax) * k; v.say += ((v.svy - uy) / dt - v.say) * k; } else v.svx = v.svy = v.sax = v.say = 0; v.seeT = (v.seeT || 0) + dt; } v.sx = a.x; v.sy = a.y;   // its speed across the screen, px/s, and how that changes (a car nearing a post's camera, or trailing the one it follows, goes faster and faster)
+      // a car not labelled now: once it has been seen SEE s and will be, STAY s on, still clear of the panels and the edges (a label not shown, faded, is not
+      // shown again without it: a car slipping in and out from under a panel had one for a frame)
+      if (!over && !a.first && !this.items.some(q => q.car === v.i && !q.off)) { const [x0, x1, y0, y1] = this.room(a.x, a.y, W, H), T = this.STAY, px = a.x + v.svx * T + v.sax * T * T / 2, py = a.y + v.svy * T + v.say * T * T / 2; if (v.seeT < this.SEE || px < x0 || px > x1 || py < y0 || py > y1) continue; }
       out.push(a);
     }
-    out.sort((a, b) => b.first - a.first || a.d - b.d); const max = document.body.classList.contains('phone') ? this.MAX - 1 : this.MAX; if (!over && out.length > max) out.length = max; return out;
+    // the followed car first, then those already labelled, then the nearest: with more cars than places a label keeps its place (in a train of cars
+    // passing a post the nearest four changed every frame, and the fifth's label came and went in a frame)
+    const had = new Set(this.items.filter(q => q.car >= 0 && !q.off).map(q => q.car)); out.sort((a, b) => b.first - a.first || had.has(b.v.i) - had.has(a.v.i) || a.d - b.d); const max = document.body.classList.contains('phone') ? this.MAX - 1 : this.MAX; if (!over && out.length > max) out.length = max; return out;
   },
   update(dt = 0) {
     const show = this.on(); if (!this.el) { if (!show) return; this.build(); } if (show) this.readWalls(dt || 1);

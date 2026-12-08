@@ -105,7 +105,8 @@ const RACE = {
         // or it goes for the gap it is already in, as a driver would: close (25 m), faster, off a corner, the place beside it on the road, and
         // its own movement across able to stop there (a car crossing the road with the line ran 3 m past the spot and over the kerb)
         if (m >= 2.35 && m2 < 2.35 && g < 25 && c.att < 0 && !calm && !c.err && e.mode === 'race' && c.v > e.v + 2 && Math.abs(K) < 0.004) { const sd = Math.sign(c.o - e.o) || 1, spot = e.o + sd * 2.75, halt = c.o + c.u * Math.abs(c.u) / 15; if (Math.abs(spot) < w - 1.08 && Math.abs(halt) < w - 0.5) { c.att = e.i; c.side = sd; c.attT = 5; c.itch = 0; m2 = 9; } }
-        if (m < 2.35 || m2 < 2.35) { const r = g - 5.9 - e.v * 0.025 - (calm ? 3 + c.v * 0.22 : 0); vmax = Math.min(vmax, r > 0 ? Math.sqrt(e.v * e.v + 2 * (calm ? 4 : 8) * r) : Math.max(0, e.v + r * 1.6)); if (g < fg) { fg = g; front = e; } } }
+        // stopped behind a car that stands, and making for a place clear of it: it creeps on to get there (a car moves across only as it moves on)
+        if (m < 2.35 || m2 < 2.35) { const r = g - 5.9 - e.v * 0.025 - (calm ? 3 + c.v * 0.22 : 0); let u = r > 0 ? Math.sqrt(e.v * e.v + 2 * (calm ? 4 : 8) * r) : Math.max(0, e.v + r * 1.6); if (e.v < 2 && c.to !== null && Math.abs(c.to - e.o) >= 2.35) u = Math.max(u, Math.min(3, (g - 4.8) * 2.5)); vmax = Math.min(vmax, u); if (g < fg) { fg = g; front = e; } } }
       else if (-g < cg && m < 8) { cg = -g; chase = e; }
     }
     // the tow: less air to push behind another car on a straight
@@ -161,7 +162,9 @@ const RACE = {
   /* what the driver is up to: attack, yield, avoid, or just the line */
   plan(R, c, dt, q) {
     const T = R.T, { front: f, fg, calm, line, w } = q, S = T.L, C = T.corners[T.race.corner[c.k]]; c.attT -= dt;
-    c.to = null; if (c.err) return; const mine = c.att >= 0 ? R.all[c.att] : null, go = to => { c.to = to; c.D = to - line; };
+    // a mistake is over once the car has all but stopped: it lasted till the end of its corner, and a car stopped behind a wreck with one never
+    // went round it — the field queued behind it for up to half a minute (the user, 2026-12-08, in a storm)
+    if (c.err && c.v < 6) c.err = null; c.to = null; if (c.err) return; const mine = c.att >= 0 ? R.all[c.att] : null, go = to => { c.to = to; c.D = to - line; };
     const stop = q.wreck || (f && f.mode === 'race' && f.v < 5 && fg < 30 && R.t > R.go + 20 ? f : null); if (stop) { const sg = stop.o > 0 ? -1 : 1; go(clamp(stop.o + sg * 3.4, -w + 1.1, w - 1.1)); c.wait = 1; return; }   // round a car that stands in the road
     if (R.flag === 'grid' && c.launch) { go(c.launch[0]); return; }   // a rolling start's formation: two by two
     if (c.launch) { const L0 = c.launch; if (calm || c.p >= L0[2] || R.t > R.go + 60) c.launch = null; else { go(lerp(L0[0], line, smoothstep(L0[1], L0[2], c.p))); return; } }   // the start: its lane, then over to the line
@@ -169,7 +172,7 @@ const RACE = {
     // chicane the line goes from one edge to the other, and a car kept 4 m beside it was pressed to an edge or dragged across (the user:
     // the cars jerked; 15 % of the time in tight chicanes, 2 % before the line cut them)
     const fade = Math.abs(this.at(T, T.race.slope, c.s)) * c.v / 3; if (calm) { c.att = -1; c.itch = 0; c.D *= Math.exp(-dt * (0.9 + fade)); return; }
-    if (q.chase && q.cg < 26 && q.chase.p - c.p > S * 0.55 && q.chase.mode === 'race') { const sg = line > 0 ? -1 : 1; go(clamp(line + sg * 3, -w + 1.2, w - 1.2)); c.itch = 0; c.att = -1; c.slow = 1; return; }   // blue flags
+    if (q.chase && q.cg < 26 && q.chase.p - c.p > S * 0.55 && q.chase.mode === 'race') { const sg = line > 0 ? -1 : 1; go(clamp(line + sg * 3, -w + 1.2, w - 1.2)); c.itch = 0; c.att = -1; c.slow = 1; c.blue = R.t; return; }   // blue flags (c.blue: the marshals show it, MARSH; not kept)
     if (mine) {
       const g = this.apart(T, c.s, mine.s), past = g < -7, lost = g > 24 || c.attT < 0 && g > 3 || mine.mode !== 'race'; if (past || lost) { c.att = -1; c.itch = past ? 0 : -2.5; return; }
       const room = w - 1.08, to = clamp(mine.o + c.side * 2.75, -room, room); if (Math.abs(to - mine.o) < 2.25 && Math.abs(g) > 6) { c.att = -1; c.itch = -1.5; return; } go(to); return;

@@ -53,9 +53,14 @@
   }
 
   /* the save: out of the game and into it */
-  body.append(el('div', 'cfg-sec', 'Save'));
-  if (SAVEIO.can()) { for (const [a, label] of SAVEIO.rows()) { const b = el('button', 'cfg-btn', label); b.dataset.io = a; b.onclick = () => SAVEIO.act(a); body.append(b); } body.append(el('div', 'cfg-note', SAVEIO.note())); }
-  else { const b = el('button', 'cfg-btn', 'IMPORT FROM A FILE'); b.onclick = () => SAVEIO.act('loadfile'); body.append(b, el('div', 'cfg-note', 'A free race (?seed= in the address) keeps nothing; a save imported here starts the career at the plain address.')); }
+  /* filled once the page has started (init waits for every script, so that these settings are in before the career is resumed): whether
+     there is a career to save is known only then */
+  const io = el('div'); body.append(el('div', 'cfg-sec', 'Save'), io);
+  const saves = () => {
+    if (SAVEIO.can()) { for (const [a, label] of SAVEIO.rows()) { const b = el('button', 'cfg-btn', label); b.dataset.io = a; b.onclick = () => SAVEIO.act(a); io.append(b); } io.append(el('div', 'cfg-note', SAVEIO.note())); }
+    else { const b = el('button', 'cfg-btn', 'IMPORT FROM A FILE'); b.onclick = () => SAVEIO.act('loadfile'); io.append(b, el('div', 'cfg-note', 'A free race (?seed= in the address) keeps nothing; a save imported here starts the career at the plain address.')); }
+  };
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', saves, { once: true }); else saves();
 
   /* the app: installed from here where the browser hands the question over, else from its own menu */
   const appSec = el('div', 'cfg-sec', 'App'), appBtn = el('button', 'cfg-btn'), appNote = el('div', 'cfg-note', 'Installed, it opens full screen with its own icon, and without a connection once it has run.');

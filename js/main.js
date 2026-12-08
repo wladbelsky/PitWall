@@ -248,4 +248,6 @@ function appInit() {
 /* the browser's install question, asked when the player presses the button */
 function appInstall() { const a = APP.ask; if (!a) return; APP.ask = null; a.prompt(); a.userChoice.then(c => { if (c && c.outcome === 'accepted') APP.installed = true; }).catch(() => {}); }
 appInit(); SAVEIO.fromLink();
-init();
+/* once every script has run: a browser's settings (js/settings.js, after this file) are the page's before GAME.boot resumes a career and works
+   out the time away (the user, 2026-12-08: the team manager set to pick races, the night away was worked out with it 'off', the default) */
+if (document.readyState === 'loading') addEventListener('DOMContentLoaded', init, { once: true }); else init();

@@ -81,6 +81,14 @@ test('in a browser the settings list every property, feed the same listener, kee
   expect(r).toEqual({ gear: true, web: true, we: false, missing: [], manager: 'race', waitHidden: false, hourHidden: true, kept: { manager: 'race', camera: 'heli' }, io: 6 });   // only what differs from the default is kept
   await wp.boot({ we: false, query: '?cam=over&hour=12&cfg' }); expect(await wp.run(() => [CFG.manager, CFG.cam])).toEqual(['race', 'over']);   // kept; the camera the address names wins
 });
+/* the user, 2026-12-08: the team manager set to pick races in a browser's settings, an event picked, the tab shut for the night — one race
+   run, nothing picked after it: the time away was worked out before js/settings.js had given the page its settings (the manager 'off') */
+test('in a browser the time away is worked out with the settings kept: the team manager picks race after race', async ({ wp }) => {
+  const q = '?len=3&elev=0.3&cx=0.4&hour=12&race=1&cfg&noreload';
+  await wp.boot({ we: false, query: q }); await wp.run(() => { localStorage.setItem('pw.settings.v2', JSON.stringify({ props: { manager: 'race' } })); const S = GAME.state(); S.at = Date.now() - 3 * 3600e3; GAME.leaving = true; SAVE.write(S, S.at); });
+  await wp.boot({ we: false, query: q }); const r = await wp.run(() => ({ manager: CFG.manager, races: SAVE.load(Date.now(), SIM.valid).state.team.races }));
+  expect(r.manager).toBe('race'); expect(r.races).toBeGreaterThanOrEqual(3);
+});
 test('no settings drawer inside Wallpaper Engine', async ({ wp }) => { await wp.boot({ query: '?cam=over&hour=12&cfg' }); expect(await wp.run(() => [!!document.getElementById('cfgGear'), document.body.classList.contains('web')])).toEqual([false, false]); });
 
 test('at night the lamps glow where they are: two at the front, two at the back', async ({ wp }) => {

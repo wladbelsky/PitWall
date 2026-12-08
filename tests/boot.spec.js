@@ -150,14 +150,14 @@ test('the broadcast looks at the safety car only on its way', async ({ wp }) => 
   expect(r.box).toBe(-9); expect(r.moving).toBeGreaterThan(-9); expect(r.train).toBeGreaterThan(-9); if (r.alone !== null) expect(r.alone).toBe(-9);
 });
 
-/* the kerbs and the run-off (the user, 2026-12-08): more colours for the kerbs, the run-off painted in one of ten patterns in colours that go with them
+/* the kerbs and the run-off (the user, 2026-12-08): more colours for the kerbs, the run-off painted in one of ten patterns in the kerbs' colour with white, black or grey
    (the whole of it or a band), some circuits grey, the wide bands of the marina's on others too, now and then a company's board painted on it */
 test('kerbs and run-off: circuits differ, the paint goes with the kerbs, it lies on the asphalt', async ({ wp }) => {
   test.setTimeout(180000); await wp.boot({ query: '?seed=5&biome=riviera&mins=12&cam=over&q=low&hour=12' });
   const r = await wp.run(() => { const S = Array.from({ length: 120 }, (_, k) => TRACKMESH.style({ seed: k + 1 })), M = TRACKMESH, T = TRACK, st = M.style(T);
     const fit = M.runs.every(q => { for (let n = q.a; n < q.b; n++) { const i = n % T.N; if ((q.sg > 0 ? T.tarR : T.tarL)[i] < Math.max(M.kout[q.sg > 0 ? 1 : 0][i], 0.3) + 2.2) return false; } return true; });
     return { looks: new Set(S.map(s => s.look.join())).size, kinds: new Set(S.filter(s => s.on).map(s => s.kind)).size, grey: S.filter(s => !s.on).length, rings: S.filter(s => s.rings).length, full: S.filter(s => s.PW > 100).length, boards: S.filter(s => s.logos).length,
-      kerbs: S.every(s => s.pair.every(c => s.look.includes(c) || c === 0xf0efe9) && s.pair[0] !== s.pair[1]), runs: M.runs.length, fit, drawn: M.group.children.length > T.kerbs.length, on: st.on }; });
-  expect(r.looks).toBeGreaterThanOrEqual(10); expect(r.kinds).toBe(10); expect(r.grey).toBeGreaterThan(15); expect(r.rings).toBeGreaterThan(10); expect(r.full).toBeGreaterThan(25); expect(r.boards).toBeGreaterThan(40); expect(r.kerbs).toBe(true);
+      kerbs: S.every(s => s.look.includes(s.pair[0]) && M.PLAIN.includes(s.pair[1]) && s.pair[0] !== s.pair[1]), plain: new Set(S.map(s => s.pair[1])).size, second: S.filter(s => s.pair[0] === s.look[1]).length, runs: M.runs.length, fit, drawn: M.group.children.length > T.kerbs.length, on: st.on }; });
+  expect(r.looks).toBeGreaterThanOrEqual(10); expect(r.kinds).toBe(10); expect(r.grey).toBeGreaterThan(15); expect(r.rings).toBeGreaterThan(10); expect(r.full).toBeGreaterThan(25); expect(r.boards).toBeGreaterThan(40); expect(r.kerbs).toBe(true); expect([r.plain, r.second > 3]).toEqual([3, true]);   // the kerbs' colour with white, black or grey; now and then their second
   expect(r.on).toBe(true); expect(r.runs).toBeGreaterThan(2); expect(r.fit).toBe(true); expect(r.drawn).toBe(true);
 });

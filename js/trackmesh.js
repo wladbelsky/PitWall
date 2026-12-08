@@ -1,18 +1,23 @@
 'use strict';
 /* ===== The track drawn: the asphalt in pieces, the striped kerbs, the run-off painted beyond them ===== */
-/* a circuit's kerbs (the user, 2026-12-08: more of them): two colours striped, and a third its run-off may take; barriers take the two too */
-const KERB_LOOKS = [[0xc8201c, 0xf0efe9, 0x1f4fa8], [0xc8201c, 0xf0efe9, 0xc8201c], [0x1f4fa8, 0xf0efe9, 0xc8201c], [0xd8a412, 0x1d2430, 0x1d2430], [0x1d7a48, 0xf0efe9, 0x1d7a48],
-  [0xe0601a, 0xf0efe9, 0x2a3a5a], [0x17191d, 0xf0efe9, 0xc8201c], [0x1f4fa8, 0xf0c419, 0x1f4fa8], [0xc8201c, 0xf0c419, 0x17191d], [0x1d7a48, 0xc8201c, 0xf0efe9], [0x2aa0b8, 0xf0efe9, 0x123a5e]];
+/* a circuit's kerbs (the user, 2026-12-08: more of them): two colours striped (red and white twice: the commonest); barriers take the two too */
+const KERB_LOOKS = [[0xc8201c, 0xf0efe9], [0xc8201c, 0xf0efe9], [0x1f4fa8, 0xf0efe9], [0xd8a412, 0x1d2430], [0x1d7a48, 0xf0efe9],
+  [0xe0601a, 0xf0efe9], [0x17191d, 0xf0efe9], [0x1f4fa8, 0xf0c419], [0xc8201c, 0xf0c419], [0x1d7a48, 0xc8201c], [0x2aa0b8, 0xf0efe9]];
 const TRACKMESH = {
   group: null, mat: null, kout: null, runs: [], boards: [],
   build(scene, T) { const g = this.group = new THREE.Group(); scene.add(g); this.asphalt(g, T); this.kerbs(g, T); this.paint(g, T); },
   look: T => KERB_LOOKS[Math.floor(mulberry32(T.seed ^ 0x3b)() * KERB_LOOKS.length)],
+  /* the run-off's second colour: white, black or grey. With the kerbs' colour, never two colours (the user, 2026-12-08: a red and a blue side
+     by side were too loud, and the red went with nothing) */
+  PLAIN: [0xf0efe9, 0x17191d, 0x9a9ea3],
   /* a circuit's own: the kerbs' stripe (m), the run-off's pattern, its two colours (never one twice), the band's width, how many boards, whether it
      paints at all, the wide bands over all of it (js/terrain.js); a stream of its own */
-  style(T) { const look = this.look(T), r = mulberry32(T.seed ^ 0x3c17), L = lerp(1, 1.8, r()), kind = Math.floor(r() * 10), pair = [[look[0], look[1]], [look[0], look[2]], [look[2], 0xf0efe9]][Math.floor(r() * 3)], PW = r() < 0.4 ? 1e9 : lerp(3, 7, r()), logos = r() < 0.55 ? 1 + Math.floor(r() * 3) : 0;   // PW: the whole asphalt on two circuits in five (the user: the painted run-off was larger), else a band
+  style(T) { const look = this.look(T), r = mulberry32(T.seed ^ 0x3c17), L = lerp(1, 1.8, r()), kind = Math.floor(r() * 10), plain = this.PLAIN[Math.floor(r() * 3)], PW = r() < 0.4 ? 1e9 : lerp(3, 7, r()), logos = r() < 0.55 ? 1 + Math.floor(r() * 3) : 0;   // PW: the whole asphalt on two circuits in five (the user: the painted run-off was larger), else a band
     // some circuits leave their run-off grey; the wide bands over all of it (a biome's `paint`, the marina's always) on others too (the user, 2026-12-08)
     const on = r() < 0.75, rings = !!(MAP.B && MAP.B.paint) || r() < 0.2;
-    if (pair[0] === pair[1]) pair[1] = pair[0] === 0xf0efe9 ? look[0] : 0xf0efe9; return { look, L, kind, pair, PW, logos, on, rings, r }; },
+    // the colour: the kerbs' first, or their second when that is a colour too (yellow, red), drawn last so nothing above moved
+    const col = r() < 0.4 && look[1] !== 0xf0efe9 && look[1] !== 0x1d2430 ? look[1] : look[0], pair = [col, plain === col ? 0xf0efe9 : plain];
+    return { look, L, kind, pair, PW, logos, on, rings, r }; },
   /* the point o m right of sample i, dy over the asphalt */
   at(T, i, o, dy, out) { i = ((i % T.N) + T.N) % T.N; out.push(T.x[i] - T.tz[i] * o, MAP.road(T, i, o) + dy, T.z[i] + T.tx[i] * o); },
   normal(T, i, out) { const N = T.N, g = (T.y[(i + 1) % N] - T.y[(i + N - 1) % N]) / (2 * T.ds), x = -g * T.tx[i] - T.bank[i] * T.tz[i], z = -g * T.tz[i] + T.bank[i] * T.tx[i], l = Math.hypot(x, 1, z); out.push(x / l, 1 / l, z / l); },

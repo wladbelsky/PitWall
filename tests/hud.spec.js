@@ -189,3 +189,11 @@ test('a team column that does not fit scrolls by its arrows', async ({ wp }) => 
     const a = { arrows: true, upOff: up().disabled, top0: col.scrollTop }; dn().click(); await new Promise(f => setTimeout(f, 50)); return Object.assign(a, { top1: col.scrollTop, upOn: !up().disabled, others: [0, 1].map(i => !!document.querySelector(`#paddock .team .col[data-scr="${i}"] .scr`)) }); });
   expect(r.arrows).toBe(true); expect(r.upOff).toBe(true); expect(r.top1).toBeGreaterThan(r.top0 + 100); expect(r.upOn).toBe(true);
 });
+
+/* the series' name on top slides away to a sponsor of the series now and then, and back (the user, 2026-12-08) */
+test('the series’ name on top now and then gives way to a sponsor of the series', async ({ wp }) => {
+  await wp.boot({ query: '?seed=9&mins=30&t=200&cam=tv&hud=1' });
+  const r = await wp.run(() => { const [T, on] = HUD.BRAND, at = t => HUD.brand({ t }), alt = h => /class="bw alt"/.test(h), who = h => (/alt="([^"]+)"/.exec(h) || [])[1];
+    return { name: at(5).includes(SERIES.name), calm: [5, T - on - 1, T + 5].map(t => alt(at(t))), slid: [T - on + 0.5, T - 1, 2 * T - 1].map(t => alt(at(t))), two: who(at(T - 1)) !== who(at(2 * T - 1)), sponsors: SERIES.by.map(i => BRANDS[i].name).includes(who(at(T - 1))) }; });
+  expect(r).toEqual({ name: true, calm: [false, false, false], slid: [true, true, true], two: true, sponsors: true });
+});

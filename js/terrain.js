@@ -71,7 +71,7 @@ const TERRAIN = {
         const gr = aaEdge(F.y.add(n2.r.sub(0.5).mul(0.22))), rake = sin(edge.mul(5.5)).mul(0.05);
         g.assign(mix(g, col3(P.gravel).mul(n4.b.mul(0.35).add(n2.b.mul(0.2)).add(n0.r.mul(0.18)).add(0.6).add(rake)), gr));
         const tr = aaEdge(F.z), line = aaLine(F.z.sub(0.5), 0.3).mul(ss(6, 8, edge));
-        const tc = col3(P.tar).mul(n2.b.mul(0.2).add(n1.r.mul(0.25)).add(0.72)).toVar(); if (B.paint) { const s = fract(edge.div(7)); tc.assign(mix(tc, mix(col3(B.paint[0]), col3(B.paint[1]), step(0.3, s)), step(s, 0.46).mul(step(1.5, edge)).mul(0.85))); }
+        const tc = col3(P.tar).mul(n2.b.mul(0.2).add(n1.r.mul(0.25)).add(0.72)).toVar(); const sty = typeof TRACK !== 'undefined' && TRACK ? TRACKMESH.style(TRACK) : null; if (sty ? sty.rings : B.paint) { const s = fract(edge.div(7)), pp = sty ? sty.pair : B.paint; tc.assign(mix(tc, mix(col3(pp[0]), col3(pp[1]), step(0.3, s)), step(s, 0.46).mul(step(1.5, edge)).mul(0.85))); }   // in the circuit's run-off colours (TRACKMESH.style), not the biome's: they went with nothing
         g.assign(mix(g, mix(tc, vec3(0.75), line), tr));
       }
       return g.mul(mix(float(1), float(0.66), U.wet));   // rain darkens everything

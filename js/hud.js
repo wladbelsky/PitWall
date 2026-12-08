@@ -157,7 +157,7 @@ const HUD = {
   draw(R) {
     const f = R.first, left = R.len - (R.t - R.go), fl = R.flag, wx = R.w, q = this.q;
     const flag = fl === 'grid' ? ['grid', R.lights ? 'LIGHTS' : 'FORMATION'] : fl === 'fcy' ? ['y', 'FULL COURSE YELLOW'] : fl === 'sc' ? ['y', 'SAFETY CAR'] : fl === 'in' ? ['y', 'SC IN THIS LAP'] : fl === 'end' ? ['end', 'FINISH'] : left <= 0 ? ['w', 'FINAL LAP'] : ['g', 'GREEN'];
-    this.morph(q('.top'), `<span class="brand">${SERIES.name}</span><span class="clock">${fl === 'end' ? 'FINISH' : this.tm(fl === 'grid' ? R.len : left)}</span><span class="lap">LAP ${f ? Math.max(1, f.lap + (f.done ? 0 : 1)) : 1}</span><span class="flag ${flag[0]}">${flag[1]}</span><span class="wx">${this.WX[wx.kind] || wx.kind.toUpperCase()}${R.wet > 0.05 ? ' · TRACK WET ' + Math.round(R.wet * 100) + '%' : ''}</span>`);
+    this.morph(q('.top'), `${this.brand(R)}<span class="clock">${fl === 'end' ? 'FINISH' : this.tm(fl === 'grid' ? R.len : left)}</span><span class="lap">LAP ${f ? Math.max(1, f.lap + (f.done ? 0 : 1)) : 1}</span><span class="flag ${flag[0]}">${flag[1]}</span><span class="wx">${this.WX[wx.kind] || wx.kind.toUpperCase()}${R.wet > 0.05 ? ' · TRACK WET ' + Math.round(R.wet * 100) + '%' : ''}</span>`);
     this.morph(q('.ban'), this.banner && this.banner.until > R.t ? `<span>${this.banner.text}</span>` : '');
     this.gaps(R); this.tower(R); this.cards(R); this.talk(R); this.popup(R);
     this.mapC.style.display = CFG.cam === 'over' ? 'none' : '';
@@ -242,6 +242,10 @@ const HUD = {
   },
 
   /* markup put in by changing what differs (Motherbase's UI.morph) */
+  /* the series' name on top, now and then sliding away to a sponsor of the series and back (the user, 2026-12-08): every BRAND[0] s of the race's
+     clock the last BRAND[1] s show the sponsor, the series' sponsors in turn (the slide is the stylesheet's: morph keeps the element, a class changes) */
+  BRAND: [50, 7],
+  brand(R) { const [T, on] = this.BRAND, k = Math.floor(R.t / T), alt = R.t - k * T > T - on, i = SERIES.by[((k % SERIES.by.length) + SERIES.by.length) % SERIES.by.length]; return `<span class="brand"><span class="bw${alt ? ' alt' : ''}"><i>${SERIES.name}</i><i class="sp" style="background:${LOGO.css(BRANDS[i].bg)}"><img src="${LOGO.url(i)}" alt="${BRANDS[i].name}"></i></span></span>`; },
   morph(root, html) { if (root._h === html) return; root._h = html; const t = document.createElement('template'); t.innerHTML = html; this.alike(root, t.content); },
   alike(a, b) {
     let x = a.firstChild, y = b.firstChild;

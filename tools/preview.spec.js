@@ -67,6 +67,19 @@ test('marshals', async ({ wp }) => {
   }
 });
 
+/* the kerbs and the painted run-off (the user, 2026-12-08): on several circuits the longest painted run (its board, if there is one) seen from the
+   track, and the series' name on top slid to a sponsor → review/runoff-N.jpg */
+test('runoff', async ({ wp }) => {
+  test.setTimeout(900000); await wp.page.setViewportSize({ width: 960, height: 540 }); fs.mkdirSync('review', { recursive: true }); let n = 0;
+  for (const q of (process.env.SHOT ? process.env.SHOT.split('|') : ['?seed=12&biome=city', '?seed=5&biome=riviera', '?seed=9&biome=marina', '?seed=21&biome=coast', '?seed=33&biome=desert', '?seed=41&biome=woods'])) {
+    await wp.boot({ query: q + '&mins=12&cam=at&el=16&d=26&hour=13&weather=fair&hud=0&labels=0&fresh' });
+    const say = await wp.run(() => { const T = TRACK, M = TRACKMESH, b = M.boards[0], R = M.runs.slice().sort((p, o) => (o.b - o.a) - (p.b - p.a))[0]; if (!R) return 'no painted run'; const s = b ? b.s : (R.a + R.b) / 2 * T.ds, sg = b ? b.sg : R.sg; CFG.s = s; VIEW.az = (sg > 0 ? -125 : 125) * DEG; CFG.dist = 26; return `kerbs ${M.look(T).map(c => c.toString(16)).join('/')}, pattern ${M.made.kind}, colours ${M.made.pair.map(c => c.toString(16)).join('/')}, band ${M.made.PW > 100 ? 'all of it' : M.made.PW.toFixed(1) + ' m'}, painted ${M.style(T).on}, wide bands ${M.style(T).rings}, runs ${M.runs.length}, boards ${M.boards.length}`; });
+    console.log(q, say); await wp.sim(0.4); await wp.shot(`review/runoff-${n++}.jpg`, 0.88);
+  }
+  await wp.page.setViewportSize({ width: 1440, height: 810 }); await wp.boot({ query: '?seed=5&mins=12&cam=tv&hour=13&hud=1&labels=0&fresh' }); const top = async () => { const b = await wp.run(() => { const r = document.querySelector('#hud .top').getBoundingClientRect(); return { x: r.left - 8, y: r.top - 6, width: r.width + 16, height: r.height + 12 }; }); await wp.page.screenshot({ path: `review/runoff-${n++}.jpg`, clip: b, quality: 92 }); };
+  await wp.run(() => { const R = ACTION.R; while (R.t < HUD.BRAND[0] - 12) RACE.step(R); }); await wp.sim(0.6); await top(); await wp.run(() => { const R = ACTION.R; while (R.t < HUD.BRAND[0] - 4) RACE.step(R); }); await wp.sim(0.3); await wp.page.waitForTimeout(250); await top(); await wp.sim(1.2); await wp.page.waitForTimeout(900); await top();   // (the slide is the stylesheet's, in real time)
+});
+
 // Wallpaper Engine's thumbnail (project.json "preview"), animated: a few seconds of a race as the director shows it
 // → copy review/preview.gif to preview.gif (tools/gif.js writes it; under 1 MB for the Workshop)
 test('preview gif', async ({ wp }) => {

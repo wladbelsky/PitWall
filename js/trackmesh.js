@@ -1,9 +1,18 @@
 'use strict';
-/* ===== The track drawn: the asphalt in pieces, the striped kerbs ===== */
-const KERB_LOOKS = [[0xc8201c, 0xf0efe9], [0xc8201c, 0xf0efe9], [0x1f4fa8, 0xf0efe9], [0xd8a412, 0x1d2430], [0x1d7a48, 0xf0efe9]];
+/* ===== The track drawn: the asphalt in pieces, the striped kerbs, the run-off painted beyond them ===== */
+/* a circuit's kerbs (the user, 2026-12-08: more of them): two colours striped, and a third its run-off may take; barriers take the two too */
+const KERB_LOOKS = [[0xc8201c, 0xf0efe9, 0x1f4fa8], [0xc8201c, 0xf0efe9, 0xc8201c], [0x1f4fa8, 0xf0efe9, 0xc8201c], [0xd8a412, 0x1d2430, 0x1d2430], [0x1d7a48, 0xf0efe9, 0x1d7a48],
+  [0xe0601a, 0xf0efe9, 0x2a3a5a], [0x17191d, 0xf0efe9, 0xc8201c], [0x1f4fa8, 0xf0c419, 0x1f4fa8], [0xc8201c, 0xf0c419, 0x17191d], [0x1d7a48, 0xc8201c, 0xf0efe9], [0x2aa0b8, 0xf0efe9, 0x123a5e]];
 const TRACKMESH = {
-  group: null, mat: null,
-  build(scene, T) { const g = this.group = new THREE.Group(); scene.add(g); this.asphalt(g, T); this.kerbs(g, T); },
+  group: null, mat: null, kout: null, runs: [], boards: [],
+  build(scene, T) { const g = this.group = new THREE.Group(); scene.add(g); this.asphalt(g, T); this.kerbs(g, T); this.paint(g, T); },
+  look: T => KERB_LOOKS[Math.floor(mulberry32(T.seed ^ 0x3b)() * KERB_LOOKS.length)],
+  /* a circuit's own: the kerbs' stripe (m), the run-off's pattern, its two colours (never one twice), the band's width, how many boards, whether it
+     paints at all, the wide bands over all of it (js/terrain.js); a stream of its own */
+  style(T) { const look = this.look(T), r = mulberry32(T.seed ^ 0x3c17), L = lerp(1, 1.8, r()), kind = Math.floor(r() * 10), pair = [[look[0], look[1]], [look[0], look[2]], [look[2], 0xf0efe9]][Math.floor(r() * 3)], PW = r() < 0.4 ? 1e9 : lerp(3, 7, r()), logos = r() < 0.55 ? 1 + Math.floor(r() * 3) : 0;   // PW: the whole asphalt on two circuits in five (the user: the painted run-off was larger), else a band
+    // some circuits leave their run-off grey; the wide bands over all of it (a biome's `paint`, the marina's always) on others too (the user, 2026-12-08)
+    const on = r() < 0.75, rings = !!(MAP.B && MAP.B.paint) || r() < 0.2;
+    if (pair[0] === pair[1]) pair[1] = pair[0] === 0xf0efe9 ? look[0] : 0xf0efe9; return { look, L, kind, pair, PW, logos, on, rings, r }; },
   /* the point o m right of sample i, dy over the asphalt */
   at(T, i, o, dy, out) { i = ((i % T.N) + T.N) % T.N; out.push(T.x[i] - T.tz[i] * o, MAP.road(T, i, o) + dy, T.z[i] + T.tx[i] * o); },
   normal(T, i, out) { const N = T.N, g = (T.y[(i + 1) % N] - T.y[(i + N - 1) % N]) / (2 * T.ds), x = -g * T.tx[i] - T.bank[i] * T.tz[i], z = -g * T.tz[i] + T.bank[i] * T.tx[i], l = Math.hypot(x, 1, z); out.push(x / l, 1 / l, z / l); },
@@ -46,17 +55,54 @@ const TRACKMESH = {
     })(); return m;
   },
   kerbs(root, T) {
-    const look = KERB_LOOKS[Math.floor(mulberry32(T.seed ^ 0x3b)() * KERB_LOOKS.length)], { attribute, float, mix, abs, fract, fwidth, clamp: c, smoothstep: ss, texture, positionWorld } = THREE.TSL, k = attribute('kerb', 'vec3');
-    const x = k.x.div(2.6), f = fwidth(x), w = abs(fract(x).sub(0.5)).sub(0.25), st = mix(c(w.div(f.max(1e-4)).add(0.5), 0, 1), float(0.5), ss(0.35, 0.9, f)), mat = new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: 0.75 }), gr = texture(TEX.noise, positionWorld.xz.div(2.3));   // stripes 1.3 m long; far away they melt into one tone
+    const { look, L } = this.style(T), { attribute, float, mix, abs, fract, fwidth, clamp: c, smoothstep: ss, texture, positionWorld } = THREE.TSL, k = attribute('kerb', 'vec3');   // L: a stripe's length, the circuit's own
+    this.kout = [new Float32Array(T.N), new Float32Array(T.N)];   // where each side's kerb ends, its green strip with it: the painted run-off begins there
+    const x = k.x.div(2 * L), f = fwidth(x), w = abs(fract(x).sub(0.5)).sub(0.25), st = mix(c(w.div(f.max(1e-4)).add(0.5), 0, 1), float(0.5), ss(0.35, 0.9, f)), mat = new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: 0.75 }), gr = texture(TEX.noise, positionWorld.xz.div(2.3));   // stripes 1.3 m long; far away they melt into one tone
     mat.colorNode = mix(mix(col3(look[0]), col3(look[1]), st), col3(0x2f6b3c), k.z).mul(gr.b.mul(0.22).add(gr.r.mul(0.2)).add(0.72)).mul(float(1).sub(k.y.mul(0.18)));
     for (const q of T.kerbs) {
       const position = [], normal = [], kerb = [], n = q.n, sg = q.side;
       for (let j = 0; j <= n; j++) {   // rising outwards, tapering at both ends; a green strip behind the ones cars run over
         const i = (q.i0 + j) % T.N, h = T.w[i] / 2, e = Math.min(j, n - j) * T.ds, t = smoothstep(0, 7, e), W = lerp(0.25, q.wide, t), green = (q.inner ? 0 : 1.5) * smoothstep(3, 12, e);
         const row = [[-0.05, 0.006, 0], [0.14, 0.04 * t, 0], [W * 0.75, 0.095 * t + 0.005, 0], [W, 0.07 * t, 0], [W + 0.02, 0.045 * t - 0.01, 1], [W + 0.04 + green, 0.02 * t - 0.03, 1], [W + 0.14 + green, -0.4, 1]];
+        const ko = this.kout[sg > 0 ? 1 : 0]; ko[i] = Math.max(ko[i], W + 0.04 + green);
         if (sg < 0) row.reverse(); for (const [o, dy, z] of row) { this.at(T, i, sg * (h + o), dy, position); this.normal(T, i, normal); kerb.push((q.i0 + j) * T.ds, clamp(1 - o / 0.4, 0, 1), z); }
       }
       const m = new THREE.Mesh(this.strip(n + 1, 7, { position, normal, kerb }), mat); m.receiveShadow = true; root.add(m);
+    }
+  },
+  /* the asphalt run-off painted beyond the kerbs (the user, 2026-12-08: more kinds of it, in colours that go with the kerbs, now and then a sponsor's
+     name): from where the kerb and its green end, the whole asphalt run-off or a band of 3–7 m (the circuit's), in one of ten patterns — stripes
+     along, diagonals, blocks, chevrons, a fill with its edges, checks, waves, bows, arcs, one colour — in two of the kerbs' colours (or the third with white). Ground height, a few
+     cm up and drawn over the ground. On the longest of them, now and then, a company's board painted flat, read from the track */
+  paint(root, T) {
+    this.runs = []; this.boards = []; const { kind, pair, PW, logos, on, r } = this.style(T); if (!on) { this.made = { kind: -1, pair, PW: 0 }; return; }
+    const { N, ds } = T, runs = [], ko = this.kout || [new Float32Array(N), new Float32Array(N)];
+    for (const [sg, tar] of [[-1, T.tarL], [1, T.tarR]]) { const K = ko[sg > 0 ? 1 : 0]; let a = -1;
+      for (let n = 0; n <= N; n++) { const i = n % N, B = n < N ? Math.min(PW, tar[i] - Math.max(K[i], 0.3) - 1) : -1; if (B >= 1.2 && a < 0) a = n; if ((B < 1.2 || n === N) && a >= 0) { if ((n - a) * ds > 14) runs.push({ sg, a, b: n }); a = -1; } } }
+    this.runs = runs; this.made = { kind, pair, PW }; if (!runs.length) return;   // (what was made, for the review: `style` works it out)
+    const band = (q, i0, i1, d0, w, f) => {   // a grid over samples i0 … i1, across from d0 for w (both may vary): f(j, c) → the attribute
+      const position = [], normal = [], paint = [], C = 4; for (let n = i0; n <= i1; n++) { const i = n % N, K = ko[q.sg > 0 ? 1 : 0], o0 = Math.max(K[i], 0.3) + 0.15, e = Math.min(n - q.a, q.b - n) * ds, B = Math.min(PW, (q.sg > 0 ? T.tarR : T.tarL)[i] - o0 - 1) * smoothstep(0, 5, e), D0 = d0(B), W = w(B);
+        for (let c = 0; c < C; c++) { const d = D0 + W * c / (C - 1), o = q.sg * (T.w[i] / 2 + o0 + d), x = T.x[i] - T.tz[i] * o, z = T.z[i] + T.tx[i] * o; position.push(x, groundH(x, z) + 0.045, z); normal.push(0, 1, 0); paint.push(...f(n, d, B, W)); } }
+      const rows = i1 - i0 + 1, idx = []; for (let j = 0; j < rows - 1; j++) for (let c = 0; c < C - 1; c++) { const a = j * C + c, b = a + 1, d = a + C; if (q.sg > 0) idx.push(a, b, d, b, d + 1, d); else idx.push(a, d, b, b, d, d + 1); }   // facing up: across runs outwards, to the right or the left
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('paint', new THREE.Float32BufferAttribute(paint, 3)); g.setIndex(idx); g.computeBoundingSphere(); return g;
+    };
+    const { attribute, float, vec2, mix, abs, fract, floor, mod, sin, length, fwidth, clamp: cl, smoothstep: ss, step, texture, positionWorld } = THREE.TSL, P = attribute('paint', 'vec3'), s = P.x, d = P.y, B = P.z;
+    const st = x => { const f = fwidth(x), w = abs(fract(x).sub(0.5)).sub(0.25); return mix(cl(w.div(f.max(1e-4)).add(0.5), 0, 1), float(0.5), ss(0.35, 0.9, f)); }, edge = (x, a) => cl(x.sub(a).div(fwidth(x).max(1e-4)).add(0.5), 0, 1);
+    const pat = [() => st(d.div(1.1)), () => st(s.add(d).div(2.4)), () => st(s.div(4)), () => st(s.add(abs(d.sub(B.mul(0.5)))).div(2.6)), () => edge(d, 0.3).mul(edge(B.sub(0.3), d)), () => { const a = st(s.div(2.4)), b = st(d.div(2.4)); return a.mul(b).add(float(1).sub(a).mul(float(1).sub(b))); },
+      () => st(d.add(sin(s.mul(Math.PI * 2 / 9)).mul(0.9)).div(1.4)),   // waves
+      () => st(s.sub(d.sub(B.mul(0.5)).mul(d.sub(B.mul(0.5))).mul(0.22)).div(2.2)),   // bows: stripes across, bent like a bow towards the way the cars go (dots in their place: the user did not like them)
+      () => st(length(vec2(fract(s.div(6)).sub(0.5).mul(6), d)).div(1.4)),   // arcs, ripples from the kerb
+      () => float(1)][kind]();
+    const gr = texture(TEX.noise, positionWorld.xz.div(2.3)), wear = gr.b.mul(0.2).add(gr.r.mul(0.18)).add(0.74), wet = mix(float(1), float(0.66), U.wet), m = new THREE.MeshLambertNodeMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    m.colorNode = mix(col3(pair[1]), col3(pair[0]), pat).mul(wear).mul(wet);
+    for (const q of runs) { const g = band(q, q.a, q.b, () => 0, B => B, (n, d, B) => [n * ds, d, B]), me = new THREE.Mesh(g, m); me.receiveShadow = true; root.add(me); }
+    // the boards: on the longest runs, the middle of each, as long as its width allows (8 : 1), read from the track
+    const lm = new THREE.MeshLambertNodeMaterial({ polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), Lg = attribute('paint', 'vec3'); lm.colorNode = texture(KIT.atlas(), vec2(Lg.x, Lg.y)).rgb.mul(wear).mul(wet);
+    for (const q of runs.slice().sort((p, o) => (o.b - o.a) - (p.b - p.a)).slice(0, logos)) {
+      const mid = Math.round((q.a + q.b) / 2), K = ko[q.sg > 0 ? 1 : 0], tar = q.sg > 0 ? T.tarR : T.tarL; let minB = 1e9; for (let n = mid - 12; n <= mid + 12; n++) { const i = ((n % N) + N) % N; minB = Math.min(minB, Math.min(PW, tar[i] - Math.max(K[i], 0.3) - 1.15)); }
+      const len = Math.min(28, (minB - 0.3) * 8, (q.b - q.a) * ds * 0.6); if (len < 9) continue; const h = Math.round(len / 2 / ds), i0 = mid - h, i1 = mid + h, w = (i1 - i0) * ds / 8, cell = KIT.board(Math.floor(r() * BRANDS.length));
+      const g = band(q, i0, i1, B => (B - w) / 2, () => w, (n, d, B) => { const u = (n - i0) / (i1 - i0), v = (d - (B - w) / 2) / w; return [lerp(cell[0], cell[2], q.sg > 0 ? 1 - u : u), lerp(cell[1], cell[3], v), 0]; });
+      const me = new THREE.Mesh(g, lm); me.receiveShadow = true; root.add(me); this.boards.push({ s: mid * ds, sg: q.sg });
     }
   }
 };

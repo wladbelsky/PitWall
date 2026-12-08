@@ -131,13 +131,23 @@ const ACTION = {
   high(T, s, o, x, z) {
     const i = MAP.si(T, s), f = s / T.ds, a = Math.floor(f), u = f - a, n = T.N, i0 = ((a % n) + n) % n, i1 = (i0 + 1) % n, y = lerp(MAP.road(T, i0, o), MAP.road(T, i1, o), u), e = Math.abs(o) - T.w[i] / 2, kw = T.kerbW ? T.kerbW[o > 0 ? 1 : 0][i] : 0; if (e < kw) return y + 0.03 + 0.05 * smoothstep(0, kw * 0.75, e); if (e < 0.3 + kw) return y; const P = T.pit, ss = s > T.L / 2 ? s - T.L : s; if (Math.sign(o) === P.side && ss > P.a0 && ss < P.a1 && e < TRACKGEN.pitOut(T, ss)) return y + 0.014; return lerp(y, groundH(x, z), smoothstep(0.3 + kw, 1.5 + kw, e));   // (a wheel on a kerb stands on it: the cars run over them now)
   },
+  /* where a point of the world lies on the track (out: s along, o across), from a guess s near it. A wheel's place is not the car's s plus its
+     distance along the car: on the inside of a tight corner a metre of the car is two or three metres of the middle line (the user, 2026-12-08:
+     a car over the inner kerb of a chicane on a drop of 12 % stood level, the road under it falling at 20°) */
+  place(T, s, x, z, out) {
+    const n = T.N, ds = T.ds; for (let it = 0; ; it++) {
+      const f = s / ds, a = Math.floor(f), u = f - a, i0 = ((a % n) + n) % n, i1 = (i0 + 1) % n; let tx = lerp(T.tx[i0], T.tx[i1], u), tz = lerp(T.tz[i0], T.tz[i1], u); const m = Math.hypot(tx, tz) || 1; tx /= m; tz /= m;
+      const dx = x - lerp(T.x[i0], T.x[i1], u), dz = z - lerp(T.z[i0], T.z[i1], u), al = dx * tx + dz * tz, o = dz * tx - dx * tz; if (it === 4 || Math.abs(al) < 0.005) { out[0] = s; out[1] = o; return out; }
+      s += clamp(al / Math.max(0.25, 1 - lerp(T.k[i0], T.k[i1], u) * o), -8, 8);
+    }
+  },
   pose(dt) {
     const R = this.R, T = R.T, X = this._x || (this._x = new V3()), Y = this._y || (this._y = new V3()), Z = this._z || (this._z = new V3()), Q = this._q || (this._q = new THREE.Matrix4()), E = this._e || (this._e = new THREE.Euler()), P = [0, 0, 0, 0];
     R.all.forEach((c, n) => {
       const v = CARS.list[n], D = CARS_OF[c.type], x = lerp(c.px, c.x, this.u), z = lerp(c.pz, c.z, this.u), a = c.pa + angleWrap(c.a - c.pa) * this.u, i = c.k, tx = T.tx[i], tz = T.tz[i], dx = x - c.x, dz = z - c.z, s = c.s + dx * tx + dz * tz, o = c.o + dz * tx - dx * tz, h = a - Math.atan2(tz, tx), ch = Math.cos(h), sh = Math.sin(h), ca = Math.cos(a), sa = Math.sin(a);
       // the body a few degrees into a corner, as a car's that turns (its rear a little out): by the yaw rate seen, at the most 4° — the look only
       const yr = dt > 0 ? angleWrap(a - (v.a === undefined ? a : v.a)) / dt : 0; v.slip = lerp(v.slip || 0, c.mode === 'race' ? clamp(c.v * yr * 0.0045, -0.07, 0.07) : 0, Math.min(1, dt * 4));
-      v.c = c; v.x = x; v.z = z; v.a = a; v.v = c.v; v.gone = c.mode === 'gone'; for (let k = 0; k < 4; k++) { const f = k < 2 ? D.xf : D.xr, w = k % 2 ? -0.82 : 0.82; P[k] = this.high(T, s + f * ch - w * sh, o + f * sh + w * ch, x + ca * f - sa * w, z + sa * f + ca * w); } if (c.off >> 4) for (let k = 0; k < 4; k++) if (c.off >> (4 + k) & 1) P[k] -= 0.2;
+      v.c = c; v.x = x; v.z = z; v.a = a; v.v = c.v; v.gone = c.mode === 'gone'; for (let k = 0; k < 4; k++) { const f = k < 2 ? D.xf : D.xr, w = k % 2 ? -0.82 : 0.82; const wx = x + ca * f - sa * w, wz = z + sa * f + ca * w, q = this.place(T, s + f * ch - w * sh, wx, wz, this._w || (this._w = [0, 0])); P[k] = this.high(T, q[0], q[1], wx, wz); } if (c.off >> 4) for (let k = 0; k < 4; k++) if (c.off >> (4 + k) & 1) P[k] -= 0.2;
       const F = (P[0] + P[1]) / 2, B = (P[2] + P[3]) / 2, l = D.xf - D.xr, y = B + (F - B) * -D.xr / l, up = c.mode === 'pit' && c.pit === 1 && !c.sc && c.stop > 1 && c.stop < c.hold - 1 ? 0.09 : 0; v.lift = lerp(v.lift || 0, up, Math.min(1, dt * 7)); v.y = y + v.lift;
       X.set(ca, (F - B) / l, sa).normalize(); Z.set(-sa, (P[0] + P[2] - P[1] - P[3]) / 3.28, ca).normalize(); Y.crossVectors(Z, X).normalize(); Z.crossVectors(X, Y); v.m.makeBasis(X, Y, Z); if (v.slip) v.m.multiply((this._ry || (this._ry = new THREE.Matrix4())).makeRotationY(-v.slip)); v.m.setPosition(x, v.y, z);
       // the body leans out of a corner, dives when it brakes

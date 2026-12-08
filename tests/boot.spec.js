@@ -125,3 +125,15 @@ test('a tyre says its compound', async ({ wp }) => {
     return { a: [...(out[a.i] || [])], b: [...(out[b.i] || [])] }; });
   expect(r.a).toContain(1); expect(r.b).toContain(4);   // (a body's slot is its brake lamps: 0 or 1)
 });
+
+/* the user, 2026-12-08 (seed 82464, a chicane of 12 m on a drop of 12 %): a car over the inner kerb stood level, the road under it falling at 20° —
+   a wheel's place was the car's s plus its distance along the car, and on the inside of a tight corner a metre of the car is two or three metres
+   of the middle line. Now its point in the world is found on the track (ACTION.place), from a guess metres off */
+test('a wheel is found where it stands on the track, on the inside of a tight corner too', async ({ wp }) => {
+  test.setTimeout(180000); await wp.boot({ query: '?seed=82464&len=4.86&elev=0.99&cx=0.44&vary=0.71&biome=riviera&cam=over&hour=12&q=low' });
+  const r = await wp.run(() => { const T = TRACK, L = T.L, q = [0, 0]; let worst = 0, n = 0, tight = 0;
+    for (let i = 0; i < T.N; i += 2) for (const o of [-9, -6, -3, 0, 3, 6, 9]) { const ko = T.k[i] * o; if (ko > 0.66) continue; const x = T.x[i] - T.tz[i] * o, z = T.z[i] + T.tx[i] * o;
+      for (const g of [-2.6, 1.4, 3]) { ACTION.place(T, i * T.ds + g, x, z, q); const ds = Math.abs(((q[0] - i * T.ds) % L + L * 1.5) % L - L / 2); worst = Math.max(worst, ds, Math.abs(q[1] - o)); n++; if (ko > 0.5) tight++; } }
+    return { worst, n, tight }; });
+  expect(r.tight).toBeGreaterThan(20); expect(r.worst).toBeLessThan(0.05);
+});

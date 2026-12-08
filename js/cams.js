@@ -68,7 +68,8 @@ const CAMS = {
       p.set(v.x + ca * r, S.y + 1.35 + (this.R - r) * 0.3, v.z + sa * r); this.aim.set(v.x, S.y + 0.5, v.z); near = 0.3;
       const part = VIEW.shift === 2 ? 0.8 : VIEW.shift ? 0.4 : 0.6; fov = clamp(2 * Math.atan(2.5 / r / part / cam.aspect) / DEG, 18, 80);   // the car across that part of the picture the panel leaves free (main.js: VIEW.shift)
     }
-    else { p.set(v.x - Math.cos(S.h) * 6.6, S.y + 2.15, v.z - Math.sin(S.h) * 6.6); p.y = Math.max(p.y, groundH(p.x, p.z) + 0.8); this.aim.set(v.x + Math.cos(S.h) * 7, S.y + 0.9, v.z + Math.sin(S.h) * 7); fov = 52; near = 0.4; }
+    /* behind the car, tilted with it up and down a slope (the user, 2026-12-08: down a drop of 12 % it looked level at the horizon, the road falling out of the picture and the camera a metre over the kerb behind) */
+    else { const e = v.m.elements, g = clamp(e[1] / Math.max(0.3, Math.hypot(e[0], e[2])), -0.35, 0.35); S.g = N || S.g === undefined ? g : lerp(S.g, g, k(4)); p.set(v.x - Math.cos(S.h) * 6.6, S.y + 2.15 - S.g * 6.6, v.z - Math.sin(S.h) * 6.6); p.y = Math.max(p.y, groundH(p.x, p.z) + 0.8); this.aim.set(v.x + Math.cos(S.h) * 7, S.y + 0.9 + S.g * 7, v.z + Math.sin(S.h) * 7); fov = 52; near = 0.4; }
     this.fov = N ? fov : lerp(this.fov, fov, k(4)); cam.fov = S.k === 'own' && c.call && c.call.show ? this.fov : this.wide(this.fov); cam.lookAt(this.aim); this.near = near; this.sh = Math.ceil((p.distanceTo(t) + 160) / 120) * 120; this.far = S.k === 'own' ? (c.call && c.call.show ? p.distanceTo(this.aim) : 110) : S.k === 'grid' ? 120 : p.distanceTo(t); this.long = S.k === 'grid' || S.k === 'own' ? 0.1 : S.k === 'pit' ? 0.5 : lerp(0.22, 1, smoothstep(32, 8, this.fov));
   }
 };

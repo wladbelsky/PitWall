@@ -7,16 +7,12 @@ const TRACKMESH = {
   group: null, mat: null, kout: null, runs: [], boards: [],
   build(scene, T) { const g = this.group = new THREE.Group(); scene.add(g); this.asphalt(g, T); this.kerbs(g, T); this.paint(g, T); },
   look: T => KERB_LOOKS[Math.floor(mulberry32(T.seed ^ 0x3b)() * KERB_LOOKS.length)],
-  /* the run-off's second colour: white, black or grey. With the kerbs' colour, never two colours (the user, 2026-12-08: a red and a blue side
-     by side were too loud, and the red went with nothing) */
-  PLAIN: [0xf0efe9, 0x17191d, 0x9a9ea3],
-  /* a circuit's own: the kerbs' stripe (m), the run-off's pattern, its two colours (never one twice), the band's width, how many boards, whether it
-     paints at all, the wide bands over all of it (js/terrain.js); a stream of its own */
-  style(T) { const look = this.look(T), r = mulberry32(T.seed ^ 0x3c17), L = lerp(1, 1.8, r()), kind = Math.floor(r() * 10), plain = this.PLAIN[Math.floor(r() * 3)], PW = r() < 0.4 ? 1e9 : lerp(3, 7, r()), logos = r() < 0.55 ? 1 + Math.floor(r() * 3) : 0;   // PW: the whole asphalt on two circuits in five (the user: the painted run-off was larger), else a band
+  /* a circuit's own: the kerbs' stripe (m), the run-off's pattern, its two colours, the band's width, how many boards, whether it paints at all, the
+     wide bands over all of it (js/terrain.js); a stream of its own. The colours are the kerbs' two, which of them the pattern and which the ground
+     drawn (the user, 2026-12-08: a third colour of its own, red by blue and white kerbs, went with nothing; then white, black or grey — no, the kerbs') */
+  style(T) { const look = this.look(T), r = mulberry32(T.seed ^ 0x3c17), L = lerp(1, 1.8, r()), kind = Math.floor(r() * 10), pair = r() < 0.5 ? [look[0], look[1]] : [look[1], look[0]], PW = r() < 0.4 ? 1e9 : lerp(3, 7, r()), logos = r() < 0.55 ? 1 + Math.floor(r() * 3) : 0;   // PW: the whole asphalt on two circuits in five (the user: the painted run-off was larger), else a band
     // some circuits leave their run-off grey; the wide bands over all of it (a biome's `paint`, the marina's always) on others too (the user, 2026-12-08)
     const on = r() < 0.75, rings = !!(MAP.B && MAP.B.paint) || r() < 0.2;
-    // the colour: the kerbs' first, or their second when that is a colour too (yellow, red), drawn last so nothing above moved
-    const col = r() < 0.4 && look[1] !== 0xf0efe9 && look[1] !== 0x1d2430 ? look[1] : look[0], pair = [col, plain === col ? 0xf0efe9 : plain];
     return { look, L, kind, pair, PW, logos, on, rings, r }; },
   /* the point o m right of sample i, dy over the asphalt */
   at(T, i, o, dy, out) { i = ((i % T.N) + T.N) % T.N; out.push(T.x[i] - T.tz[i] * o, MAP.road(T, i, o) + dy, T.z[i] + T.tx[i] * o); },
@@ -77,7 +73,7 @@ const TRACKMESH = {
   },
   /* the asphalt run-off painted beyond the kerbs (the user, 2026-12-08: more kinds of it, in colours that go with the kerbs, now and then a sponsor's
      name): from where the kerb and its green end, the whole asphalt run-off or a band of 3–7 m (the circuit's), in one of ten patterns — stripes
-     along, diagonals, blocks, chevrons, a fill with its edges, checks, waves, bows, arcs, one colour — in two of the kerbs' colours (or the third with white). Ground height, a few
+     along, diagonals, blocks, chevrons, a fill with its edges, checks, waves, bows, arcs, one colour — in the kerbs' two colours. Ground height, a few
      cm up and drawn over the ground. On the longest of them, now and then, a company's board painted flat, read from the track */
   paint(root, T) {
     this.runs = []; this.boards = []; const { kind, pair, PW, logos, on, r } = this.style(T); if (!on) { this.made = { kind: -1, pair, PW: 0 }; return; }

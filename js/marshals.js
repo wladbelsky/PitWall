@@ -35,14 +35,15 @@ const MARSH = {
     const n1 = b.pos.length / 3, C = this.C, w = this.BW, h = this.BH;
     quad([[C[0] + w, C[1] - h, C[2] - 0.01], [C[0] - w, C[1] - h, C[2] - 0.01], [C[0] - w, C[1] + h, C[2] - 0.01], [C[0] + w, C[1] + h, C[2] - 0.01]], [[0, 0], [1, 0], [1, 1], [0, 1]], [0, 0, -1]);   // read from ahead: the figure's right is the reader's left
     quad([[C[0] - w, C[1] - h, C[2] + 0.01], [C[0] + w, C[1] - h, C[2] + 0.01], [C[0] + w, C[1] + h, C[2] + 0.01], [C[0] - w, C[1] + h, C[2] + 0.01]], [[-1, -1], [-1, -1], [-1, -1], [-1, -1]], [0, 0, 1]);
-    const g = K.geo(), cnt = g.attributes.position.count, L = new Float32Array(cnt), Fl = new Float32Array(cnt * 2);
-    for (const [k, v] of [[4, 1], [5, 2], [6, 3]]) for (let i = rods[k][0]; i < rods[k][1]; i++) L[i] = v; for (let i = n0; i < cnt; i++) L[i] = i < n1 ? 4 : 5; Fl.set(F, n0 * 2);
-    g.setAttribute('limb', new THREE.Float32BufferAttribute(L, 1)); g.setAttribute('fl', new THREE.Float32BufferAttribute(Fl, 2)); return g;
+    const g = K.geo(), cnt = g.attributes.position.count, L = new Float32Array(cnt * 3);   // the limb and the cloth's place (or the board's uv) in one attribute: WebGPU takes 8 vertex buffers at the most, and with them apart
+    // the marshals had 9 (the user's console, 2026-12-08: the pipeline failed, its shadow too)
+    for (const [k, v] of [[4, 1], [5, 2], [6, 3]]) for (let i = rods[k][0]; i < rods[k][1]; i++) L[i * 3] = v; for (let i = n0; i < cnt; i++) { L[i * 3] = i < n1 ? 4 : 5; L[i * 3 + 1] = F[(i - n0) * 2]; L[i * 3 + 2] = F[(i - n0) * 2 + 1]; }
+    g.setAttribute('limb', new THREE.Float32BufferAttribute(L, 3)); return g;
   },
   mat() {
     if (this.m) return this.m; this.frame();
     const { attribute, vec2, vec3, float, step, mix, max, sin, cos, floor, fract, positionLocal, positionGeometry, texture, smoothstep: ss } = THREE.TSL, m = this.m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
-    const W = attribute('wave', 'vec4'), Hd = attribute('head', 'vec2'), Lb = attribute('limb', 'float'), F = attribute('fl', 'vec2'), p = positionGeometry, is = (x, n) => step(n - 0.5, x).mul(step(x, n + 0.5)), V = a => vec3(a[0], a[1], a[2]);
+    const W = attribute('wave', 'vec4'), Hd = attribute('head', 'vec2'), LF = attribute('limb', 'vec3'), Lb = LF.x, F = LF.yz, p = positionGeometry, is = (x, n) => step(n - 0.5, x).mul(step(x, n + 0.5)), V = a => vec3(a[0], a[1], a[2]);
     const kind = W.y, b = W.z, ph = W.w, wv = is(W.x, 1), hold = is(W.x, 2), brd = is(W.x, 3), t = U.T.mul(7.2).add(ph), sw = sin(t);
     // the right arm: waving, over the head from the right to the left and back, leaning to the track; held out still, up and to the side, the
     // cloth hanging from the stick (above the barrier, facing the track); both arms up to the board at the head's height

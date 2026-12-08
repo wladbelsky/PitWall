@@ -1,7 +1,8 @@
 'use strict';
 /* ===== The team's cars and their paint =====
    Pure. A model is one of the bodies (CARS_OF) with a character of its own: pace, how kind it is to its tyres, how little it drinks, how
-   much of a knock it takes (all 0 … 1). The team has one car for each of its two seats: { type, up: { engine, aero, chassis } }.
+   much of a knock it takes (all 0 … 1). The team has one car for each of its two seats: { type, up: { engine, aero, chassis } }, and the
+   cars it keeps beside them in its garage (t.garage, GARAGE.ROOM of them), upgrades and all.
    Upgrades are bought level by level; the workshop's level bounds engine and chassis, the wind tunnel's the aero.
    The paint (t.paint) is a livery as LIVERY draws it: a palette, a scheme, the numbers the scheme is drawn by; the team's sponsors
    are the names on it — the one in the main place (the doors, the hood) pays a little more for it.                              */
@@ -24,7 +25,7 @@ const PAINT = { colours: [0xc8201c, 0xf0741a, 0xf2c21a, 0x7fb02a, 0x0f5a3c, 0x0a
   finish(g) { return this.FINISH.reduce((b, f) => Math.abs(f[1] - g) < Math.abs(b[1] - g) ? f : b); } };
 const GARAGE = {
   start(t) {
-    const r = mulberry32(t.seed * 613 + 29), L = LIVERY_ROLL(t.seed); t.cars = [0, 1].map(() => ({ type: 'box', up: { engine: 0, aero: 0, chassis: 0 } }));
+    const r = mulberry32(t.seed * 613 + 29), L = LIVERY_ROLL(t.seed); t.cars = [0, 1].map(() => ({ type: 'box', up: { engine: 0, aero: 0, chassis: 0 } })); t.garage = [];
     t.paint = { pal: L.pal.slice(), scheme: L.scheme, r: L.r, gloss: L.gloss, rim: Math.floor(r() * 5), dark: Math.floor(r() * 4) }; t.main = ''; t.col = t.paint.pal[0];
   },
   /* a car's character, its upgrades counted */
@@ -37,13 +38,24 @@ const GARAGE = {
   upgrade(t, i, k) { if (this.why(t, i, k)) return false; const c = t.cars[i]; t.money -= this.cost(c, k); c.up[k]++; return true; },
   /* what the old car is taken back for: a part of its price and of what was put into it */
   trade(c) { let v = MODEL[c.type].price; for (const k in UPGRADE) for (let n = 0; n < c.up[k]; n++) v += UPGRADE[k].cost * UPGRADE[k].grow ** n * 0.5; return Math.round(v * PAINT.trade / 100) * 100; },
+  /* what a new model costs in seat i with the car there traded in */
   price(t, i, type) { return MODEL[type].price - this.trade(t.cars[i]); },
-  buy(t, i, type) { const c = t.cars[i]; if (!MODEL[type] || c.type === type || t.money < this.price(t, i, type)) return false; t.money -= this.price(t, i, type); t.cars[i] = { type, up: { engine: 0, aero: 0, chassis: 0 } }; return true; },
+  /* the garage (the user, 2026-12-08: a car bought used to be traded in, its upgrades lost): the car a new one replaces goes into it as it
+     is, the full price paid — or, the garage full or the money short of the full price, it is traded in as before. Out of it a car goes back
+     into a seat (the one there takes its place), or is sold for what a dealer gives for it (trade). The team manager trades in */
+  ROOM: 6,
+  /* how a new model is had in seat i: 'keep' (the car there to the garage), 'trade' (taken in part payment), or '' (not at all) */
+  how(t, i, type) { const c = t.cars[i]; if (!MODEL[type] || c.type === type) return ''; if (t.garage.length < this.ROOM && t.money >= MODEL[type].price) return 'keep'; return t.money >= this.price(t, i, type) ? 'trade' : ''; },
+  buy(t, i, type, how = this.how(t, i, type)) { const c = t.cars[i]; if (how !== 'trade' && how !== 'keep' || !MODEL[type] || c.type === type) return false; const p = how === 'keep' ? MODEL[type].price : this.price(t, i, type); if (t.money < p || how === 'keep' && t.garage.length >= this.ROOM) return false;
+    t.money -= p; if (how === 'keep') t.garage.push(c); t.cars[i] = { type, up: { engine: 0, aero: 0, chassis: 0 } }; return true; },
+  /* car j of the garage into seat i, the one there into its place */
+  seat(t, j, i) { const c = t.garage[j]; if (!c || !t.cars[i]) return false; t.garage[j] = t.cars[i]; t.cars[i] = c; return true; },
+  sell(t, j) { const c = t.garage[j]; if (!c) return false; t.money += this.trade(c); t.garage.splice(j, 1); return true; },
   /* how good a car is, in one number (the team manager's guesses, the races not seen) */
   score(c) { const s = this.stats(c); return s.pace * 0.7 + s.tyres * 0.12 + s.fuel * 0.08 + s.tough * 0.1; },
   /* the team manager: a faster model when it is easily paid for, else the cheapest level on offer */
   manage(t) {
-    for (const i of [0, 1]) { const now = MODEL[t.cars[i].type], next = Object.keys(MODEL).filter(k => MODEL[k].pace > this.stats(t.cars[i]).pace + 0.04).sort((a, b) => MODEL[a].price - MODEL[b].price)[0]; if (next && now && t.money > this.price(t, i, next) * 3 + PEOPLE.wages(t) * 3) this.buy(t, i, next); }
+    for (const i of [0, 1]) { const now = MODEL[t.cars[i].type], next = Object.keys(MODEL).filter(k => MODEL[k].pace > this.stats(t.cars[i]).pace + 0.04).sort((a, b) => MODEL[a].price - MODEL[b].price)[0]; if (next && now && t.money > this.price(t, i, next) * 3 + PEOPLE.wages(t) * 3) this.buy(t, i, next, 'trade'); }
     let b = null; for (const i of [0, 1]) for (const k in UPGRADE) if (!this.why(t, i, k)) { const c = this.cost(t.cars[i], k); if (t.money > c * 4 + PEOPLE.wages(t) * 2 && (!b || c < b[2])) b = [i, k, c]; } if (b) this.upgrade(t, b[0], b[1]);
   },
 

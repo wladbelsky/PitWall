@@ -178,11 +178,5 @@ const WE_PROPERTIES = {
   "text": "Import save code",
   "type": "textinput",
   "value": ""
- },
- "saveqr": {
-  "order": 92,
-  "text": "Import save QR",
-  "type": "file",
-  "value": ""
  }
 };

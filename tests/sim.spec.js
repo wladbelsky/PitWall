@@ -94,11 +94,24 @@ test('the base: building takes money and time; the levels count', () => {
   const u = CAREER.team(3); u.money = 5e6; BASE.manage(u, 0); expect(u.build).not.toBe(null);   // the team manager builds when there is plenty
 });
 
+/* the team's garage (the user, 2026-12-08: a car bought put the old one away, its upgrades lost): kept as it was, the full price paid; back
+   into a seat, the one there taking its place; sold for what a dealer gives; full, or the money short of the full price, a car is traded in */
+test('the garage keeps the cars a new one replaces, gives them back, sells them', () => {
+  const t = CAREER.team(5); t.money = 3e6; expect(t.garage).toEqual([]); GARAGE.upgrade(t, 0, 'engine'); const old = t.cars[0], m = t.money;
+  expect(GARAGE.how(t, 0, 'arrow')).toBe('keep'); expect(GARAGE.buy(t, 0, 'arrow')).toBe(true); expect(t.money).toBe(m - MODEL.arrow.price); expect(t.garage).toEqual([old]); expect(t.garage[0].up.engine).toBe(1);
+  expect(GARAGE.seat(t, 0, 1)).toBe(true); expect(t.cars[1]).toBe(old); expect(t.garage.map(c => c.type)).toEqual(['box']);   // car 2's box into the garage, the upgraded one in its seat
+  const m1 = t.money, v = GARAGE.trade(t.garage[0]); expect(GARAGE.sell(t, 0)).toBe(true); expect(t.money).toBe(m1 + v); expect(t.garage).toEqual([]); expect(GARAGE.sell(t, 0)).toBe(false);
+  t.garage = Array.from({ length: GARAGE.ROOM }, () => ({ type: 'box', up: { engine: 0, aero: 0, chassis: 0 } })); expect(GARAGE.how(t, 1, 'wedge')).toBe('trade'); const m2 = t.money, p = GARAGE.price(t, 1, 'wedge'); expect(GARAGE.buy(t, 1, 'wedge')).toBe(true); expect(t.money).toBe(m2 - p); expect(t.garage.length).toBe(GARAGE.ROOM);
+  t.garage = []; t.money = MODEL.chisel.price - 1; expect(GARAGE.how(t, 0, 'chisel')).toBe(GARAGE.price(t, 0, 'chisel') <= t.money ? 'trade' : ''); expect(GARAGE.how(t, 0, 'arrow')).toBe('');
+  // a save of before has no garage: the migration gives it an empty one
+  const S = SAVE.MIGRATIONS[8]({ v: 8, team: { cars: t.cars } }); expect([S.v, S.team.garage]).toEqual([9, []]);
+});
+
 /* the garage: cars with a character, upgrades bounded by the base, a new model traded in; the paint and its names */
 test('the garage: upgrades, a new car, the paint', () => {
   const t = CAREER.team(5); t.money = 2e6; const c = t.cars[0], s0 = GARAGE.stats(c); expect(c.type).toBe('box'); expect(GARAGE.why(t, 0, 'aero')).toContain('wind tunnel');   // no tunnel, no aero
   expect(GARAGE.upgrade(t, 0, 'engine')).toBe(true); expect(GARAGE.upgrade(t, 0, 'engine')).toBe(true); expect(GARAGE.why(t, 0, 'engine')).toContain('workshop level 2'); expect(GARAGE.stats(c).pace).toBeGreaterThan(s0.pace); expect(GARAGE.stats(c).fuel).toBeLessThan(s0.fuel);
-  const k0 = PEOPLE.lineup(t, 0).kit, m = t.money, price = GARAGE.price(t, 0, 'arrow'); expect(price).toBeLessThan(MODEL.arrow.price); expect(GARAGE.buy(t, 0, 'arrow')).toBe(true); expect(t.money).toBe(m - price); expect(t.cars[0].up.engine).toBe(0);
+  const k0 = PEOPLE.lineup(t, 0).kit, m = t.money, price = GARAGE.price(t, 0, 'arrow'); expect(price).toBeLessThan(MODEL.arrow.price); expect(GARAGE.buy(t, 0, 'arrow', 'trade')).toBe(true); expect(t.money).toBe(m - price); expect(t.cars[0].up.engine).toBe(0); expect(t.garage).toEqual([]);
   const k1 = PEOPLE.lineup(t, 0).kit; expect(k1.pace).toBeGreaterThan(k0.pace + 0.3); expect(k1.soak).toBeGreaterThan(k0.soak); expect(PEOPLE.lineup(t, 1).kit.pace).toBe(MODEL.box.pace);
   // a fast car is faster, the driver the same (a race's result is too much at the mercy of a safety car to measure it by)
   const T = track(5), R = race(T, 5, { mins: 20 }), q = R.cars[3], kb = PEOPLE.lineup(t, 1).kit, ka = PEOPLE.lineup(t, 0).kit; q.kit = kb; const slow = SIM.pace(R, q); q.kit = ka; expect(SIM.pace(R, q)).toBeGreaterThan(slow * 1.004); expect(SIM.burn(q)).toBeGreaterThan(0);
@@ -264,4 +277,25 @@ test('the rain over and the track drying, nobody goes to wets for a lap or two; 
   const R = race(T, 5, { mins: 40, weather: 'clear' }); R.w.plan = [[0, 'clear'], [400, 'rain'], [1100, 'overcast']]; const seq = new Map(R.cars.map(c => [c.i, ['S']]));
   while (!R.over && R.t < 40 * 60) { RACE.step(R); for (const c of R.cars) { const s = seq.get(c.i), k = c.tyre === 'W' ? 'W' : 'S'; if (s[s.length - 1] !== k) s.push(k); } }
   const S = [...seq.values()].map(s => s.join('')); expect(S.filter(s => s.includes('W')).length).toBeGreaterThan(R.cars.length * 0.8); expect(S.filter(s => /WSW/.test(s)).length).toBe(0); expect(S.filter(s => /WS/.test(s)).length).toBeGreaterThan(R.cars.length * 0.6);
+});
+
+/* the safety car's place in the pits (the user, 2026-12-08, at the base: after the paint a car stood for good at the pit lane's way out behind a
+   car nobody knew): it was put 16 m past the last garage, which where the garages end near the way out is in the lane as it bends back to the
+   track. Now RACE.box's place, clear of the lane; a car let go before its garage drives out past it — and a save with it in the lane is put right */
+test('the safety car at home leaves the way out of the pits clear', () => {
+  const p = { seed: 61321, biome: 'north', len: 2.3, elev: 0.35, cx: 0.3, vary: 0, base: true }, T = TRACKGEN.build(p); MAP.build(T, p);
+  const R = race(T, 61321, { mins: 600 }), S = R.sc, P = T.pit; expect(P.s1 + 16).toBeGreaterThan(P.a1 - P.t);   // the garages end near the way out here
+  S.out = true; S.mode = 'race'; SIM.home(R); const lane = P.side * (RACE.at(T, T.w, S.s) / 2 + TRACKGEN.pitLane(T, S.ss)); expect(Math.abs(S.o - lane)).toBeGreaterThan(4);
+  const c = R.cars[0]; RACE.show(R, c, true); for (let i = 0; i < 40; i++) RACE.step(R); RACE.show(R, c, false); let t = 0; while (c.mode === 'pit' && t < 60) { RACE.step(R); t += RACE.dt; } expect(c.mode).toBe('race');
+  S.p = Math.floor(S.p / T.L) * T.L + P.s1 + 16; RACE.fix(R, S); S.o = RACE.lane(R, S, S.ss); const D = SIM.save(R), R2 = race(T, 61321, { mins: 600 }); SIM.load(R2, D); expect(Math.abs(R2.sc.ss - RACE.box(R2, R2.sc))).toBeLessThan(0.5);   // a save of before
+});
+
+/* under the safety car the field closes up behind it (the user, 2026-12-08: everybody went slowly, nobody closed up — a car was slow within
+   60 m of the one ahead, and a field 40–80 m apart all was): only a car in the queue (25 m) goes at the queue's pace, the others on to it, the
+   safety car slower once the leader is behind it. Four minutes after an incident the field is in a queue, a car every 20 or 30 m */
+test('under the safety car the field closes up behind it', () => {
+  test.setTimeout(120000); const med = [];
+  for (const seed of [5, 14, 21]) { const T = track(seed), R = race(T, seed, { mins: 60 }); while (R.t < 600) RACE.step(R); R.flag = 'green'; RACE.alarm(R, null, 0); const t0 = R.t; while (R.t < t0 + 240) RACE.step(R);
+    const C = R.cars.filter(c => c.mode === 'race').sort((a, b) => a.pos - b.pos), gaps = C.slice(1).map((c, i) => RACE.apart(T, c.s, C[i].s)).sort((a, b) => a - b); med.push(gaps[gaps.length >> 1]); }
+  expect(Math.max(...med), JSON.stringify(med)).toBeLessThan(35);
 });

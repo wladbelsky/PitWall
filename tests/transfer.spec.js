@@ -74,7 +74,7 @@ test('the properties Wallpaper Engine gave are kept for a page loaded again; at 
 test('in a browser the settings list every property, feed the same listener, keep what is set; the address wins', async ({ wp }) => {
   await wp.boot({ we: false, query: '?cam=over&hour=12&cfg' });
   const r = await wp.run(() => {
-    const ctl = k => document.querySelector(`#cfg [data-k="${k}"]`), keys = Object.keys(WE_PROPERTIES).filter(k => !['schemecolor', 'savecode', 'saveqr', 'taskbar'].includes(k)), missing = keys.filter(k => !ctl(k));
+    const ctl = k => document.querySelector(`#cfg [data-k="${k}"]`), keys = Object.keys(WE_PROPERTIES).filter(k => !['schemecolor', 'savecode', 'taskbar'].includes(k)), missing = keys.filter(k => !ctl(k));
     const m = ctl('manager'); m.value = 'race'; m.dispatchEvent(new Event('change')); const c = ctl('camera'); c.value = 'heli'; c.dispatchEvent(new Event('change'));
     return { gear: !!document.getElementById('cfgGear'), web: document.body.classList.contains('web'), we: CFG.we, missing, manager: CFG.manager, waitHidden: ctl('wait').closest('.cfg-row').style.display === 'none', hourHidden: ctl('fixedhour').closest('.cfg-row').style.display === 'none', kept: JSON.parse(localStorage.getItem('pw.settings.v2')).props,  io: document.querySelectorAll('#cfg [data-io]').length };
   });

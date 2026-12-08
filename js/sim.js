@@ -23,7 +23,7 @@ const FUEL = { tank: 110, burn: 0.00058, kg: 0.00027, rate: 2.6 };   // kg; kg a
 const STINT = 70 * 60;   // s a driver may stay in the car
 const SHIFT = { hour: 0.15, speed: 0.3, care: 0.4 };   // a pit crew's tiredness an hour at work; what all of it takes off its speed, its care (the user: the crews in shifts, tired ones err)
 const SIM = {
-  v: 8,
+  v: 9,
   /* what a race is given at the start: a crew for every car, tyres and fuel, the sky's plan */
   setup(R, list, opt) {
     const r = mulberry32((opt.seed || 1) * 977 + 5), long = R.len > 2.5 * 3600; R.must = R.len >= 25 * 60 ? 1 : 0; R.w = this.sky(R, opt, r); R.soil = opt.soil || [1, 1]; R.darkT = opt.dark || null; R.dark = R.darkT ? R.darkT[0] : 0;
@@ -128,7 +128,7 @@ const SIM = {
         if (c.call && this.crossed(T, was, c.p, P.a0)) { c.mode = 'pit'; RACE.slot(R, c); c.at = c.p - (c.p - was) * 0; c.lost = (P.a1 - P.a0) / 19 - (P.a1 - P.a0) / v + c.call.hold; continue; }
         if (Math.floor(c.p / L) > Math.floor(was / L)) this.lap(R, c, was, R.t - dt * (c.p - Math.floor(c.p / L) * L) / (c.p - was));   // when in the step it crossed the line
         if (this.crossed(T, was, c.p, (T.corners[Math.floor(rnd() * T.corners.length)] || { ia: 0 }).ia * T.ds) && f === 'green') {   // now and then a mistake, about as often as on the screen
-          const k = (1.5 - c.rating) * this.risk(R, c) * RACE.K.spin, x = rnd(); if (x < 0.0016 * k) { c.mode = 'out'; RACE.say(R, 'out', c); if (rnd() < 0.5) { R.flag = 'sc'; R.clearT = R.t + T.lap * 1.6; } else { R.flag = 'fcy'; R.clearT = R.t + 45; } } else if (x < 0.02 * k) c.lost = 4 + rnd() * 14;
+          const k = (1.5 - c.rating) * this.risk(R, c) * RACE.K.spin, x = rnd(); if (x < 0.0016 * k) { c.mode = 'out'; RACE.say(R, 'out', c); if (rnd() < 0.5 && !R.test) { R.flag = 'sc'; R.clearT = R.t + T.lap * 1.6; } else { R.flag = 'fcy'; R.clearT = R.t + 45; } } else if (x < 0.02 * k) c.lost = 4 + rnd() * 14;
         }
       }
       RACE.order(R); if (R.flag === 'end' && RACE.flagged(R)) R.over = true;
@@ -136,7 +136,10 @@ const SIM = {
     this.settle(R);
   },
   /* the safety car back in its place at the end of the pits: nobody sees it drive there */
-  home(R) { const S = R.sc, T = R.T; if (S.mode === 'pit' && !S.out) return; Object.assign(S, { mode: 'pit', out: false, pit: 1, v: 0, hold: 1e9, p: Math.floor(S.p / T.L) * T.L + T.pit.s1 + 16 }); RACE.fix(R, S); S.o = RACE.lane(R, S, S.ss); },
+  /* the safety car put back in its place (RACE.box: past the last garage, never as far as the lane's way out). It was put 16 m past the
+     last garage, which on a pit lane whose garages end near its way out is in the lane where it bends back to the track: a car leaving
+     the pits stood behind it for good (the user, 2026-12-08, at the base after the paint). One standing elsewhere is put right too */
+  home(R) { const S = R.sc, T = R.T, b = RACE.box(R, S); if (S.mode === 'pit' && !S.out && (S.pit !== 1 || Math.abs(S.ss - b) < 0.5)) return; Object.assign(S, { mode: 'pit', out: false, pit: 1, v: 0, hold: 1e9, p: Math.floor(S.p / T.L) * T.L + b }); RACE.fix(R, S); S.o = RACE.lane(R, S, S.ss); },
   crossed(T, a, b, s) { const L = T.L, x = ((s % L) + L) % L; return Math.floor((b - x) / L) > Math.floor((a - x) / L); },
   fixS(R, c) { const L = R.T.L; c.s = ((c.p % L) + L) % L; c.k = Math.min(R.T.N - 1, Math.floor(c.s / R.T.ds)); c.ss = c.s > L / 2 ? c.s - L : c.s; },
   /* a lap ended at t: its time too, as RACE keeps it (the user, 2026-12-08: after time away the last lap was the one before it, and the next on the
@@ -163,10 +166,12 @@ const SIM = {
   KEEP: ['p', 'o', 'v', 'u', 'D', 'h', 'lap', 'mode', 'rating', 'tid', 'tyre', 'wear', 'fuel', 'crew', 'dv', 'kit', 'dr', 'stint', 'stops', 'hurt', 'off', 'best', 'last', 'lapT', 'done', 'endT', 'call', 'pit', 'stop', 'hold', 'seen', 'form', 'launch', 'dirt'],
   save(R) { const one = c => { const o = {}; for (const k of this.KEEP) if (c[k] !== undefined) o[k] = c[k]; if (o.dirt) o.dirt = o.dirt.map(q => q.map(v => Math.round(v * 1000) / 1000)); if (o.mode === 'free' || o.mode === 'back') o.mode = 'race'; return o; }; return { t: R.t, r: R.r, len: R.len, go: R.go, rolling: R.rolling || 0, darkT: R.darkT, flag: R.flag, scT: R.scT || 0, clearT: R.clearT, over: R.over, win: R.win, endT: R.endT, w: R.w, must: R.must, cars: R.cars.map(one), sc: Object.assign(one(R.sc), { out: R.sc.out, on: R.sc.on }) }; },
   /* a rolling start's R.go is only a guess: its formation goes on after a load */
-  load(R, D) { for (const k of ['t', 'r', 'len', 'go', 'rolling', 'darkT', 'flag', 'scT', 'clearT', 'over', 'win', 'endT', 'w', 'must']) R[k] = D[k]; D.cars.forEach((d, i) => Object.assign(R.cars[i], d)); Object.assign(R.sc, D.sc); if (R.flag === 'grid' && R.t > R.go && !R.rolling) R.flag = 'green'; for (const c of R.cars) if (c.mode === 'grid' && R.t > R.go) c.mode = 'race'; RACE.order(R); this.settle(R, true); return R; },
+  load(R, D) { for (const k of ['t', 'r', 'len', 'go', 'rolling', 'darkT', 'flag', 'scT', 'clearT', 'over', 'win', 'endT', 'w', 'must']) R[k] = D[k]; D.cars.forEach((d, i) => Object.assign(R.cars[i], d)); Object.assign(R.sc, D.sc); if (R.flag === 'grid' && R.t > R.go && !R.rolling) R.flag = 'green'; for (const c of R.cars) if (c.mode === 'grid' && R.t > R.go) c.mode = 'race'; RACE.order(R); this.settle(R, true); if (R.test || R.sc.mode === 'pit' && !R.sc.out && R.sc.pit === 1) this.home(R); return R; },   // a save where the safety car stands in the lane's way out (SIM.home); at the base it stays in
   valid: S => !!(S && S.v && S.track && S.team && (S.event || S.mode === 'base') && (S.race ? Array.isArray(S.race.cars) : true)),   // at the base before the first race there is no event yet
   /* 1 → 2: the career — a race of before goes on as the team's first event */
   MIGRATE: {
+    /* 8 → 9: the team's garage, the cars it keeps beside the two in its seats (none: every one bought before was traded in) */
+    8: S => { if (S.team && !S.team.garage) S.team.garage = []; S.v = 9; return S; },
     /* 7 → 8: the stat a person's training goes to, chosen by the player (none: the weakest, as before) */
     7: S => { for (const p of (S.team && S.team.staff) || []) if (p.tk === undefined) p.tk = null; for (const p of (S.team && S.team.market) || []) if (p.tk === undefined) p.tk = null; S.v = 8; return S; },
     /* 6 → 7: rolling starts (R.rolling, a car's launch, an event's start) and a car parked after the flag as pit 3 */

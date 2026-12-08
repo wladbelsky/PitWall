@@ -161,3 +161,14 @@ test('kerbs and run-off: circuits differ, the paint goes with the kerbs, it lies
   expect(r.looks).toBeGreaterThanOrEqual(10); expect(r.kinds).toBe(10); expect(r.grey).toBeGreaterThan(15); expect(r.rings).toBeGreaterThan(10); expect(r.full).toBeGreaterThan(25); expect(r.boards).toBeGreaterThan(40); expect(r.kerbs).toBe(true); expect(r.turned).toBeGreaterThan(30); expect(r.turned).toBeLessThan(90);   // the kerbs' two colours, either the pattern
   expect(r.on).toBe(true); expect(r.runs).toBeGreaterThan(2); expect(r.fit).toBe(true); expect(r.drawn).toBe(true);
 });
+
+/* WebGPU takes 8 vertex buffers a pipeline at the most (the user's console, 2026-12-08: the marshals had 9, their pipeline and its shadow's
+   failed); these tests draw with WebGL 2, which takes 16, and never saw it. So counted here, on a race and at the base, the city's and the
+   marina's too: a geometry's attributes (the instances' matrices go as a buffer of their own past 1000) */
+test('no mesh asks for more than 8 vertex buffers', async ({ wp }) => {
+  const over = []; for (const q of ['?seed=7&mins=12&cam=over&q=low', '?seed=9&biome=marina&mins=12&cam=over', '?seed=12&biome=city&mins=12&cam=over', '?cam=over&hour=12']) {
+    await wp.boot({ query: q }); await wp.sim(0.5);
+    over.push(...await wp.run(q => { const out = []; scene.traverse(o => { if (!o.isMesh || !o.geometry) return; const A = Object.keys(o.geometry.attributes), n = A.length + (o.isInstancedMesh && o.count > 1000 ? 1 : 0); if (n > 8) out.push(`${q} ${o.material.type}: ${A.join(' ')}`); }); return out; }, q));
+  }
+  expect(over).toEqual([]);
+});

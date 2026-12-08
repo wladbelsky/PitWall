@@ -25,6 +25,31 @@ test('the paint at the base: the car before its garage, the camera round it, on 
   expect(await wp.run(() => { sun.shadow.intensity = 0.55; CARSH.fit(); return CARSH.light.shadow.intensity; })).toBe(0.55); expect(errs).toEqual([]);
 });
 
+/* the paint's other car (the user, 2026-12-08: the two may differ): the one there drives off down the pit lane and the other comes in from out
+   of the picture and stops in its place, the camera where it was; a new model bought at the base is delivered so, the page not loaded again,
+   and the car it replaces goes to the garage */
+test('the paint at the base: the other car brought in, a new model delivered without a reload', async ({ wp }) => {
+  test.setTimeout(300000); const errs = []; wp.page.on('pageerror', e => errs.push(e.message)); await wp.boot({ query: '?hour=12' }); await wp.sim(2);
+  await wp.run(() => { window.__mark = 1; document.querySelector('#paddock [data-act=tab][data-tab=cars]').click(); PADDOCK.draw(); }); await wp.sim(1.5);
+  const look = () => wp.run(() => { const R = ACTION.R, M = R.cars.filter(c => c.mine), seat = c => ACTION.entries[c.i].slot, sh = M.find(c => c.call && c.call.show && c.pit === 3), p = camera.position;
+    return { seat: sh ? seat(sh) : -1, v: sh ? sh.v : -1, cam: [p.x, p.z], types: M.map(c => [seat(c), c.type, CARS.list[c.i].type]).sort((a, b) => a[0] - b[0]), mark: window.__mark, on: [...document.querySelectorAll('#paddock .turn [data-seat]')].map(b => b.classList.contains('on')) }; });
+  const a = await look(); expect([a.seat, a.v, a.on]).toEqual([0, 0, [true, false]]); const first = await wp.run(() => ACTION.R.cars.find(c => c.mine && c.call && c.call.show).i);
+  await wp.run(() => document.querySelector('#paddock .turn [data-seat="1"]').click()); await wp.sim(1.2);
+  const b = await wp.run(i => { const c = ACTION.R.cars[i]; return [!!(c.call && c.call.show), c.v > 2]; }, first); expect(b).toEqual([false, true]);   // the first drives off
+  let c = null; for (let k = 0; k < 30 && !(c && c.seat === 1); k++) { await wp.sim(1); c = await look(); }
+  expect([c.seat, c.v, c.on]).toEqual([1, 0, [false, true]]); expect(Math.hypot(c.cam[0] - a.cam[0], c.cam[1] - a.cam[1])).toBeLessThan(0.5);   // the second in its place, the camera where it was
+  // a new model for car 2, bought where it stands: it drives off, comes back the new one; the old one is in the garage, the page never left
+  const r = await wp.run(() => { const t = GAME.team; t.money = 5e6; const old = t.cars[1].type, k = Object.keys(MODEL).find(q => q !== old && q !== t.cars[0].type); PADDOCK.half = 'cars'; PADDOCK.shop = 1; PADDOCK.draw();
+    document.querySelector(`#paddock [data-act=buy][data-k="${k}"]`).click(); PADDOCK.half = 'garage'; PADDOCK.draw(); return { old, k, garage: t.garage.map(q => q.type), leaving: GAME.leaving, rows: document.querySelectorAll('#paddock .kept .kc').length }; });
+  expect([r.garage, r.leaving, r.rows]).toEqual([[r.old], false, 1]);
+  let d = null; for (let k = 0; k < 40 && !(d && d.seat === 1 && d.types[1][1] === r.k); k++) { await wp.sim(1); d = await look(); }
+  expect(d.mark).toBe(1); expect([d.seat, d.v]).toEqual([1, 0]); expect(d.types[1]).toEqual([1, r.k, r.k]);
+  // the old one back into car 2's seat from the garage: the new one goes in its place, and is brought again as the old model
+  await wp.run(() => { document.querySelector('#paddock [data-act=fit][data-i="1"]').click(); PADDOCK.draw(); });
+  let e = null; for (let k = 0; k < 40 && !(e && e.seat === 1 && e.types[1][1] === r.old); k++) { await wp.sim(1); e = await look(); }
+  expect(e.types[1]).toEqual([1, r.old, r.old]); expect(await wp.run(() => GAME.team.garage.map(q => q.type))).toEqual([r.k]); expect(errs).toEqual([]);
+});
+
 /* every scheme in its eight variants: each drawn without a fault, none the same as another (the user: a selector, not "another cut") */
 test('every scheme draws, and its eight variants differ', async ({ wp }) => {
   test.setTimeout(300000); await wp.boot({ query: '?hour=12&cam=over' });

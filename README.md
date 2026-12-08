@@ -71,7 +71,7 @@ There is no keyboard and no scrolling: everything is a click (a panel too tall f
 | Time of day | your clock, or a fixed hour |
 | Sound, % | 0 is silent (the default); engines, wind and rain are synthesised, nothing is loaded |
 | Taskbar space, px | kept clear at the bottom for Windows' taskbar (48 by default; the picture stays full) |
-| Import save code · Import save QR | a save to import: a code pasted, a QR picture picked (asked about on the wallpaper first) |
+| Import save code | a save to import: a code pasted (asked about on the wallpaper first) |
 
 In a browser the same settings are behind the gear at the top right (kept by the browser), and more can be given in the address: `?q=low`, `?cam=tv|heli|car|over`, `?follow=mine`, `?labels=0`, `?hud=0`, `?manager=off`, `?volume=40`,
 `?hour=21`, `?fresh` (ignore the save), `?seed=7` (a free race on one track, nothing saved).
@@ -87,7 +87,7 @@ Kept in the browser's storage (two slots with checksums, snapshots before a migr
 
 A career moves between screens — Wallpaper Engine, a browser, the installed app, a phone — as a code, a file or a QR code: *SAVE ·
 EXPORT / IMPORT* in the paddock's SERIES panel (and in a browser's settings). In Wallpaper Engine: copy the code or show the QR code
-for a phone's camera; to import there, paste a code into the *Import save code* property or pick a QR picture in *Import save QR*. An import
+for a phone's camera; to import there, paste a code into the *Import save code* property. An import
 always asks first and keeps the career it replaces as a backup. A race under way is too big for one QR code: between races it fits.
 
 To start over: *NEW CAREER* at the bottom of the SERIES panel (asked twice; the career you have is kept on that computer as a backup).

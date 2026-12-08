@@ -106,6 +106,9 @@ for (const [name, w, h] of [['phone upright', 412, 915], ['phone sideways', 915,
   await wp.page.setViewportSize({ width: w, height: h }); fs.mkdirSync('review', { recursive: true }); const f = n => `review/${name.replace(/ /g, '-')}-${n}.jpg`;
   await wp.boot({ query: '?hour=15&weather=fair' }); await wp.sim(1); await page2(wp, f('1-base'));
   for (const [i, tab] of [[2, 'race'], [3, 'team'], [4, 'cars']]) { await wp.run(k => { document.querySelector(`#paddock [data-act=tab][data-tab=${k}]`).click(); for (let j = 0; j < 4; j++) PADDOCK.idle(); PADDOCK.draw(); }, tab); await wp.sim(tab === 'cars' ? 3 : 0.3); await page2(wp, f(i + '-' + tab)); }
+  // the paint's other car asked for, and the team's garage (three cars in it)
+  await wp.run(() => { const t = GAME.team; t.garage = ['muscle', 'tourer', 'arrow'].map(k => ({ type: k, up: { engine: 1, aero: 0, chassis: 2 } })); document.querySelector('#paddock .turn [data-seat="1"]').click(); }); await wp.sim(1); await page2(wp, f('4b-car2'));
+  await wp.run(() => { document.querySelector('#paddock [data-act=half][data-k=garage]').click(); PADDOCK.draw(); }); await wp.sim(0.3); await page2(wp, f('4c-garage'));
   await wp.boot({ query: '?seed=9&mins=20&t=200&cam=tv&hud=1&hour=15&weather=fair' }); await wp.run(() => RACE.alarm(ACTION.R, null, 300)); await wp.sim(3); await page2(wp, f('5-race'));
 });
 /* the start lights in the HUD (… -g "start lights"): three of five lit, all out as the cars go, green at a rolling start; a desktop and a telephone */
@@ -202,4 +205,19 @@ for (const [name, q] of [['dirt desert', '?seed=31&biome=desert&hour=13&weather=
     for (const view of [[[3.2, 1.3, 4.2], [0.2, 0.45, 0]], [[-5.5, 1.6, -2.4], [-1.2, 0.5, 0]], [[5.8, 0.9, -0.6], [0, 0.45, 0]]]) { await wp.run(v => { window.__view = v; }, view); await wp.sim(0.05); await page2(wp, f(++n)); }
     console.log(km, fix || '', JSON.stringify(await wp.run(() => __pc.dirt.map(q => q.map(v => +v.toFixed(2))))));
   }
+});
+
+/* the paint's other car and the team's garage (the user, 2026-12-08; … -g showcase): car 1 before its garage, car 2 asked for — car 1 off down
+   the lane, car 2 in its place — and the cars' half with two cars kept in the garage → review/showcase-N.jpg */
+test('showcase', async ({ wp }) => {
+  test.setTimeout(600000); fs.mkdirSync('review', { recursive: true }); await wp.page.setViewportSize({ width: 1440, height: 810 }); let n = 0; const shot = async () => page2(wp, `review/showcase-${n++}.jpg`);
+  await wp.boot({ query: '?hour=13&weather=fair' }); await wp.sim(2);
+  await wp.run(() => { const t = GAME.team; t.money = 4e6; t.cars[1] = { type: 'wedge', up: { engine: 2, aero: 1, chassis: 0 } }; t.garage = [{ type: 'muscle', up: { engine: 1, aero: 0, chassis: 2 } }, { type: 'tourer', up: { engine: 0, aero: 0, chassis: 0 } }]; document.querySelector('#paddock [data-act=tab][data-tab=cars]').click(); PADDOCK.draw(); }); await wp.sim(1.5); await shot();
+  await wp.run(() => document.querySelector('#paddock .turn [data-seat="1"]').click()); await wp.sim(1.6); await shot();
+  for (let k = 0; k < 30; k++) { await wp.sim(1); if (await wp.run(() => { const c = ACTION.shown(ACTION.R); return !!(c && c.call && c.call.show && c.pit === 3); })) break; } await wp.sim(0.5); await shot();
+  await wp.run(() => { document.querySelector('#paddock [data-act=half][data-k=cars]').click(); PADDOCK.draw(); }); await wp.sim(0.4); await shot();
+  await wp.run(() => { const t = GAME.team; for (const k of ['box', 'fastback', 'chisel', 'arrow']) t.garage.push({ type: k, up: { engine: 3, aero: 2, chassis: 1 } }); document.querySelector('#paddock [data-act=half][data-k=garage]').click(); PADDOCK.draw(); }); await wp.sim(0.4); await shot();
+  // between races (the panel as the paddock of a race draws it): the garage under the two seats, six cars in it
+  await wp.run(() => { const t = GAME.team; t.garage = ['muscle', 'tourer', 'box', 'fastback', 'chisel', 'arrow'].map(k => ({ type: k, up: { engine: 1, aero: 0, chassis: 2 } })); GAME.mode = 'race'; PADDOCK.tab = 'cars'; PADDOCK.half = 'paint'; PADDOCK.draw(); }); await wp.sim(0.3); await shot(); await wp.run(() => { PADDOCK.half = 'garage'; PADDOCK.draw(); }); await wp.sim(0.3); await shot();
+  console.log('between races', await wp.run(() => { const b = document.querySelector('#paddock .body.garage'), p = document.querySelector('#paddock .pad'); return [b.scrollHeight, b.clientHeight, p.getBoundingClientRect().bottom, innerHeight]; }));
 });

@@ -7,7 +7,7 @@
    car  behind the player's car: a camera of its own (the user: not one of the broadcast's), and the paint at the base.
    The whole track (over) and the two for looking about (fly, at) are in js/main.js. */
 const CAMS = {
-  posts: [], shot: null, aim: new V3(), off: new V3(), fly: new V3(), fov: 30, near: 1, sh: 400, far: 60, long: 0.5, rng: Math.random, last: -1, hot: 0, turn: 0,
+  posts: [], shot: null, aim: new V3(), off: new V3(), fly: new V3(), fov: 30, near: 1, sh: 400, far: 60, long: 0.5, rng: Math.random, last: -1, hot: 0, turn: 0, stage: null,   // stage: the place before the garage the paint is looked at in (ACTION.showcase)
   /* the paint at the base: the arrows turn the camera round the car an eighth at a time */
   spin(d) { this.turn += d * Math.PI / 4; }, R: 7.6,
   /* a lens is chosen for a wide screen: on one held upright the same shot shows nearly as much from side to side (a wider lens: what
@@ -56,8 +56,11 @@ const CAMS = {
      instead lags behind by speed × time: at every blow, and with every uneven frame, the car then jumps about in the picture.) */
   update(dt) {
     const R = ACTION.R, T = R.T, cam = camera, t = VIEW.tgt, p = cam.position; let S = this.shot;
-    if (CFG.cam === 'car') { const m = RACE.mine(R), v = m ? CARS.list[m.i] : CARS.list[0]; if (!S || S.k !== 'own' || S.v !== v) this.shot = { k: 'own', v, age: 0 }; } else if (!S || this.over(S, dt)) this.cut();
+    if (CFG.cam === 'car') { const m = ACTION.shown(R), v = m ? CARS.list[m.i] : CARS.list[0]; if (!S || S.k !== 'own') this.shot = { k: 'own', v, age: 0 }; else if (S.v !== v) { if (this.stage) S.v = v; else this.shot = { k: 'own', v, age: 0 }; } } else if (!S || this.over(S, dt)) this.cut();   // the paint's other car: the camera stays where it is (this.stage)
     S = this.shot; const N = !S.run, v = S.v, c = v.c, k = r => N ? 1 : 1 - Math.exp(-dt * r), O = this.off, Q = this.fly; S.run = true; S.y = N ? v.y : lerp(S.y, v.y, k(7)); S.h = N ? v.a : S.h + angleWrap(v.a - S.h) * k(c.mode === 'free' ? 0.4 : 5); t.set(v.x, S.y + 0.7, v.z); let fov = 34, near = 1;
+    // the paint's place, taken from the car the first time it stands there (RACE.show): kept while one car leaves it and the other comes in
+    if (S.k === 'own' && !this.stage && GAME.mode === 'base' && typeof PADDOCK !== 'undefined' && PADDOCK.aside && c.call && c.call.show && c.pit === 3) this.stage = { x: v.x, y: v.y, z: v.z, a: v.a, k: c.k, o: c.o };
+    const paint = S.k === 'own' && !!this.stage;
     const ahead = m => { O.x = lerp(O.x, Math.cos(S.h) * m, k(3)); O.y = 0; O.z = lerp(O.z, Math.sin(S.h) * m, k(3)); this.aim.copy(t).add(O); };
     if (S.k === 'post') { p.set(S.post.x, S.post.y, S.post.z); ahead(c.mode === 'race' ? 1.6 : 0); const d = p.distanceTo(t); fov = clamp(2 * Math.atan(lerp(8, 13, smoothstep(40, 200, d)) / 2 / Math.max(d, 4)) / DEG, 4.5, 46); near = 0.8; }
     else if (S.k === 'heli') {
@@ -65,14 +68,14 @@ const CAMS = {
       const y = Math.max(S.y + S.high, groundH(x, z) + lerp(8, 27, smoothstep(6, -3, MAP.sample(MAP.wallRoom, x, z))), pits ? S.y + 12 : 0) - t.y; Q.set(N ? x - t.x : lerp(Q.x, x - t.x, k(1.6)), N ? y : lerp(Q.y, y, k(0.9)), N ? z - t.z : lerp(Q.z, z - t.z, k(1.6))); p.copy(t).add(Q); ahead(c.mode === 'race' ? 5 : 0); fov = clamp(2 * Math.atan(S.f / 2 / p.distanceTo(t)) / DEG, 12, 40); near = 2;
     } else if (S.k === 'grid') { const u = Math.min(1, S.age / Math.max(S.T, 1)); pt(lerp(1.5, 3.4, u), lerp(-2.5, 1.5, u), lerp(1.1, 5.4, u), p); pt(-42, 0, 1.2, this.aim); fov = lerp(46, 34, u); near = 0.6; }
     else if (S.k === 'pit') { const b = RACE.box(R, c); pt(b + 8, T.pit.side * (T.w[MAP.si(T, b)] / 2 + 5.8), 2.7, p); this.aim.copy(t); fov = 33; near = 0.4; }
-    else if (c.call && c.call.show && c.pit === 3) {   // the paint at the base: round the car before its garage (RACE.show), a front three-quarter first, from the lane
-      const gx = -T.tz[c.k] * T.pit.side, gz = T.tx[c.k] * T.pit.side, side = th => Math.cos(S.h + Math.PI + th) * gx + Math.sin(S.h + Math.PI + th) * gz; if (S.tw === undefined) { S.h = v.a; S.y = v.y; this.turn = side(0.75 * Math.PI) < 0 ? 0.75 * Math.PI : -0.75 * Math.PI; S.tw = this.turn; }
-      S.tw += (this.turn - S.tw) * k(3.5); const a = S.h + Math.PI + S.tw, ca = Math.cos(a), sa = Math.sin(a), q = ca * gx + sa * gz, room = PIT.front - 0.8 - (Math.abs(c.o) - T.w[c.k] / 2), r = q > 0 ? Math.min(this.R, room / q) : this.R;   // towards the garages only as far as their doors
-      p.set(v.x + ca * r, S.y + 1.35 + (this.R - r) * 0.3, v.z + sa * r); this.aim.set(v.x, S.y + 0.5, v.z); near = 0.3;
+    else if (paint) {   // the paint at the base: round the car before its garage (RACE.show), a front three-quarter first, from the lane; round its place, whichever car stands there
+      const st = this.stage, gx = -T.tz[st.k] * T.pit.side, gz = T.tx[st.k] * T.pit.side, side = th => Math.cos(st.a + Math.PI + th) * gx + Math.sin(st.a + Math.PI + th) * gz; if (S.tw === undefined) { this.turn = side(0.75 * Math.PI) < 0 ? 0.75 * Math.PI : -0.75 * Math.PI; S.tw = this.turn; }
+      S.tw += (this.turn - S.tw) * k(3.5); const a = st.a + Math.PI + S.tw, ca = Math.cos(a), sa = Math.sin(a), q = ca * gx + sa * gz, room = PIT.front - 0.8 - (Math.abs(st.o) - T.w[st.k] / 2), r = q > 0 ? Math.min(this.R, room / q) : this.R;   // towards the garages only as far as their doors
+      t.set(st.x, st.y + 0.7, st.z); p.set(st.x + ca * r, st.y + 1.35 + (this.R - r) * 0.3, st.z + sa * r); this.aim.set(st.x, st.y + 0.5, st.z); near = 0.3;
       const part = VIEW.shift === 2 ? 0.8 : VIEW.shift ? 0.4 : 0.6; fov = clamp(2 * Math.atan(2.5 / r / part / cam.aspect) / DEG, 18, 80);   // the car across that part of the picture the panel leaves free (main.js: VIEW.shift)
     }
     /* behind the car, tilted with it up and down a slope (the user, 2026-12-08: down a drop of 12 % it looked level at the horizon, the road falling out of the picture and the camera a metre over the kerb behind) */
     else { const e = v.m.elements, g = clamp(e[1] / Math.max(0.3, Math.hypot(e[0], e[2])), -0.35, 0.35); S.g = N || S.g === undefined ? g : lerp(S.g, g, k(4)); p.set(v.x - Math.cos(S.h) * 6.6, S.y + 2.15 - S.g * 6.6, v.z - Math.sin(S.h) * 6.6); p.y = Math.max(p.y, groundH(p.x, p.z) + 0.8); this.aim.set(v.x + Math.cos(S.h) * 7, S.y + 0.9 + S.g * 7, v.z + Math.sin(S.h) * 7); fov = 52; near = 0.4; }
-    this.fov = N ? fov : lerp(this.fov, fov, k(4)); cam.fov = S.k === 'own' && c.call && c.call.show ? this.fov : this.wide(this.fov); cam.lookAt(this.aim); this.near = near; this.sh = Math.ceil((p.distanceTo(t) + 160) / 120) * 120; this.far = S.k === 'own' ? (c.call && c.call.show ? p.distanceTo(this.aim) : 110) : S.k === 'grid' ? 120 : p.distanceTo(t); this.long = S.k === 'grid' || S.k === 'own' ? 0.1 : S.k === 'pit' ? 0.5 : lerp(0.22, 1, smoothstep(32, 8, this.fov));
+    this.fov = N ? fov : lerp(this.fov, fov, k(4)); cam.fov = paint ? this.fov : this.wide(this.fov); cam.lookAt(this.aim); this.near = near; this.sh = Math.ceil((p.distanceTo(t) + 160) / 120) * 120; this.far = S.k === 'own' ? (paint ? p.distanceTo(this.aim) : 110) : S.k === 'grid' ? 120 : p.distanceTo(t); this.long = S.k === 'grid' || S.k === 'own' ? 0.1 : S.k === 'pit' ? 0.5 : lerp(0.22, 1, smoothstep(32, 8, this.fov));
   }
 };

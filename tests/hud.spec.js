@@ -132,6 +132,18 @@ test('a car that has finished has the chequered flag in the order', async ({ wp 
   expect(r.done).toBeGreaterThan(0); expect(r.flags).toBeGreaterThan(0); expect(r.flags).toBeLessThanOrEqual(r.done); expect(r.pit).toBe(0);
 });
 
+/* the user, 2026-12-08: at the flag one car was told of its best lap, the other nothing — what was said by the place came with the call to park,
+   a lap later, when the paddock was up and the HUD hidden. Now as each of our cars crosses the line, and that crossing's best lap is not said too */
+test('as our cars take the flag the pit wall speaks to each of them by its place', async ({ wp }) => {
+  test.setTimeout(300000); await wp.boot({ query: '?seed=5&len=3&mins=4&cam=over&hud=1&hour=14' });
+  const r = await wp.run(() => { const R = ACTION.R, mine = R.cars.filter(c => c.mine), got = [], said = [], f = HUD.flagged, s = HUD.say;
+    HUD.flagged = (c, d) => { const x = f.call(HUD, c, d); got.push({ i: c.i, t: R.t, x }); return x; }; HUD.say = (R2, who, text, c) => { said.push({ who, text, i: c ? c.i : -1, t: R.t }); return s.call(HUD, R2, who, text, c); };
+    HUD.watch(R, true); for (let i = 0; i < 200000 && !(R.flag === 'end' && mine.every(c => c.done || !HUD.live(c))); i++) { RACE.step(R); if (i % 6 === 5) HUD.watch(R); }
+    for (let i = 0; i < 6; i++) { RACE.step(R); } HUD.watch(R);
+    const fin = mine.filter(c => c.done); return { fin: fin.map(c => c.i).sort(), got: got.map(g => g.i).sort(), heard: got.every(g => said.some(q => q.text === g.x && q.who === 'pw')), soon: fin.every(c => got.some(g => g.i === c.i && g.t - c.endT < 0.5)), best: said.filter(q => fin.some(c => c.i === q.i && Math.abs(q.t - c.endT) < 0.5) && /best|Great lap/.test(q.text)).length }; });
+  expect(r.fin.length).toBeGreaterThan(0); expect(r.got).toEqual(r.fin); expect([r.heard, r.soon, r.best]).toEqual([true, true, 0]);
+});
+
 /* the start lights (the user): lit one a second with the gantry's, all out as the cars go, then gone; green at a rolling start */
 test('the start lights: one a second, out at the start, green at a rolling one', async ({ wp }) => {
   test.setTimeout(300000); await wp.boot({ query: '?seed=7&mins=30&cam=tv&hud=1&start=standing' }); const go = await wp.run(() => ACTION.R.go - ACTION.R.t);

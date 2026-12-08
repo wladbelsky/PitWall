@@ -138,10 +138,12 @@ const HUD = {
   /* what changes in the player's cars, the weather, the fastest lap */
   watch(R, skip) {
     for (const c of R.cars) {
-      if (!c.mine) continue; const o = this.mine.get(c.i), s = { call: c.call, q: c.call || (o && o.q), stops: c.stops, best: c.best, off: c.off & 7 }; this.mine.set(c.i, s); if (skip || !o) continue; const n = '#' + c.no;
-      const d = this.name(c); if (c.call && !o.call && !c.call.show && !c.call.shown) this.say(R, 'pw', c.call.park ? this.flagged(c, d) : this.line('box', { d, why: c.call.why.map(w => this.WHY[w]).join(', ') }), c);
+      if (!c.mine) continue; const o = this.mine.get(c.i), s = { call: c.call, q: c.call || (o && o.q), stops: c.stops, best: c.best, off: c.off & 7, done: c.done }; this.mine.set(c.i, s); if (skip || !o) continue; const n = '#' + c.no;
+      const d = this.name(c); if (c.call && !o.call && !c.call.park && !c.call.show && !c.call.shown) this.say(R, 'pw', this.line('box', { d, why: c.call.why.map(w => this.WHY[w]).join(', ') }), c);
+      /* as it takes the flag: the call to park comes a lap later, 300 m before the pits, when the paddock is up and the HUD hidden (the user heard nothing) */
+      const fin = c.done && !o.done; if (fin) this.say(R, 'pw', this.flagged(c, d), c);
       if (c.stops > o.stops && o.q) { const q = o.q, w = [q.tyre && this.TN[q.tyre] + 's', q.fuel > 1 && Math.round(q.fuel) + ' kg', q.swap && this.who(c, true) + ' in'].filter(Boolean); this.say(R, 'pw', this.line('stop', { n, w: w.length ? ' — ' + w.join(', ') : '' }), c); s.q = null; }
-      if (c.best && o.best && c.best < o.best - 0.05 && !this.hush('best' + c.i, R, 40)) this.say(R, 'pw', this.line('best', { d, t: this.tm(c.best, 1) }), c);
+      if (!fin && c.best && o.best && c.best < o.best - 0.05 && !this.hush('best' + c.i, R, 40)) this.say(R, 'pw', this.line('best', { d, t: this.tm(c.best, 1) }), c);
       for (let k = 0; k < 3; k++) if ((s.off >> k & 1) && !(o.off >> k & 1)) this.say(R, 'pw', this.line('part', { d, n, part: this.PART[k] }), c);
     }
     if (skip) { this.kind = R.w.kind; let b = 0; for (const c of R.cars) if (c.best && (!b || c.best < b)) b = c.best; this.best = b; return; }

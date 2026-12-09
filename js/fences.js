@@ -45,6 +45,10 @@ const FENCES = {
   mark(m) {
     // the circuit's kind of board (VENUE.boards `st`): black or white; square, wide on two posts, or wide standing on the ground — a block 0.4 m deep on a plinth
     const K = KIT, y = groundH(m.x, m.z), st = m.st || 0, wide = !!(st & 6), W = wide ? 1.6 : 1, Hb = wide ? 0.8 : 1, col = st & 1 ? 0xe6e8ea : 0x17191d, cell = K.MARK.at(m.m, st), span = wide ? 2 : true; K.turn(m.x, y, m.z, m.a); const d = [-Math.cos(m.a), -Math.sin(m.a)];
+    /* upright on the fence (the user, 2026-12-09, a street circuit's: the digits one over another, a red edge): on the barrier's line, half over the run-off,
+       its back on the catch fence 0.3 m behind, above the wall */
+    if (m.vert) { const s = m.sg || 1, yb = 1.3, n = String(m.m).length, t = n * 0.53, top = yb + 0.06 + (1.63 + t) / 2; K.beam([0.06, 1.0, 0.3 * s], [0.06, 3.2, 0.3 * s], 0.07, 0x7c8488); K.box(0.06, yb, 0, 0.08, 1.75, 0.62, 0xc8241c); K.box(0.03, yb + 0.06, 0, 0.05, 1.63, 0.5, st & 1 ? 0xf0f2f4 : 0x17191d);
+      [...String(m.m)].forEach((ch, k) => K.poster([0, top - (k + 1) * 0.53, -0.25], [0, top - (k + 1) * 0.53, 0.25], 0.53, d, K.MARK.digit(+ch, st & 1), true, 0.16)); return; }   // each digit its cell's middle 68 %, end to end
     if (!m.hang && st >> 1 === 2) { K.box(0.22, -0.3, 0, 0.62, 0.45, W + 0.2, 0x6d7378); K.box(0.22, 0.1, 0, 0.4, Hb + 0.12, W + 0.04, col); K.poster([0, 0.17, -W / 2], [0, 0.17, W / 2], Hb, d, cell, span); return; }
     if (!m.hang) { for (const z of wide ? [-0.55, 0.55] : [0]) K.beam([0.06, -0.3, z], [0.06, 0.7, z], 0.1, 0x9aa2a6); K.box(0.06, 0.6, 0, 0.08, Hb + 0.04, W + 0.04, col); K.poster([0, 0.62, -W / 2], [0, 0.62, W / 2], Hb, d, cell, span); return; }
     /* hung from a pole behind the barrier (VENUE.boards): an arm of two chords and their diagonals over the catch fence (3.95 m), the board under its end */

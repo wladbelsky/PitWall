@@ -176,8 +176,8 @@ const PITS = {
   guest(col) { const K = KIT; K.box(0, 0.3, 0, 6.4, 0.2, 11, 0xd8dcde); for (const h of [0.5, 3.5]) { K.box(0, h, 0, 6, 2.8, 10, 0xe4e6e8, KIND.glass, 0.4, 'dt'); K.box(0, h + 2.8, 0, 6.5, 0.22, 10.6, col); } for (const x of [-3.1, 3.1]) K.beam([x, 6.5, 5], [x, 8.6, 5], 0.06, 0xc8ccd0); }
 };
 /* a board that reads the right way round for whoever looks from `dir` (a world direction, x z); from a to b, H tall */
-KIT.poster = function (a, b, H, dir, cell, small) {
-  let A = this.at(...a), B = this.at(...b); const keep = this.at; if ((B[0] - A[0]) * dir[1] - (B[2] - A[2]) * dir[0] < 0) [A, B] = [B, A]; this.at = (x, y, z) => [x, y, z]; this.sign([A, B, [B[0], B[1] + H, B[2]], [A[0], A[1] + H, A[2]]], cell, small); this.at = keep;
+KIT.poster = function (a, b, H, dir, cell, small, crop) {
+  let A = this.at(...a), B = this.at(...b); const keep = this.at; if ((B[0] - A[0]) * dir[1] - (B[2] - A[2]) * dir[0] < 0) [A, B] = [B, A]; this.at = (x, y, z) => [x, y, z]; this.sign([A, B, [B[0], B[1] + H, B[2]], [A[0], A[1] + H, A[2]]], cell, small, crop); this.at = keep;
 };
 /* a lit screen w × h seen from `dir`, its lower edge's middle at u t v */
 KIT.screen = function (u, t, v, w, h, dir, r = 0.5) {

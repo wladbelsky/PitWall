@@ -6,68 +6,68 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-32.png" sizes="32x32" type="image/png">
 <title>Pit Wall</title>
-<link rel="stylesheet" href="style.css?v=161">
+<link rel="stylesheet" href="style.css?v=162">
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="splash"><div class="t">PIT WALL</div><div class="s">LAYING OUT THE CIRCUIT…</div><div class="bar"><i></i></div></div>
 <div id="wipe"><i class="k a tl"></i><i class="k a br"></i><i class="k b tl"></i><i class="k b br"></i><i class="k c tl"></i><i class="k c br"></i><svg class="x" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M100 0L0 100"/></svg><div class="logo"><div class="name"><b>PIT</b><b>WALL</b></div><div class="lb"></div><div class="to"></div><div class="mt"></div><div class="run"><i></i></div></div></div>
 <script>/* a move between two places (js/wipe.js): the frames are already shut when this page is first drawn, the splash is not shown */ try { const w = JSON.parse(sessionStorage.getItem('pw.wipe') || 'null'); sessionStorage.removeItem('pw.wipe'); if (w && Date.now() - w.at < 20000) { document.documentElement.classList.add('wiping'); for (const k of ['lb', 'to', 'mt']) document.querySelector('#wipe .' + k).textContent = w[k] || ''; } } catch (e) { /* no storage: the splash */ }</script>
-<script src="js/three.min.js?v=161"></script>
-<script src="js/noise.js?v=161"></script>
-<script src="js/biomes.js?v=161"></script>
-<script src="js/trackgen.js?v=161"></script>
-<script src="js/mapgen.js?v=161"></script>
-<script src="js/places.js?v=161"></script>
-<script src="js/city.js?v=161"></script>
-<script src="js/venue.js?v=161"></script>
-<script src="js/brands.js?v=161"></script>
-<script src="js/logos.js?v=161"></script>
-<script src="js/bodywork.js?v=161"></script>
-<script src="js/entry.js?v=161"></script>
-<script src="js/race.js?v=161"></script>
-<script src="js/sim.js?v=161"></script>
-<script src="js/save.js?v=161"></script>
-<script src="js/people.js?v=161"></script>
-<script src="js/career.js?v=161"></script>
-<script src="js/base.js?v=161"></script>
-<script src="js/garage.js?v=161"></script>
-<script src="js/rivals.js?v=161"></script>
-<script src="js/moments.js?v=161"></script>
-<script src="js/qrcode.js?v=161"></script>
-<script src="js/qr.js?v=161"></script>
-<script src="js/core.js?v=161"></script>
-<script src="js/sky.js?v=161"></script>
-<script src="js/plants.js?v=161"></script>
-<script src="js/terrain.js?v=161"></script>
-<script src="js/trackmesh.js?v=161"></script>
-<script src="js/town.js?v=161"></script>
-<script src="js/boats.js?v=161"></script>
-<script src="js/kit.js?v=161"></script>
-<script src="js/pits.js?v=161"></script>
-<script src="js/stands.js?v=161"></script>
-<script src="js/fences.js?v=161"></script>
-<script src="js/hq.js?v=161"></script>
-<script src="js/livery.js?v=161"></script>
-<script src="js/cars.js?v=161"></script>
-<script src="js/beams.js?v=161"></script>
-<script src="js/lights.js?v=161"></script>
-<script src="js/fx.js?v=161"></script>
-<script src="js/crew.js?v=161"></script>
-<script src="js/marshals.js?v=161"></script>
-<script src="js/action.js?v=161"></script>
-<script src="js/cams.js?v=161"></script>
-<script src="js/board.js?v=161"></script>
-<script src="js/hud.js?v=161"></script>
-<script src="js/labels.js?v=161"></script>
-<script src="js/paddock.js?v=161"></script>
-<script src="js/wipe.js?v=161"></script>
-<script src="js/transfer.js?v=161"></script>
-<script src="js/sound.js?v=161"></script>
-<script src="js/lens.js?v=161"></script>
-<script src="js/main.js?v=161"></script>
-<script src="js/properties.js?v=161"></script>
-<script src="js/settings.js?v=161"></script>
-<script src="js/hello.js?v=161"></script>
+<script src="js/three.min.js?v=162"></script>
+<script src="js/noise.js?v=162"></script>
+<script src="js/biomes.js?v=162"></script>
+<script src="js/trackgen.js?v=162"></script>
+<script src="js/mapgen.js?v=162"></script>
+<script src="js/places.js?v=162"></script>
+<script src="js/city.js?v=162"></script>
+<script src="js/venue.js?v=162"></script>
+<script src="js/brands.js?v=162"></script>
+<script src="js/logos.js?v=162"></script>
+<script src="js/bodywork.js?v=162"></script>
+<script src="js/entry.js?v=162"></script>
+<script src="js/race.js?v=162"></script>
+<script src="js/sim.js?v=162"></script>
+<script src="js/save.js?v=162"></script>
+<script src="js/people.js?v=162"></script>
+<script src="js/career.js?v=162"></script>
+<script src="js/base.js?v=162"></script>
+<script src="js/garage.js?v=162"></script>
+<script src="js/rivals.js?v=162"></script>
+<script src="js/moments.js?v=162"></script>
+<script src="js/qrcode.js?v=162"></script>
+<script src="js/qr.js?v=162"></script>
+<script src="js/core.js?v=162"></script>
+<script src="js/sky.js?v=162"></script>
+<script src="js/plants.js?v=162"></script>
+<script src="js/terrain.js?v=162"></script>
+<script src="js/trackmesh.js?v=162"></script>
+<script src="js/town.js?v=162"></script>
+<script src="js/boats.js?v=162"></script>
+<script src="js/kit.js?v=162"></script>
+<script src="js/pits.js?v=162"></script>
+<script src="js/stands.js?v=162"></script>
+<script src="js/fences.js?v=162"></script>
+<script src="js/hq.js?v=162"></script>
+<script src="js/livery.js?v=162"></script>
+<script src="js/cars.js?v=162"></script>
+<script src="js/beams.js?v=162"></script>
+<script src="js/lights.js?v=162"></script>
+<script src="js/fx.js?v=162"></script>
+<script src="js/crew.js?v=162"></script>
+<script src="js/marshals.js?v=162"></script>
+<script src="js/action.js?v=162"></script>
+<script src="js/cams.js?v=162"></script>
+<script src="js/board.js?v=162"></script>
+<script src="js/hud.js?v=162"></script>
+<script src="js/labels.js?v=162"></script>
+<script src="js/paddock.js?v=162"></script>
+<script src="js/wipe.js?v=162"></script>
+<script src="js/transfer.js?v=162"></script>
+<script src="js/sound.js?v=162"></script>
+<script src="js/lens.js?v=162"></script>
+<script src="js/main.js?v=162"></script>
+<script src="js/properties.js?v=162"></script>
+<script src="js/settings.js?v=162"></script>
+<script src="js/hello.js?v=162"></script>
 </body>
 </html>

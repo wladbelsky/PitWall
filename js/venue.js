@@ -120,18 +120,31 @@ Object.assign(MAP, {
   onEsc(T, x, z) { for (const E of T.esc || []) for (let q = 0; q < E.x.length; q++) if (Math.hypot(E.x[q] - x, E.z[q] - z) < E.w / 2 + 1.5) return true; return false; },
   /* countdown boards before the braking zones */
   boards(T) {
-    const { N, ds } = T, r = mulberry32(T.seed ^ 0xb0a7), st = (r() < 0.5 ? 1 : 0) | Math.floor(r() * 3) << 1; this.marks = []; for (const c of T.corners) {   // st: the circuit's one kind of board (the user, 2026-12-09) — black or white; square, wide on posts, wide on the ground (KIT.MARK.at)
-      if (c.va - c.v < 16) continue; const sg = -Math.sign(c.ang); let b = 0; for (let k = 0; k < 260 / ds; k++) { const i = (c.ia - k + N) % N; if (T.brk[i] > 0.25) b = k; } const i0 = c.ia - b + Math.round(8 / ds);   // where they brake
-      for (const m of [200, 150, 100, 50]) {
-        const i = ((i0 + Math.round((60 - m) / ds)) % N + N) % N; if (m === 200 && c.va < 62) continue; const at = q => [T.x[i] - T.tz[i] * sg * q, T.z[i] + T.tx[i] * sg * q], h = T.w[i] / 2, run = this.run(T, i, sg); let q = h + Math.min(4.6, run - 1), hang = 0;
-        /* hung from a pole behind the barrier where one would stand cramped between the road and the barrier (run-off under 5.5 m: the street circuits'
-           3.7–5) or on an escape road (the user, 2026-12-09): an arm over the barrier, the board over the run-off past the kerb, 1.5 to 15 m out */
-        if (run < 5.5 || this.onEsc(T, ...at(q))) { let b = h; while (b < h + 40 && this.sample(this.wallRoom, ...at(b)) > -WALL_OUT) b += 0.5; const qs = Math.max(h - 0.8, Math.min(h + (T.kerbW ? T.kerbW[sg > 0 ? 1 : 0][i] : 0) + 1, b - 1)), L = b + 0.9 - qs; if (L >= 1.5 && L <= 15) { q = qs; hang = L; } }
-        if (!hang) for (let k = 0; k < 16 && this.onEsc(T, ...at(q)); k++) q += 1;   // past an escape road, not on it (the user saw a board stand on one where it joins the track)
-        const [x, z] = at(q); this.marks.push({ m, x, z, a: Math.atan2(T.tz[i], T.tx[i]), hang, sg, st });
+    const { N, ds } = T, r = mulberry32(T.seed ^ 0xb0a7), st = (r() < 0.5 ? 1 : 0) | Math.floor(r() * 3) << 1, rw = mulberry32(T.seed ^ 0x51a6); this.marks = []; for (const c of T.corners) {   // st: the circuit's one kind of board (the user, 2026-12-09) — black or white; square, wide on posts, wide on the ground (KIT.MARK.at)
+      if (c.va - c.v < 16) continue; const sg = -Math.sign(c.ang), u = rw(); let b = 0; for (let k = 0; k < 260 / ds; k++) { const i = (c.ia - k + N) % N; if (T.brk[i] > 0.25) b = k; } const i0 = c.ia - b + Math.round(8 / ds);   // where they brake
+      // each board's place: where one would stand, the barrier (b), a fence on it, a stand behind it, where one would hang and on how long an arm
+      const P = []; for (const m of [200, 150, 100, 50]) {
+        const i = ((i0 + Math.round((60 - m) / ds)) % N + N) % N; if (m === 200 && c.va < 62) continue; const at = q => [T.x[i] - T.tz[i] * sg * q, T.z[i] + T.tx[i] * sg * q], h = T.w[i] / 2, run = this.run(T, i, sg), q0 = h + Math.min(4.6, run - 1);
+        let w = h; while (w < h + 40 && this.sample(this.wallRoom, ...at(w)) > -WALL_OUT) w += 0.5; const qs = Math.max(h - 0.8, Math.min(h + (T.kerbW ? T.kerbW[sg > 0 ? 1 : 0][i] : 0) + 1, w - 1));
+        P.push({ m, i, at, h, run, q0, w, qs, L: w + 0.9 - qs, fence: this.fenceAt(...at(w)), stand: this.standBehind(...at(w + 0.9)), esc: this.onEsc(T, ...at(q0)) });
+      }
+      /* how this corner's boards are shown (the user, 2026-12-09; all of them may be on one circuit, the four of a corner alike): a fence on the barrier
+         within 6 m of the road — on the fence, upright (VERT), or hung from a pole behind it, by a draw; on the fence if a stand is behind; a fence further
+         off — hung (a stand behind: standing); no fence — standing, or hung by a draw, and hung where it is tight (run-off under 5.5 m: the street
+         circuits' 3.7–5) or an escape road takes the place. A board that cannot be so: hung on an arm of 1.5–15 m, else on its fence, else standing */
+      if (!P.length) continue; const fence = P.filter(p => p.fence).length * 2 > P.length, near = P.every(p => p.w - p.h <= 6), stand = P.some(p => p.stand), tight = P.some(p => p.run < 5.5 || p.esc);
+      const way = fence ? (near ? (stand || u < 0.5 ? 'vert' : 'hang') : stand ? 'stand' : 'hang') : tight || u < 0.35 ? 'hang' : 'stand';
+      for (const p of P) {
+        let w = way; if (w === 'vert' && !p.fence) w = 'hang'; if (w === 'hang' && (p.L < 1.5 || p.L > 15 || p.stand)) w = p.fence && p.w - p.h <= 6 ? 'vert' : 'stand';
+        let q = w === 'hang' ? p.qs : w === 'vert' ? p.w - 0.05 : p.q0; if (w === 'stand') for (let k = 0; k < 16 && this.onEsc(T, ...p.at(q)); k++) q += 1;   // past an escape road, not on it (the user saw a board stand on one where it joins the track)
+        const [x, z] = p.at(q); this.marks.push({ m: p.m, x, z, a: Math.atan2(T.tz[p.i], T.tx[p.i]), hang: w === 'hang' ? p.L : 0, vert: w === 'vert', sg, st });
       }
     }
   },
+  /* a catch fence (or the fence behind the pits) on the barrier nearest a place on it */
+  fenceAt(x, z) { let best = 9, f = false; for (const W of this.walls) for (let m = 0; m < W.n; m++) { const d = (W.x[m] - x) ** 2 + (W.z[m] - z) ** 2; if (d < best) { best = d; f = !!W.net[m] || W.kind[m] === WALL.fence; } } return f; },
+  /* a grandstand there, or within 2.5 m before its front */
+  standBehind(x, z) { return this.stands.some(S => { const dx = x - S.x, dz = z - S.z; return Math.abs(dx * S.ux + dz * S.uz) - S.L / 2 < 1.5 && dx * S.vx + dz * S.vz > -2.5 && dx * S.vx + dz * S.vz < S.D; }); },
 
   /* where the visitors leave their cars and pitch their tents: level open ground not far from the stands (after the woods are known) */
   parking(T, p) {

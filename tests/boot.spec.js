@@ -193,3 +193,12 @@ test('no shader is made after the start', async ({ wp }) => {
   for (let i = 0; i < 30; i++) { await wp.sim(1); await wp.run(() => __t.render()); }
   expect(await wp.run(() => __late)).toEqual([]);
 });
+
+/* on a portrait screen the camera keeps closer to the car's heading (the user, 2026-12-09: on the phone, in long tight corners, the road ahead
+   was out of the picture) */
+test('the camera behind the car keeps closer on a portrait screen', async ({ wp }) => {
+  test.setTimeout(300000); await wp.page.setViewportSize({ width: 390, height: 844 }); await wp.boot({ query: '?seed=9&mins=12&cam=car&hud=0&labels=0&t=120&q=low' }); await wp.sim(0.5);
+  const r = await wp.run(() => { const d = new V3(), dt = 1 / 30, L = [], Y = []; for (let i = 0; i < 30 * 60; i++) { step(dt); placeCamera(dt); camera.updateMatrixWorld(); camera.getWorldDirection(d); Y.push(Math.atan2(d.z, d.x)); L.push(Math.abs(angleWrap(Y[i] - CAMS.shot.v.a))); }
+    const cy = Y.slice(1).map((y, i) => angleWrap(y - Y[i]) / dt), acc = cy.slice(1).map((w, i) => Math.abs(w - cy[i]) / dt).sort((a, b) => a - b); return { lag: Math.max(...L), acc95: acc[Math.floor(acc.length * 0.95)], aspect: camera.aspect }; });
+  expect(r.aspect, JSON.stringify(r)).toBeLessThan(0.6); expect(r.lag).toBeLessThan(0.3); expect(r.acc95).toBeLessThan(0.4);
+});

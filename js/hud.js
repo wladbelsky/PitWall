@@ -7,7 +7,7 @@
 const RADIO_SHOW = 12, RADIO_FADE = 18;   // s a radio message stands, s it takes to fade away
 const AWAY_MIN = 600;   // s: "while you were away" only after ten minutes or more (the user: a glance away and back is not "away")
 const HUD = {
-  on: QS.get('hud') !== '0', el: null, t: 0, mt: 0, R: null, lastT: 0, st: new Map(), fb: -1, seen: new WeakSet(), radio: [], prev: new Map(), arrow: new Map(), mine: new Map(), quiet: new Map(), said: new Map(),
+  on: QS.get('hud') !== '0', el: null, t: 0, mt: 0, R: null, lastT: 0, st: new Map(), fb: -1, seen: new WeakSet(), radio: [], pend: [], prev: new Map(), arrow: new Map(), mine: new Map(), quiet: new Map(), said: new Map(),
   res: null, resT: 0, away: null, awayT: 0, best: 0, kind: '', bit: 20, col: null, mapC: null, five: false,
   TC: { S: '#ef4a3c', M: '#f4c534', H: '#eceef0', W: '#3d93ee' }, TN: { S: 'soft', M: 'medium', H: 'hard', W: 'wet' },
   WX: { clear: 'CLEAR', fair: 'FAIR', overcast: 'OVERCAST', rain: 'RAIN', storm: 'STORM', fog: 'FOG', drying: 'DRYING' },
@@ -128,6 +128,13 @@ const HUD = {
   behind(R, c) { const f = R.first, L = R.T.L; if (!f || c === f) return 'LEADER'; const n = Math.floor((f.p - c.p) / L); return R.flag === 'grid' ? '' : n >= 1 ? '+' + n + `<span class="lw">${n > 1 ? ' LAPS' : ' LAP'}</span><span class="l1">L</span>` : '+' + (this.G.get(c.i) || 0).toFixed(1); },
 
   /* ---- the radio: race control for everybody, the pit wall for the player's cars ---- */
+  /* a pass that held: our cars changing places (team mates, not a rival beaten: the user), the rival beaten, one of ours past a car or passed */
+  passTalk(R, a, b) {
+    const n = c => '#' + c.no; if (a.mine && b.mine) { if (!this.hush('swap', R, 10)) this.say(R, 'pw', this.line('swap', { n: n(a), m: n(b), p: 'P' + a.pos }), a); }
+    else if (a.mine && this.rival && b.tid === this.rival.id && !this.hush('rival' + a.i, R, 20)) this.say(R, 'pw', this.line('beatRival', { d: this.name(a), rival: this.rival.name, p: 'P' + a.pos }), a);
+    else if (a.mine && !this.hush('pass' + a.i, R, 6)) this.say(R, 'pw', this.line('pass', { d: this.name(a), o: n(b), p: 'P' + a.pos }), a);
+    else if (b.mine && !this.hush('pass' + b.i, R, 6)) this.say(R, 'pw', this.line('passed', { d: this.name(b), o: n(a), p: 'P' + b.pos }), b);
+  },
   say(R, who, text, c) { this.radio.push({ t: R.t, who, text, col: c ? this.hue(c) : null }); if (this.radio.length > 5) this.radio.shift(); },
   hushed(key, R, s) { const t = this.quiet.get(key); return t !== undefined && R.t - t < s && R.t >= t; },
   hush(key, R, s) { if (this.hushed(key, R, s)) return true; this.quiet.set(key, R.t); return false; },
@@ -135,6 +142,8 @@ const HUD = {
     if (R.mo) for (const m of R.mo.list) { if (this.seen.has(m)) continue; this.seen.add(m); if (skip) continue; this.say(R, 'mo', m.text); this.banner = { text: m.text, until: R.t + 7 };
       const me = m.k.startsWith('bet') && R.cars[m.cars[0]] && R.cars[m.cars[0]].mine ? R.cars[m.cars[0]] : null; if (me) this.say(R, 'pw', this.line(m.k === 'bet' ? 'our' + m.bet : m.k === 'betWon' ? 'ourWon' : 'ourLost', { d: this.name(me), p: 'P' + me.pos }), me);   // our own engineer's gamble (the user, 2026-12-09)
       else if (this.rival && m.k.startsWith('bet') && m.cars.some(i => R.cars[i] && R.cars[i].tid === this.rival.id) && R.cars.some(c => c.mine && c.mode !== 'out' && c.mode !== 'gone')) this.say(R, 'pw', this.line(m.k === 'bet' ? 'rivalBet' : m.k === 'betWon' ? 'rivalWon' : 'rivalLost', { rival: this.rival.name })); }   // the rival's gamble, as our pit wall sees it (the user, 2026-12-08)
+    const due = this.pend.filter(p => p.R !== R || R.t >= p.due); this.pend = this.pend.filter(p => p.R === R && R.t < p.due);
+    for (const p of due) if (p.R === R && !skip && R.t - p.due < 20 && p.a.pos < p.b.pos) this.passTalk(R, p.a, p.b);
     for (const e of R.ev) {
       if (this.seen.has(e)) continue; this.seen.add(e); if (skip) continue; const a = R.all[e.a], b = R.all[e.b], n = c => '#' + c.no;
       switch (e.k) {
@@ -149,10 +158,9 @@ const HUD = {
         case 'hit': if (a.mine && !this.hush('hit' + a.i, R, 8)) this.say(R, 'pw', this.line('hit', { d: this.name(a), n: n(a) }), a); break;
         case 'touch': if (a && b && a.mine && b.mine) { if (!this.hushed('touch' + a.i, R, 12) && !this.hushed('touch' + b.i, R, 12)) { this.hush('touch' + a.i, R, 12); this.hush('touch' + b.i, R, 12); this.say(R, 'pw', this.line('mates', { d: this.name(a), n: n(a), m: n(b) }), a); } break; }   // our two cars: one line to both, both quiet after it (not one quiet for a line never said)
           for (const [m, o] of [[a, b], [b, a]]) if (m && o && m.mine && !this.hush('touch' + m.i, R, 12)) this.say(R, 'pw', this.line('touch', { d: this.name(m), n: n(m), o: n(o) }), m); break;
-        case 'pass': if (a && b && a.mine && b.mine) { if (!this.hush('swap', R, 10)) this.say(R, 'pw', this.line('swap', { n: n(a), m: n(b), p: 'P' + a.pos }), a); }   // team mates: our cars changing places, not a rival beaten (the user)
-          else if (a && a.mine && b && this.rival && b.tid === this.rival.id && !this.hush('rival' + a.i, R, 20)) this.say(R, 'pw', this.line('beatRival', { d: this.name(a), rival: this.rival.name, p: 'P' + a.pos }), a);
-          else if (a && a.mine && !this.hush('pass' + a.i, R, 6)) this.say(R, 'pw', this.line('pass', { d: this.name(a), o: n(b), p: 'P' + a.pos }), a);
-          else if (b && b.mine && !this.hush('pass' + b.i, R, 6)) this.say(R, 'pw', this.line('passed', { d: this.name(b), o: n(a), p: 'P' + b.pos }), b); break;
+        /* a pass of ours or on ours is said 5 s on, if it still holds, with the place then (the user, 2026-12-09: "lost one" was said of a place taken
+           back at once, and "P18" of a car back in P17); passed and passed back within it, nothing at all */
+        case 'pass': if (a && b && (a.mine || b.mine)) { const k = this.pend.findIndex(p => p.R === R && p.a === b && p.b === a); if (k >= 0) this.pend.splice(k, 1); else this.pend.push({ R, a, b, due: R.t + 5 }); } break;
       }
     }
   },

@@ -71,7 +71,7 @@ const RACE = {
   gone() {}, out(R, c) { c.v = 0; },
 
   /* ---- on the track ---- */
-  join(R, c, u = 0) { c.mode = 'race'; c.D = c.o - this.at(R.T, R.T.line, c.s); c.u = u; c.itch = 0; c.al = 0; c.tie = undefined; c.tr = 0; },
+  join(R, c, u = 0) { c.mode = 'race'; c.eb = 0; c.D = c.o - this.at(R.T, R.T.line, c.s); c.u = u; c.itch = 0; c.al = 0; c.tie = undefined; c.tr = 0; },
   /* across the road. r: where the car should be, r1 r2 how that place itself moves (m/s, m/s²): it goes with it, and steers for it with no more than A m/s² — so its way has no corners in it. u: how fast it crosses */
   /* across the road: towards r, which itself moves at r1 and changes at r2. How fast a car may cross: 0.3 of its speed by itself, and as fast
      as what it follows does — the line through a tight chicane crosses the road at up to 40° (the user: held to 0.3 the cars fell a metre
@@ -228,9 +228,9 @@ const RACE = {
   esc(R, c, dt) {
     const T = R.T, E = T.esc[c.eg], m = E.x.length, f = Math.min(c.eu / T.ds, m - 1.001), q = Math.floor(f), u = f - q, hx = E.x[q + 1] - E.x[q], hz = E.z[q + 1] - E.z[q], l = Math.hypot(hx, hz) || 1, fade = Math.max(0, 1 - c.eu / 30);
     const ox = lerp(E.q[q], E.q[q + 1], u) + c.eo * fade, dq = (E.q[q + 1] - E.q[q]) / T.ds - c.eo * (fade > 0 ? 1 / 30 : 0), ub = E.bol.length ? E.bol[0][4] : 1e9;
-    const vt = c.eu > ub - 70 && c.eu < ub + 50 ? 10 : c.eu < E.L - 30 ? 17 : 12, was = c.v; c.v = c.v > vt ? Math.max(vt, c.v - 9.5 * dt) : Math.min(vt, c.v + 3 * dt); c.brk = c.v < was - 0.01 ? 1 : 0; c.ax = (c.v - was) / dt; c.ay = 0; c.eu += c.v * dt;
+    const vt = c.eu > ub - 50 && c.eu < ub + 45 ? 11 : c.eu < E.L - 30 ? 22 : 15, was = c.v; c.v = c.v > vt ? Math.max(vt, c.v - 9.5 * dt) : Math.min(vt, c.v + 3 * dt); c.brk = c.v < was - 0.01 ? 1 : 0; c.ax = (c.v - was) / dt; c.ay = 0; c.eu += c.v * dt;
     c.x = lerp(E.x[q], E.x[q + 1], u) - hz / l * ox; c.z = lerp(E.z[q], E.z[q + 1], u) + hx / l * ox; c.a = Math.atan2(hz, hx) + Math.atan(dq); c.st = clamp(dq * 3, -0.5, 0.5); c.skid = c.brk && c.v > 22 ? 0.6 : 0; c.surf = 0; this.find(R, c);
-    if (c.eu >= E.L - 0.5) { c.mode = 'back'; c.wait = 0; }
+    if (c.eu >= E.L - 0.5) { c.mode = 'back'; c.wait = 0; c.eb = 1; }
   },
   /* how far a car reaches across the track from its middle: it is longer than wide */
   reach(T, c) { const h = c.a - Math.atan2(T.tz[c.k], T.tx[c.k]); return 2.3 * Math.abs(Math.sin(h)) + 0.95 * Math.abs(Math.cos(h)) + 0.12; },
@@ -249,9 +249,11 @@ const RACE = {
       if (n < 0.3 && b.h < 0.03 && Math.abs(b.vh) < 0.6) { b.rest = true; b.h = 0; if (Math.abs(b.o) < R.T.w[b.k] / 2) { if (b.bit > 3 || R.deb.filter(q => q.rest && Math.abs(q.o) < R.T.w[q.k] / 2).length > 3) this.alarm(R, null, b.k); else if (!R.sweep) R.sweep = R.t + 45; } } }
   },
   /* back to the track: turn round where one stands, drive to the edge, wait for a gap, join */
+  /* back on the road from off it: a gap behind it waited for — off an escape road (`eb`, the way is asphalt and joins the road) a second's gap, creeping,
+     3.5 s at the most (the user, 2026-12-09: the leader went down one and let ten cars by, waiting up to 25 s for a gap of 140 m) */
   back(R, c, dt) {
     const T = R.T, w = T.w[c.k] / 2, sg = Math.sign(c.o) || 1, on = Math.abs(c.o) < w - 0.6, i = (c.k + Math.round(16 / T.ds)) % T.N, to = on ? clamp(c.o, -w + 1.6, w - 1.6) : sg * (w - 1.7), tx = T.x[i] - T.tz[i] * to, tz = T.z[i] + T.tx[i] * to, err = angleWrap(Math.atan2(tz - c.z, tx - c.x) - c.a), G = c.surf = this.ground(T, c); let busy = false;
-    for (const e of R.all) if (e !== c && e.mode === 'race' && e.v > 4) { const g = this.apart(T, e.s, c.s); if (g > -6 && g < (on ? 12 + e.v : 45 + e.v * 1.6)) busy = true; } c.wait += dt; if (c.wait > (on ? 7 : 25)) busy = false; const gate = !on && Math.abs(c.o) < w + 2.6, v = busy && (gate || on && Math.abs(err) > 0.5) ? 0 : Math.abs(err) > 1.2 ? 2.2 : G === 2 ? 4 : lerp(12, 5, clamp(Math.abs(err), 0, 1)); c.v += clamp(v - c.v, -8 * dt, 3.2 * dt);
+    for (const e of R.all) if (e !== c && e.mode === 'race' && e.v > 4) { const g = this.apart(T, e.s, c.s); if (g > -6 && g < (on ? 12 + e.v : c.eb ? 15 + e.v * 0.8 : 45 + e.v * 1.6)) busy = true; } c.wait += dt; if (c.wait > (on ? 7 : c.eb ? 3.5 : 25)) busy = false; const gate = !on && Math.abs(c.o) < w + 2.6, v = busy && (gate || on && Math.abs(err) > 0.5) ? (c.eb ? 2.5 : 0) : Math.abs(err) > 1.2 ? 2.2 : G === 2 ? 4 : lerp(12, 5, clamp(Math.abs(err), 0, 1)); c.v += clamp(v - c.v, -8 * dt, 3.2 * dt);
     const tr = Math.abs(err) > 1.2 ? 1.5 * Math.min(1, c.v / 1.5) : Math.min(1.4, c.v / 5.5); c.a += clamp(err * 2.2, -tr, tr) * dt; c.st = clamp(err, -0.5, 0.5); if (Math.abs(err) > 1.2 && c.v > 1 && G === 0) c.skid = 0.6; c.brk = 0; c.x += Math.cos(c.a) * c.v * dt; c.z += Math.sin(c.a) * c.v * dt; this.find(R, c);
     const lim = T.race.wall[c.o > 0 ? 1 : 0][c.k] - this.reach(T, c); if (Math.abs(c.o) > lim) { const q = sg * Math.min(0.05, Math.abs(c.o) - lim); c.x += T.tz[c.k] * q; c.z -= T.tx[c.k] * q; this.find(R, c); }
     const h = angleWrap(c.a - Math.atan2(T.tz[c.k], T.tx[c.k])); if (on && Math.abs(h) < 0.3) { c.h = h; this.join(R, c, Math.tan(h) * c.v); c.wait = 4; }

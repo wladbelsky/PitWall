@@ -106,14 +106,16 @@ test('the radio: each line in its ways; our two cars are team mates on it; at th
   await wp.boot({ query: '?seed=9&mins=30&t=200&cam=tv&hud=1' }); await wp.sim(0.5);
   const r = await wp.run(() => { const v = { d: 'Mika (#7)', n: '#7', o: '#12', m: '#8', p: 'P3', why: 'tyres', w: ' — softs', t: '1:32.4', part: 'rear wing', rival: 'Vantor', cars: '#3 and #4', from: 'from P9', k: '3 places' }, out = {};
     for (const k in HUD.LINES) { const said = []; for (let i = 0; i < 12; i++) said.push(HUD.line(k, v)); out[k] = { ways: HUD.LINES[k].length, seen: new Set(said).size, twice: said.some((x, i) => i && x === said[i - 1]), blank: said.some(x => /[{}]|undefined/.test(x)) }; }
-    const R = ACTION.R, [a, b] = R.cars.filter(c => c.mine), text = k => { R.ev.push({ k, a: a.i, b: b.i, t: R.t }); HUD.quiet.clear(); HUD.events(R); return HUD.radio[HUD.radio.length - 1].text; };
+    const R = ACTION.R, [a, b] = R.cars.filter(c => c.mine).sort((p, q) => p.pos - q.pos), flush = () => { for (const p of HUD.pend) p.due = R.t; HUD.events(R); }, text = k => { R.ev.push({ k, a: a.i, b: b.i, t: R.t }); HUD.quiet.clear(); HUD.events(R); flush(); return HUD.radio[HUD.radio.length - 1].text; };   // a pass is said 5 s on (flush), if it still holds
     const fill = (k, x) => HUD.LINES[k].map(s => s.replace(/\{(\w+)\}/g, (_, q) => x[q])), pass = text('pass'), touch = text('touch');
     /* at the flag by the place against the start (the user, 2026-12-08): the car's place on the grid is c.i + 1 */
     const at = (i, pos) => { const c = Object.assign({}, a, { i, pos }); return Object.keys(HUD.LINES).find(k => fill(k, { d: 'Mika (#7)', p: 'P' + pos, from: i ? 'from P' + (i + 1) : 'from pole', k: Math.abs(i + 1 - pos) + (Math.abs(i + 1 - pos) === 1 ? ' place' : ' places') }).includes(HUD.flagged(c, 'Mika (#7)'))); };
     const flag = [at(5, 1), at(0, 1), at(0, 3), at(9, 4), at(3, 4), at(3, 9)];
-    return { out, flag, pass: fill('swap', { n: '#' + a.no, m: '#' + b.no, p: 'P' + a.pos }).includes(pass), touch: fill('mates', { d: HUD.name(a), n: '#' + a.no, m: '#' + b.no }).includes(touch), pass_text: pass }; });
+    /* passed and passed back within the 5 s: nothing said (the user, 2026-12-09: "lost one" of a place taken back at once) */
+    const o = R.cars.find(c => !c.mine && c.mode === 'race'), last = HUD.radio[HUD.radio.length - 1]; HUD.quiet.clear(); R.ev.push({ k: 'pass', a: o.i, b: a.i, t: R.t }); HUD.events(R); R.ev.push({ k: 'pass', a: a.i, b: o.i, t: R.t }); HUD.events(R); flush(); const quiet = HUD.radio[HUD.radio.length - 1] === last && !HUD.pend.length;
+    return { out, flag, pass: fill('swap', { n: '#' + a.no, m: '#' + b.no, p: 'P' + a.pos }).includes(pass), touch: fill('mates', { d: HUD.name(a), n: '#' + a.no, m: '#' + b.no }).includes(touch), pass_text: pass, quiet }; });
   for (const k in r.out) { const o = r.out[k]; expect(o.ways, k).toBeGreaterThanOrEqual(3); expect(o.seen, k).toBeGreaterThanOrEqual(2); expect([o.twice, o.blank], k).toEqual([false, false]); }
-  expect([r.pass, r.touch], r.pass_text).toEqual([true, true]);
+  expect([r.pass, r.touch, r.quiet], r.pass_text).toEqual([true, true, true]);
   expect(r.flag).toEqual(['win', 'win', 'podium', 'gained', 'held', 'lost']);
 });
 

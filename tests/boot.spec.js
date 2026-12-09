@@ -172,3 +172,14 @@ test('no mesh asks for more than 8 vertex buffers', async ({ wp }) => {
   }
   expect(over).toEqual([]);
 });
+
+/* the camera behind the car follows its heading on a spring, the softer the sharper it turns (the user, 2026-12-08: through a chicane it swung
+   with every flick): over a minute of a race its turning eases in and out (angular acceleration, 95th percentile, was 0.28–0.48 rad/s²; the
+   worst 1.3–1.6), and it never falls more than ~0.6 rad behind the car's heading */
+test('the camera behind the car turns smoothly', async ({ wp }) => {
+  test.setTimeout(300000); await wp.boot({ query: '?seed=9&mins=12&cam=car&hud=0&labels=0&t=120&q=low' }); await wp.sim(0.5);
+  const r = await wp.run(() => { const d = new V3(), Y = [], C = [], dt = 1 / 30; for (let i = 0; i < 30 * 60; i++) { step(dt); placeCamera(dt); camera.updateMatrixWorld(); camera.getWorldDirection(d); Y.push(Math.atan2(d.z, d.x)); C.push(CAMS.shot.v.a); }
+    const rate = A => A.slice(1).map((y, i) => angleWrap(y - A[i]) / dt), cy = rate(Y), acc = cy.slice(1).map((w, i) => Math.abs(w - cy[i]) / dt).sort((a, b) => a - b); let lag = 0; for (let i = 0; i < Y.length; i++) lag = Math.max(lag, Math.abs(angleWrap(Y[i] - C[i])));
+    return { acc95: acc[Math.floor(acc.length * 0.95)], accMax: acc[Math.floor(acc.length * 0.999)], lag }; });
+  expect(r.acc95, JSON.stringify(r)).toBeLessThan(0.3); expect(r.accMax).toBeLessThan(0.8); expect(r.lag).toBeLessThan(0.65);
+});

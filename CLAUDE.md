@@ -46,7 +46,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 2. The cars by day: dirt and wear over a race (a new part clean), a pearl paint — **done**.
 3. Marshals at their posts waving flags (yellow, blue, green, the safety car's board, the chequered at the line) — **done**.
 4. Kerbs and run-off (the user, 2026-12-08): more colours for the striped kerbs, more kinds of the painted run-off beyond them (its stripes) in colours that go with the kerbs, more patterns, now and then a sponsor's logo painted on it. And the series' name on top of the HUD (`SERIES.name`, ORBENTA GT) now and then slides away to a sponsor of the series (`SERIES.by`, its logo) and back — **done**.
-5. The cameras (the user, 2026-12-08): a camera following a car lags more when the car turns sharply — through a chicane it swings too abruptly.
+5. The cameras (the user, 2026-12-08): a camera following a car lags more when the car turns sharply — through a chicane it swings too abruptly — **done**: the heading every shot follows (`S.h`: behind the car, a post's and the helicopter's lead) is on a critically damped spring (`hw` 3.4 rad/s, down to 1.5 as the car's smoothed yaw rate `S.yr` rises to 0.45 rad/s, stiffer again past 0.35 rad behind; the car's own drift 0.7) — it was a first-order lag at 5/s, the camera's heading the car's within 0.1 rad. Over a minute behind the car: angular acceleration (95th percentile) 0.37 / 0.48 / 0.28 → 0.17 / 0.37 / 0.25 rad/s², the worst 1.57 / 1.35 / 1.57 → 0.49 / 1.17 / 0.38, at most 0.3–0.5 rad behind (`tests/boot.spec.js`).
 6. Gambles by the teams' characters (the user, 2026-12-08; `STYLE` in js/rivals.js): the bold go to slicks first on a drying track and stay out on them as the rain begins, the careful keep their wets longer — a moment and a radio line when it pays or does not.
 7. The broadcast's helicopter seen in the sky, an airliner with its contrail.
 8. City circuits: the streets end at a road round the track (T-junctions), not cut off at it.
@@ -369,7 +369,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=148`.
+  (WE's CEF caches aggressively). Current: `v=149`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

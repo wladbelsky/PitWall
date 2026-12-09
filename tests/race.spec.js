@@ -82,7 +82,8 @@ test('in the pit lane nobody waits for the garage next door', () => {
     while (!R.over && R.t < 40 * 60 + 600) { RACE.step(R); if (!sc && R.t > R.go + R.len * 0.3) { sc = true; R.flag = 'sc'; R.scT = R.t; R.clearT = R.t + 60; R.sc.out = false; }
       for (const c of R.cars) { if (c.mode === 'pit' && !(c.call && c.call.park)) { V.set(c.i, (V.get(c.i) || 0) + (c.pit !== 1 && c.v < 0.5 ? RACE.dt : 0)); if (R.cars.some(e => e !== c && e.mode === 'pit' && Math.abs(e.ss - c.ss) < 3.5 && Math.abs(e.o - c.o) < 1.6)) over++; } else if (V.has(c.i)) { visits++; wait += V.get(c.i); V.delete(c.i); } } }
   }
-  expect(visits).toBeGreaterThan(40); expect(wait / visits, 's standing in the lane a visit').toBeLessThan(8); expect(over / visits, 'steps inside another car a visit').toBeLessThan(2);
+  // both of a team in at the stop the rules ask for, the second waiting for the first's (one crew, fuel to the flag: 2026-12-09, 8.1)
+  expect(visits).toBeGreaterThan(40); expect(wait / visits, 's standing in the lane a visit').toBeLessThan(9); expect(over / visits, 'steps inside another car a visit').toBeLessThan(2);
 });
 /* repairs are not left to luck (the review: a short race may have no wreck at all): a car hurt mid-race comes in, is mended, goes on */
 test('a car badly hurt comes in for repairs', () => {

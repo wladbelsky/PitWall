@@ -56,6 +56,17 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 #hud .radio .m.rc b { background: #f4c534; color: #111; } #hud .radio .m.pw b { background: var(--acc); }
 #hud .radio .m i { width: 4px; height: 14px; flex: none; }
 #hud .mine { display: flex; flex-direction: column; gap: 6px; }
+#hud .tele { display: flex; align-items: center; gap: 9px; height: 30px; padding-right: 10px; background: var(--slab); box-shadow: 0 2px 10px rgba(0,0,0,.35); }   /* the gear, the revs, the speed of the car followed (HUD.tele) */
+#hud .tele[hidden] { display: none; }
+#hud .tele > i { width: 5px; align-self: stretch; flex: none; }
+#hud .tele .num { font-size: 15px; font-style: italic; font-weight: 800; width: 38px; flex: none; }
+#hud .tele .g { font-size: 20px; font-weight: 800; background: #eef1f4; color: #111; width: 26px; text-align: center; line-height: 26px; flex: none; }
+#hud .tele .rpm { flex: 1; height: 12px; position: relative; background: rgba(255,255,255,.1); }
+#hud .tele .rpm u { display: block; height: 100%; background: #2fc566; }
+#hud .tele .rpm u.rev2 { background: #f4c534; } #hud .tele .rpm u.rev3 { background: var(--acc); }   /* not .y .r: the order's rows are .r, 22 px high */
+#hud .tele .rpm::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 7px, rgba(12,15,20,.85) 7px 9px); }   /* the bar in segments */
+#hud .tele .kmh { width: 86px; flex: none; text-align: right; font-size: 10px; color: var(--dim); letter-spacing: .08em; }
+#hud .tele .kmh b { font-size: 19px; font-weight: 800; color: var(--ink); letter-spacing: 0; margin-right: 4px; font-variant-numeric: tabular-nums; }
 #hud .card { background: var(--slab); box-shadow: 0 2px 10px rgba(0,0,0,.35); border-left: 3px solid var(--acc); }
 #hud .card.dead { opacity: .6; }
 #hud .card .hd { display: flex; align-items: center; gap: 8px; height: 28px; padding-right: 10px; background: var(--slab2); }

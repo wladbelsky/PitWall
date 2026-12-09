@@ -187,17 +187,18 @@ const RACE = {
   /* mistakes: rolled once a corner, on the way in */
   slip(R, c, w) {
     const e = c.err, T = R.T, d = this.ahead(T, c.k, e.i1) * T.ds; if (d > T.L / 2 || R.t > e.t) { c.err = null; c.D = (c.o - this.at(T, T.line, c.s)) * 0.9; return 1; }
-    if (e.k === 'off') { if (c.brk) c.skid = 0.8; return 1.1; } if (e.k === 'lock') { if (c.brk) c.skid = 1; c.D = e.out * 2.4; return 0.97; } const i0 = this.ahead(T, e.ia, c.k) < T.N / 2; if (i0) c.to = e.out * e.far; return i0 ? 0.88 : 1.01;   // brakes too late; locks up; runs wide after the apex
+    if (e.k === 'off' || e.k === 'esc') { if (c.brk) c.skid = 0.8; return e.k === 'esc' ? 1.06 : 1.1; } if (e.k === 'lock') { if (c.brk) c.skid = 1; c.D = e.out * 2.4; return 0.97; } const i0 = this.ahead(T, e.ia, c.k) < T.N / 2; if (i0) c.to = e.out * e.far; return i0 ? 0.88 : 1.01;   // brakes too late; locks up; runs wide after the apex
   },
   dare(R, c) {
     const T = R.T, n = T.race.corner[c.k], C = T.corners[n], d = this.ahead(T, c.k, C.i0) * T.ds; if (c.seen === n || d > 70 || c.mode !== 'race' || c.v < 14) return; c.seen = n; if (c.sc || R.flag !== 'green' || c.err) return;
     const hot = clamp((C.va - C.v) / 45, 0.15, 1), k = (1.5 - c.rating) * hot * (1 + R.wet * 1.6) * SIM.risk(R, c) * (c.att >= 0 ? 1.8 : 1) * (R.t - R.go < 40 ? 1.6 : 1), x = this.rnd(R), out = -Math.sign(C.ang), q = this.rnd(R);
     if (x < 0.0009 * k * this.K.hit) { c.err = { k: 'off', ia: C.i0, i1: (C.i0 + 8) % T.N, t: R.t + 20, out, q }; return; }   // arrives too fast: straight on
     if (x < 0.003 * k * this.K.spin) { c.err = { k: 'spin', ia: C.ia, i1: (C.ia + 4) % T.N, t: R.t + 20, out, q }; return; }
+    const E = T.escAt && T.escAt.get(n); if (E !== undefined && x < 0.009 * k * this.K.slip) { c.err = { k: 'esc', e: E, ia: C.i0, i1: (C.i0 + 8) % T.N, t: R.t + 20, out, q }; return; }   // a chicane with an escape road: brakes too late and goes straight on (the user, 2026-12-09)
     if (x < 0.028 * k * this.K.slip) c.err = { k: q < 0.4 ? 'lock' : 'wide', ia: C.ia, i1: (C.i0 + C.n + Math.round(70 / T.ds)) % T.N, t: R.t + 12, out, far: Math.min(T.w[C.ia] / 2 + 1 + q * 2.5, 9) };
   },
   lapped(R, c, was) {
-    SIM.use(R, c, c.p - was, this.dt); if (SIM.crossed(R.T, was, c.p, R.T.pit.a0 - 300)) c.call = SIM.plan(R, c); this.dare(R, c); const e = c.err; if (e && (e.k === 'spin' || e.k === 'off') && this.ahead(R.T, e.ia, c.k) < 12) this.loose(R, c, e.k === 'off' ? -e.out * 0.25 : -e.out * lerp(1.5, 3.2, e.q), e.k);
+    SIM.use(R, c, c.p - was, this.dt); if (SIM.crossed(R.T, was, c.p, R.T.pit.a0 - 300)) c.call = SIM.plan(R, c); this.dare(R, c); const e = c.err; if (e && e.k === 'esc' && this.ahead(R.T, R.T.esc[e.e].i0, c.k) < 6) { this.escape(R, c, e.e); return; } if (e && (e.k === 'spin' || e.k === 'off') && this.ahead(R.T, e.ia, c.k) < 12) this.loose(R, c, e.k === 'off' ? -e.out * 0.25 : -e.out * lerp(1.5, 3.2, e.q), e.k);
     const n = Math.floor(c.p / R.T.L), m = Math.floor(was / R.T.L); if (n > m && !c.sc) { c.lap = Math.max(c.lap, n); if (n > 1) { c.last = R.t - c.lapT; if (!c.best || c.last < c.best) c.best = c.last; } c.lapT = R.t; if (R.flag === 'end' && !c.done) { c.done = true; c.endT = R.t; } else if (!c.done && R.t > R.go + R.len && (c === R.first || R.win >= 0)) { if (R.win < 0) { R.win = c.i; R.endT = R.t; R.flag = 'end'; this.say(R, 'end', c); } c.done = true; c.endT = R.t; } }
   },
 
@@ -206,7 +207,7 @@ const RACE = {
   loose(R, c, w, k) { this.pose(R, c); c.vx = Math.cos(c.a) * c.v; c.vz = Math.sin(c.a) * c.v; c.w = 0; c.ws = w; c.wt = 0.6; c.mode = 'free'; c.att = -1; c.err = null; c.D = 0; c.wait = 0; this.say(R, k, c); },
   /* makes a driver err at the next corner: spin off lock wide (for trying things out) */
   trip(R, c, k) { const T = R.T, C = T.corners[T.race.corner[c.k]], out = -Math.sign(C.ang); c.seen = T.race.corner[c.k]; c.err = { k, ia: k === 'off' ? C.i0 : C.ia, i1: (C.i0 + C.n + 20) % T.N, t: R.t + 30, out, q: 0.6, far: Math.min(T.w[C.ia] / 2 + 2.5, 9) }; },
-  ground(T, c) { const i = c.k, h = T.w[i] / 2, e = Math.abs(c.o) - h, P = T.pit; if (e < 0.6 + (T.kerbW ? T.kerbW[c.o > 0 ? 1 : 0][i] : 0)) return 0; if (Math.sign(c.o) === P.side && c.ss > P.a0 && c.ss < P.a1 && e < TRACKGEN.pitOut(T, c.ss)) return 0; const trap = c.o > 0 ? T.trapR[i] : T.trapL[i], tar = c.o > 0 ? T.tarR[i] : T.tarL[i]; return e < tar ? 0 : e < trap + 2 && trap > 3 ? 2 : 1; },   // 0 asphalt, 1 grass, 2 gravel
+  ground(T, c) { const i = c.k, h = T.w[i] / 2, e = Math.abs(c.o) - h, P = T.pit; if (e < 0.6 + (T.kerbW ? T.kerbW[c.o > 0 ? 1 : 0][i] : 0)) return 0; if (Math.sign(c.o) === P.side && c.ss > P.a0 && c.ss < P.a1 && e < TRACKGEN.pitOut(T, c.ss)) return 0; const trap = c.o > 0 ? T.trapR[i] : T.trapL[i], tar = c.o > 0 ? T.tarR[i] : T.tarL[i]; return e < tar || T.esc && T.esc.length && MAP.tar && MAP.sample(MAP.tar, c.x, c.z) > 0 ? 0 : e < trap + 2 && trap > 3 ? 2 : 1; },   // 0 asphalt (an escape road's too), 1 grass, 2 gravel
   free(R, c, dt) {
     const T = R.T, C = Math.cos(c.a), S = Math.sin(c.a), G = c.surf = this.ground(T, c), wet = 1 - 0.22 * R.wet; let vf = c.vx * C + c.vz * S, vs = c.vz * C - c.vx * S;   // along the car, across it
     // tyres: locked they brake it, sideways they hold it more; both together no more than they can
@@ -220,6 +221,16 @@ const RACE = {
       this.find(R, c);
     }
     if (n < 0.4) { c.v = c.vx = c.vz = c.w = 0; c.wait = (c.wait || 0) + dt; const dead = c.hurt >= 1 || c.off >> 4; if (c.wait > (dead ? 0.1 : 1.2 + c.nerve)) { c.wait = 0; if (dead || G === 2 && this.rnd(R) < 0.4) { c.mode = 'out'; c.brk = 0; this.say(R, 'out', c); this.alarm(R, c); } else { c.mode = 'back'; c.wait = 0; } } }
+  },
+  /* straight on at a chicane (the `esc` mistake): onto its escape road (TRACKGEN.escapes) from where the car is, braking, round the blocks, and
+     at its end back as a car off the track comes back (`back`: a gap, then the track) */
+  escape(R, c, g) { const E = R.T.esc[g], dx = E.x[1] - E.x[0], dz = E.z[1] - E.z[0], l = Math.hypot(dx, dz) || 1, rx = c.x - E.x[0], rz = c.z - E.z[0]; Object.assign(c, { mode: 'esc', eg: g, eu: Math.max(0, (rx * dx + rz * dz) / l), eo: (rz * dx - rx * dz) / l, err: null, att: -1, D: 0, u: 0, wait: 0 }); this.say(R, 'esc', c); },
+  esc(R, c, dt) {
+    const T = R.T, E = T.esc[c.eg], m = E.x.length, f = Math.min(c.eu / T.ds, m - 1.001), q = Math.floor(f), u = f - q, hx = E.x[q + 1] - E.x[q], hz = E.z[q + 1] - E.z[q], l = Math.hypot(hx, hz) || 1, fade = Math.max(0, 1 - c.eu / 30);
+    const ox = lerp(E.q[q], E.q[q + 1], u) + c.eo * fade, dq = (E.q[q + 1] - E.q[q]) / T.ds - c.eo * (fade > 0 ? 1 / 30 : 0), ub = E.bol.length ? E.bol[0][4] : 1e9;
+    const vt = c.eu > ub - 70 && c.eu < ub + 50 ? 10 : c.eu < E.L - 30 ? 17 : 12, was = c.v; c.v = c.v > vt ? Math.max(vt, c.v - 9.5 * dt) : Math.min(vt, c.v + 3 * dt); c.brk = c.v < was - 0.01 ? 1 : 0; c.ax = (c.v - was) / dt; c.ay = 0; c.eu += c.v * dt;
+    c.x = lerp(E.x[q], E.x[q + 1], u) - hz / l * ox; c.z = lerp(E.z[q], E.z[q + 1], u) + hx / l * ox; c.a = Math.atan2(hz, hx) + Math.atan(dq); c.st = clamp(dq * 3, -0.5, 0.5); c.skid = c.brk && c.v > 22 ? 0.6 : 0; c.surf = 0; this.find(R, c);
+    if (c.eu >= E.L - 0.5) { c.mode = 'back'; c.wait = 0; }
   },
   /* how far a car reaches across the track from its middle: it is longer than wide */
   reach(T, c) { const h = c.a - Math.atan2(T.tz[c.k], T.tx[c.k]); return 2.3 * Math.abs(Math.sin(h)) + 0.95 * Math.abs(Math.cos(h)) + 0.12; },

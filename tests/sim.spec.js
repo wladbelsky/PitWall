@@ -1,11 +1,16 @@
 // The race as a model, in Node: js/sim.js is pure
 const fs = require('fs'), path = require('path'); const { test, expect } = require('@playwright/test');
 const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue', 'brands', 'bodywork', 'entry', 'race', 'sim', 'save', 'people', 'career', 'base', 'garage', 'rivals', 'moments'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join(String.fromCharCode(10)), M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in the model'); };
-const { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS, STAFF, SHIFT, PAINT, MOMENTS } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS, STAFF, SHIFT, PAINT, MOMENTS };')(M);
+const { STINT, TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS, STAFF, SHIFT, PAINT, MOMENTS, speedProfile } = new Function('Math', src + ';return { STINT, TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS, STAFF, SHIFT, PAINT, MOMENTS, speedProfile };')(M);
 const track = seed => { const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); return T; }, race = (T, seed, o) => RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), Object.assign({ seed, mins: 60, weather: 'clear' }, o));
 test('a long race: everybody stops for fuel and tyres, never runs dry, hands the car over to the next driver', () => {
-  test.setTimeout(60000); const T = track(5), R = race(T, 5, { mins: 180 }); SIM.ahead(R, 3 * 3600 + 600);
-  for (const c of R.cars) { if (c.mode === 'gone' || c.mode === 'out') continue; expect(c.stops).toBeGreaterThanOrEqual(2); expect(c.fuel).toBeGreaterThan(0); expect(c.wear).toBeLessThan(1); expect(c.dr).toBeGreaterThanOrEqual(0); }
+  /* dry before its flag, never; on the slow lap after it a car may be (the user, 2026-12-09: no stop on the last lap for that lap alone — a
+     stop puts in fuel for it, but a full tank at the last stop can be half a lap short of it, as here the first two) */
+  test.setTimeout(60000); const T = track(5), R = race(T, 5, { mins: 180 }), dry = new Set(), use = SIM.use;
+  SIM.use = function (R2, c, d, dt) { use.call(this, R2, c, d, dt); if (c.fuel <= 0 && !c.done) dry.add(c.i); };
+  try { SIM.ahead(R, 3 * 3600 + 600); } finally { SIM.use = use; }
+  expect([...dry]).toEqual([]);
+  for (const c of R.cars) { if (c.mode === 'gone' || c.mode === 'out') continue; expect(c.stops).toBeGreaterThanOrEqual(2); expect(c.wear).toBeLessThan(1); expect(c.dr).toBeGreaterThanOrEqual(0); }
   expect(R.over).toBe(true); expect(R.cars.filter(c => c.done).length).toBeGreaterThan(18); expect(R.cars.some(c => c.dr > 0)).toBe(true);
 });
 test('rain: slicks come off for rain tyres', () => { test.setTimeout(60000); const T = track(14), R = race(T, 14, { mins: 40 }); R.w.plan = [[0, 'clear'], [600, 'storm']]; SIM.ahead(R, 1500); const on = R.cars.filter(c => c.mode === 'race'); expect(on.filter(c => c.tyre === 'W').length / on.length).toBeGreaterThan(0.8); });
@@ -322,16 +327,16 @@ test('after time away no car out is left on the road', () => {
 /* the teams' gambles on the weather (the user, 2026-12-08; the kit's `bet` from STYLE): the bold go to slicks first on a drying track and wait
    before wets as the rain comes, the careful keep their wets longer and take them sooner; the race says when it paid and when it did not */
 test('the bold gamble on slicks, the careful keep their wets; the race says whether it paid', () => {
-  test.setTimeout(180000); const dry = { 1: [], '-1': [], 0: [] }, wetT = { 1: [], '-1': [], 0: [] }, said = [], boxed = [];
+  test.setTimeout(180000); const dry = { 1: [], '-1': [], 0: [] }, wetT = { 1: [], '-1': [], 0: [] }, wetW = { 1: [], '-1': [], 0: [] }, said = [], boxed = [];
   for (const [seed, plan] of [[5, [[0, 'clear'], [400, 'rain'], [1100, 'overcast']]], [14, [[0, 'clear'], [500, 'rain'], [800, 'fair']]], [21, [[0, 'rain'], [300, 'fair']]]]) {
     const T = track(seed), R = race(T, seed, { mins: 40, weather: plan[0][1], wet: plan[0][1] === 'rain' ? 1 : 0 }); R.w.plan = plan; R.cars.forEach(c => { if (c.mine) c.kit.strat = 0.95; else c.kit.bet = [1, -1, 0][c.team % 3]; });
     const was = new Map(R.cars.map(c => [c.i, c.tyre === 'W'])), seen = new Set(), why = new Map(); let acc = 0;   // only the stops for the weather: a repair or a cheap stop under yellow takes what the track wants then
     while (!R.over && R.t < 30 * 60) { RACE.step(R); if ((acc += RACE.dt) >= 0.5) { const n0 = R.mo ? R.mo.list.length : 0; MOMENTS.scan(R, acc); acc = 0; for (const m of R.mo.list.slice(n0)) if (m.k === 'bet' && (m.bet === 'slicks' || m.bet === 'early')) boxed.push(R.cars[m.cars[0]].mode === 'pit' || R.cars[m.cars[0]].stops > 0); }
-      for (const c of R.cars) { if (c.call) why.set(c.i, c.call.why); const w = c.tyre === 'W'; if (w !== was.get(c.i)) { was.set(c.i, w); if (c.mine || !(why.get(c.i) || []).includes('weather')) continue; if (w && !seen.has(c.i)) { seen.add(c.i); wetT[c.kit.bet].push(R.t); } if (!w) dry[c.kit.bet].push(R.w.wet); } } }
+      for (const c of R.cars) { if (c.call) why.set(c.i, c.call.why); const w = c.tyre === 'W'; if (w !== was.get(c.i)) { was.set(c.i, w); if (c.mine || !(why.get(c.i) || []).includes('weather')) continue; if (w && !seen.has(c.i)) { seen.add(c.i); wetT[c.kit.bet].push(R.t); wetW[c.kit.bet].push(R.w.wet); } if (!w) dry[c.kit.bet].push(R.w.wet); } } }
     said.push(...R.mo.list.filter(m => m.k.startsWith('bet')).map(m => Object.assign({ mine: m.cars.some(i => R.cars[i].mine) }, m)));
   }
-  const mean = A => A.reduce((a, b) => a + b, 0) / Math.max(1, A.length), m = { dry: [1, 0, -1].map(b => +mean(dry[b]).toFixed(3)), wetT: [1, 0, -1].map(b => Math.round(mean(wetT[b]))) };
-  expect(m.dry[0], JSON.stringify(m)).toBeGreaterThan(m.dry[1] + 0.08); expect(m.dry[1], JSON.stringify(m)).toBeGreaterThan(m.dry[2] + 0.02); expect(m.wetT[0], JSON.stringify(m)).toBeGreaterThan(m.wetT[2] + 20);
+  const mean = A => A.reduce((a, b) => a + b, 0) / Math.max(1, A.length), m = { dry: [1, 0, -1].map(b => +mean(dry[b]).toFixed(3)), wetT: [1, 0, -1].map(b => Math.round(mean(wetT[b]))), wetW: [1, 0, -1].map(b => +mean(wetW[b]).toFixed(3)), n: [1, 0, -1].map(b => wetW[b].length) };
+  expect(m.dry[0], JSON.stringify(m)).toBeGreaterThan(m.dry[1] + 0.08); expect(m.dry[1], JSON.stringify(m)).toBeGreaterThan(m.dry[2] + 0.02); expect(m.wetW[0], JSON.stringify(m)).toBeGreaterThan(m.wetW[2] + 0.08); expect(m.wetW[2]).toBeLessThan(m.wetW[1]);   // to wets on a wetter track the bolder (when, in seconds, hangs on where the rain finds a car on its lap)
   const k = new Set(said.map(x => x.k)); expect([...k].sort(), said.map(x => x.text).join(' / ')).toEqual(['bet', 'betLost', 'betWon']); for (const x of said) expect(x.text).not.toMatch(/[{}]|undefined|NaN/);
   expect(said.filter(x => x.mine).length, said.map(x => x.text).join(' / ')).toBeGreaterThan(0);   // ours too: its engineer's (SIM.bet)
   expect(boxed.length).toBeGreaterThan(0); expect(boxed.every(Boolean)).toBe(true);   // a gamble made by a stop is said in the box (the user, 2026-12-09), not at the call
@@ -363,4 +368,42 @@ test('nobody comes in for fuel on the way to the flag it can reach; a sprint nee
   }
   for (const [seed, mins] of [[5, 12], [14, 20], [11, 15], [9, 25]]) { const T = track(seed), R = race(T, seed, { mins }), why = []; while (!R.over && R.t < mins * 60 + 900) { const was = new Map(R.cars.map(c => [c.i, c.call])); RACE.step(R); for (const c of R.cars) if (c.call && !was.get(c.i) && !c.call.park) why.push(...c.call.why); }
     expect(why.filter(w => w === 'fuel'), `seed ${seed}`).toEqual([]); expect(R.cars.filter(c => c.done && c.fuel <= 0).map(c => c.no), `seed ${seed}: parked dry`).toEqual([]); }   // the slow lap after the flag counted too (the user)
+});
+
+/* escape roads past long chicanes (the user, 2026-12-09; TRACKGEN.escapes): on one circuit in ten, off the track and far from
+   its other parts, half of them with blocks to be gone round; a car that misses its braking takes one and comes back after the chicane */
+test('escape roads: where they go, and cars that take them come back', () => {
+  test.setTimeout(240000); let n = 0, tracks = 0, bol = 0; const seeds = [];
+  for (let seed = 1; seed <= 120; seed++) { const T = TRACKGEN.build(TRACKGEN.roll(seed)); if (!T.esc.length) continue; tracks++; n += T.esc.length; if (seeds.length < 4) seeds.push(seed);
+    for (const E of T.esc) { bol += E.bol.length ? 1 : 0; expect(E.x.every(Number.isFinite) && E.z.every(Number.isFinite)).toBe(true); expect(E.L).toBeGreaterThan(100); let near = 1e9; for (let q = 0; q < E.x.length; q += 3) for (let i = 0; i < T.N; i += 3) { const far = ((i - E.i0 + T.N) % T.N) > ((E.i1 - E.i0 + T.N) % T.N) + 40 && ((E.i0 - i + T.N) % T.N) > 40; if (far) near = Math.min(near, Math.hypot(T.x[i] - E.x[q], T.z[i] - E.z[q]) - T.w[i] / 2 - E.w / 2); } expect(near, `seed ${seed}`).toBeGreaterThan(15); } }
+  expect(tracks).toBeGreaterThan(6); expect(bol).toBeGreaterThan(2); expect(bol).toBeLessThan(n);
+  let taken = 0, back = 0, left = 0, nan = 0; for (const seed of seeds) { const T = track(seed), R = race(T, seed, { mins: 20 }), was = new Map(); while (!R.over && R.t < 20 * 60 + 300) { RACE.step(R); for (const c of R.cars) { const m = was.get(c.i); if (c.mode === 'esc' && m !== 'esc') taken++; if (m === 'esc' && c.mode !== 'esc') back++; if (!Number.isFinite(c.x + c.z + c.p)) nan++; was.set(c.i, c.mode); } } left += R.cars.filter(c => c.mode === 'esc' || c.mode === 'back').length; }
+  expect(taken, `taken ${taken}`).toBeGreaterThan(2); expect(back).toBe(taken); expect(left).toBe(0); expect(nan).toBe(0);   // (an expect a car a step: three million, the test ran for minutes)
+});
+
+/* steep banking on a corner or two (the user, 2026-12-09; TRACKGEN.banking): on two circuits in five, 8–20°, taken faster than flat */
+test('steeply banked corners: how often, how steep, and faster', () => {
+  test.setTimeout(120000); let n = 0, faster = 0, flatOut = 0;
+  for (let seed = 1; seed <= 80; seed++) { const T = TRACKGEN.build(TRACKGEN.roll(seed)); let m = 0; for (let i = 0; i < T.N; i++) m = Math.max(m, Math.abs(T.steep[i])); if (!m) continue; n++; expect(Math.atan(m) * 180 / Math.PI).toBeLessThan(20.5);
+    // the slowest of the banked stretch, banked and flat (a corner taken flat out either way says nothing)
+    const span = [], low = v => Math.min(...span.map(i => v[i])); for (let i = 0; i < T.N; i++) if (Math.abs(T.steep[i]) > m * 0.6) span.push(i); const st = T.steep; T.steep = null; const flat = low(speedProfile(T).v); T.steep = st; const bank = low(speedProfile(T).v);
+    if (flat > 0.95 * 77) flatOut++; else if (bank > flat * 1.03) faster++; }
+  expect(n).toBeGreaterThan(80 * 0.2); expect(n).toBeLessThan(80 * 0.55); expect(faster, `${faster} of ${n - flatOut}`).toBeGreaterThan((n - flatOut) * 0.7);
+});
+
+/* a team's two cars come in on different laps (the user, 2026-12-09: in long races both came in at once and the lane jammed) */
+test('in a long race a team’s two cars do not come in together', () => {
+  test.setTimeout(240000); const T = track(21), R = race(T, 21, { mins: 150 }), entered = new Map(); let both = 0, stops = 0;
+  while (!R.over && R.t < 150 * 60 + 900) { const was = new Map(R.cars.map(c => [c.i, c.mode])); RACE.step(R); for (const c of R.cars) if (c.mode === 'pit' && was.get(c.i) !== 'pit' && !(c.call && c.call.park)) { stops++; const m = R.cars.find(e => e !== c && e.team === c.team); if (m && entered.has(m.i) && R.t - entered.get(m.i) < 45) both++; entered.set(c.i, R.t); } }
+  expect(stops).toBeGreaterThan(40); expect(both, `${both} of ${stops}`).toBeLessThan(stops * 0.08); expect(R.cars.filter(c => c.done && c.fuel <= 0).length).toBe(0);   // without it 22 of 92
+});
+
+/* no stop under yellow for nothing (the user, 2026-12-09: ours came in under the safety car twice running on fresh tyres and a full tank, 47
+   minutes from the end — softs short of the flag by a lap, softs again at the stop; then drivers of 20 minutes brought in at every yellow, and a
+   stop for the rules followed by one for the driver 8 minutes later): five yellows in three hours, no car in under yellow within 20 minutes of
+   its last stop, nobody's stint past its limit, nobody dry */
+test('under a safety car nobody comes in for nothing', () => {
+  test.setTimeout(240000); const T = track(3), R = race(T, 3, { mins: 180 }), was = new Map(), last = new Map(); let again = 0, cheap = 0, sc = 0;
+  while (!R.over && R.t < 180 * 60 + 600) { const f = R.flag; RACE.step(R); if (f !== 'sc' && R.flag === 'sc') sc++; for (const c of R.cars) { if (c.call && !was.get(c.i) && !c.call.park) { if (c.call.why.includes('cheap')) { cheap++; if (last.has(c.i) && R.t - last.get(c.i) < 1200) again++; } last.set(c.i, R.t); } was.set(c.i, c.call); } }
+  expect(sc).toBeGreaterThan(2); expect(cheap).toBeGreaterThan(10); expect(again, `${again} of ${cheap}`).toBeLessThanOrEqual(1); expect(Math.max(...R.cars.map(c => c.stint))).toBeLessThan(STINT); expect(R.cars.filter(c => c.done && c.fuel <= 0).length).toBe(0);   // 31 of 85 before
 });

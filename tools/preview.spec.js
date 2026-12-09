@@ -236,3 +236,26 @@ test('gamble', async ({ wp }) => {
     }
   }
 });
+
+/* the gear, the revs and the speed over our cars, behind our car (the user, 2026-12-09): on a straight, braking, wide and on a telephone
+   → review/tele-N.jpg */
+test('tele', async ({ wp }) => {
+  test.setTimeout(600000); fs.mkdirSync('review', { recursive: true }); let n = 0;
+  for (const [w, h] of [[1440, 810], [390, 844]]) {
+    await wp.page.setViewportSize({ width: w, height: h }); await wp.boot({ query: '?seed=3&mins=12&t=70&cam=car&hud=1&hour=14&weather=fair' }); await wp.sim(1);
+    for (const want of ['fast', 'brake']) {
+      await wp.run(want => { for (let i = 0; i < 3000; i++) { step(1 / 30); const v = CAMS.shot.v; if (want === 'fast' ? v.rpm > 0.93 && v.gear >= 4 : v.c.brk && v.gear >= 2 && v.rpm > 0.6) break; } }, want);
+      await wp.sim(0.1); await page2(wp, `review/tele-${n++}.jpg`);
+    }
+  }
+});
+
+/* the escape road (the user, 2026-12-09): our car sent straight on at a chicane with one, from behind it, at its blocks → review/escape-N.jpg */
+test('escape', async ({ wp }) => {
+  test.setTimeout(600000); fs.mkdirSync('review', { recursive: true }); await wp.page.setViewportSize({ width: 1280, height: 720 }); await wp.boot({ query: '?seed=3&mins=20&t=200&cam=car&hud=1&labels=0&hour=13&weather=clear' }); await wp.sim(0.5);
+  const at = await wp.run(() => { const R = ACTION.R, T = R.T, E = T.esc.find(e => e.bol.length) || T.esc[0], c = ACTION.shown(R) || R.cars.find(q => q.mine), g = T.esc.indexOf(E), C = T.corners[E.c];
+    for (let i = 0; i < 40000; i++) { RACE.step(R); const d = RACE.ahead(T, c.k, E.i0) * T.ds; if (c.mode === 'race' && d > 150 && d < 400 && !c.err) { c.seen = -1; c.err = { k: 'esc', e: g, ia: C.i0, i1: (C.i0 + 8) % T.N, t: R.t + 60, out: 1, q: 0.5 }; break; } }
+    for (let i = 0; i < 20000 && c.mode !== 'esc'; i++) RACE.step(R); return c.mode; });
+  let n = 0; for (const k of [1.2, 2.5, 2.5]) { await wp.sim(k); await page2(wp, `review/escape-${n++}.jpg`); }
+  console.log('mode', at);
+});

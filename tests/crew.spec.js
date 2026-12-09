@@ -2,7 +2,7 @@ const { test, expect } = require('./support/harness');
 /* the pit crews (the user: jerky, people jumping about): one crew a team at its garage all race — they no longer come and go with a car — and
    under a safety car, the whole field in, every one of them near the camera drawn, nobody moving further in a frame than a run takes them */
 test('one crew a team, all of them drawn, none jumping, under a safety car', async ({ wp }) => {
-  test.setTimeout(300000); const errs = []; wp.page.on('pageerror', e => errs.push(e.message)); await wp.boot({ query: '?seed=7&mins=40&t=600&cam=over&hud=0' });
+  test.setTimeout(300000); const errs = []; wp.page.on('pageerror', e => errs.push(e.message)); await wp.boot({ query: '?seed=7&mins=40&t=760&cam=over&hud=0' });   // past 28 % of the race: the stop the rules ask for is made under the safety car (with fuel to the flag there is no other: 2026-12-09)
   const r = await wp.run(() => {
     const R = ACTION.R, T = R.T, P = T.pit, teams = new Set(R.cars.map(c => c.team)), dt = 1 / 30, out = { teams: teams.size, crews: 0, cap: CREW.N, frames: 0, short: 0, jump: 0, two: 0, boxed: 0 };
     const s = (P.s0 + P.s1) / 2, i = MAP.si(T, s); CFG.cam = 'fixed'; camera.position.set(T.x[i] - T.tz[i] * P.side * 20, groundH(T.x[i], T.z[i]) + 30, T.z[i] + T.tx[i] * P.side * 20); RACE.alarm(R, null, 300);

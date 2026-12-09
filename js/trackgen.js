@@ -84,9 +84,10 @@ function planPoly(base, scale, seed, cx, main) {
     if (chic.has(i)) {                                           // a chicane: a quick left-right, the straight goes on beside itself — or a bus stop, back onto its line
       // two kinds (the user): a quick one, a step about the road's width, cut over the kerbs; and a tight one as at the old fast circuits — a
       // big step in a few metres, braked for hard (~230 km/h to ~90), cut from apex to apex but no way through. Which, from a draw already made
-      // (the others stay as they were)
-      const tight = (r3 * 7.13) % 1 < 0.5, s = L * lerp(0.42, 0.72, r0), d = (tight ? lerp(17, 23, r1) : lerp(7, 13, r1)) * sg, l = tight ? lerp(7, 11, r2) : lerp(14, 26, r2), R = tight ? lerp(11, 13, r3) : lerp(12, 22, r3);
-      if (r2 < 0.45 || L < 560) { at(s, 0, R, 'chicane'); at(s + l, d, R, 'chicane'); if (L - s - l > 90) at(s + l + 60, d * 0.97, 400); }
+      // (the others stay as they were). Of the tight ones some are long, as at the oldest fast circuits (the user, 2026-12-09): two corners of
+      // 72–83° 30–40 m apart, the straight going on 28–40 m beside itself — nothing to cut, braked down to ~70; never a bus stop
+      const tight = (r3 * 7.13) % 1 < 0.5, long = tight && (r0 * 11.7) % 1 < 0.45, s = L * lerp(0.42, 0.72, r0), d = (long ? lerp(28, 40, r1) : tight ? lerp(17, 23, r1) : lerp(7, 13, r1)) * sg, l = long ? lerp(5, 10, r2) : tight ? lerp(7, 11, r2) : lerp(14, 26, r2), R = long ? lerp(12, 16, r3) : tight ? lerp(11, 13, r3) : lerp(12, 22, r3);
+      if (long || r2 < 0.45 || L < 560) { at(s, 0, R, 'chicane'); at(s + l, d, R, 'chicane'); if (L - s - l > 90) at(s + l + 60, d * 0.97, 400); }
       else { const m = lerp(34, 60, r1); at(s, 0, R, 'chicane'); at(s + l, d, R, 'chicane'); at(s + l + m, d, R, 'chicane'); at(s + 2 * l + m, 0, R, 'chicane'); }
     } else if (L > 420 && folds < maxFolds && r0 < lerp(0.1, 0.6, cx)) {   // a fold: off the edge, round a hairpin and back
       folds++; const g = lerp(120, 240, r1), D = Math.min(lerp(160, 330, r2), L * 0.6), s = L * lerp(0.34, 0.6, r3), sk = (r4 * 7 % 1 - 0.5) * D * 1.1, tip = lerp(62, 105, r2);   // leaning over, narrower at its tip
@@ -213,7 +214,7 @@ function speedProfile(T, G = 1) {   // G: less grip in the rain
   for (let i = 0; i < N; i++) { X[i] = T.x[i] - T.tz[i] * line[i]; Z[i] = T.z[i] + T.tx[i] * line[i]; }
   const K = new Float64Array(N), st = 1; for (let i = 0; i < N; i++) { const a = (i + N - st) % N, b = (i + st) % N, ax = X[i] - X[a], az = Z[i] - Z[a], bx = X[b] - X[i], bz = Z[b] - Z[i]; K[i] = Math.atan2(ax * bz - az * bx, ax * bx + az * bz) / ((Math.hypot(ax, az) + Math.hypot(bx, bz)) / 2); seg[i] = Math.hypot(X[(i + 1) % N] - X[i], Z[(i + 1) % N] - Z[i]); }
   const Ks = smoothLoop(K, 1);
-  for (let i = 0; i < N; i++) { const k = Math.abs(Ks[i]), d = k - CAR.aero; v[i] = Math.min(CAR.vmax, Math.sqrt(G * Math.min(d > 1e-5 ? CAR.grip / d : 1e6, CAR.gripMax / Math.max(k, 1e-5)))); }
+  for (let i = 0; i < N; i++) { const k = Math.abs(Ks[i]), d = k - CAR.aero, bk = T.steep ? Math.abs(T.steep[i]) * 12.7 : 0; v[i] = Math.min(CAR.vmax, Math.sqrt(G * Math.min(d > 1e-5 ? (CAR.grip + bk) / d : 1e6, (CAR.gripMax + bk) / Math.max(k, 1e-5)))); }   // a banked corner (`steep`) holds the car with 1.3 g tan θ more
   const top = Float64Array.from(v);
   for (let n = 2 * N; n > 0; n--) { const i = n % N, j = (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * seg[i] * G * (CAR.brake + CAR.brakeAero * v[j] * v[j]))); }
   for (let n = 0; n < 2 * N; n++) { const i = n % N, j = (i + 1) % N, a = Math.min(CAR.acc, CAR.pow / v[i]) - CAR.drag * v[i] * v[i]; v[j] = Math.min(v[j], Math.sqrt(Math.max(1, v[i] * v[i] + 2 * seg[i] * Math.max(a, -1)))); }
@@ -287,21 +288,65 @@ const TRACKGEN = {
   },
   /* widths, the racing line, the speeds, the kerbs, the run-off: everything that follows from the plan */
   dress(T, seed, street, vary) {
-    const rng = mulberry32(seed ^ 0x7a11), { N, ds } = T; T.w = this.widths(T, seed, lerp(TG.width[0], TG.width[1], rng()), street, vary); T.line = racingLine(T); Object.assign(T, speedProfile(T));
+    const rng = mulberry32(seed ^ 0x7a11), { N, ds } = T; this.banking(T, mulberry32(seed ^ 0xba4c), street); T.w = this.widths(T, seed, lerp(TG.width[0], TG.width[1], rng()), street, vary); T.line = racingLine(T); Object.assign(T, speedProfile(T));
     const speeds = () => T.corners.forEach((c, n) => { c.no = n + 1; c.v = T.v[c.ia]; c.s = c.ia * ds; let va = 0; for (let k = 0; k < 130 / ds; k++) va = Math.max(va, T.v[(c.i0 - k + N) % N]); c.va = va; c.kind = c.R < 24 && Math.abs(c.ang) > 100 * DEG ? 'hairpin' : c.R < SLOW_R ? 'slow' : c.R < 110 ? 'medium' : 'fast'; }); speeds();
     // the kerbs lie where the line came to the edge; then the line again with two wheels over them, as drivers cut a chicane (the user: they
     // took each of its corners), and the speeds again. The kerbs stay where they were laid, the land and the rest are not touched
     this.kerbs(T, rng); [T.kroom, T.kerbW] = this.kerbRoom(T); T.line = racingLine(T, 1.35, T.kroom); Object.assign(T, speedProfile(T)); speeds(); this.runoff(T, rng, street);
-    this.pits(T); this.passing(T);
+    this.pits(T); this.passing(T); this.escapes(T, mulberry32(seed ^ 0xe5c4));
     T.runL = smoothLoop(T.runL, 12 / ds); T.runR = smoothLoop(T.runR, 12 / ds);
+  },
+  /* steep banking on a corner or two, as on the old fast circuits (the user, 2026-12-09): on two circuits in five (one in ten with two) a fast or
+     medium corner of 50° and more, not a chicane's nor near the pits, leans in at 8–20° from 50 m before it to 50 m after; the road rises to its
+     outside (MAP adds it to the gentle lean every corner has), and it is taken faster (speedProfile: 1.3 g tan θ more across). → T.steep, tan θ
+     a sample, signed as the corner turns; none on a street circuit */
+  banking(T, rng, street) {
+    const { N, ds, corners: C } = T, st = T.steep = new Float64Array(N), at = i => ((Math.round(i) % N) + N) % N, P = this.pitSpan(T), a = rng(), b = rng(), c = rng(), d = rng(); if (street || a > 0.4) return;
+    const chic = (j, n) => [C[(j + n - 1) % n], C[(j + 1) % n]].some(o => o !== C[j] && Math.sign(o.ang) !== Math.sign(C[j].ang) && Math.abs(((o.ia - C[j].ia) % N + N + N / 2) % N - N / 2) * ds < 60);
+    const can = C.filter((q, j) => { const s0 = q.i0 * ds, ss = s0 > T.L / 2 ? s0 - T.L : s0; return q.R > 55 && q.R < 320 && Math.abs(q.ang) > 50 * DEG && !chic(j, C.length) && !(ss > P.s0 - 200 && ss < P.s1 + 150); }).sort((p, q) => Math.abs(q.ang) * q.R - Math.abs(p.ang) * p.R);
+    const pick = [can[Math.floor(b * Math.min(3, can.length))]]; if (can.length > 1 && c < 0.25) pick.push(can.find(q => q !== pick[0]));
+    pick.filter(Boolean).forEach((q, k) => { const t = Math.tan(lerp(8, 20, (d * 7.31 + k * 0.37) % 1) * DEG) * Math.sign(q.ang), r = 50 / ds; for (let i = -r; i <= q.n + r; i++) { const f = smoothstep(-r, 0, i) * smoothstep(q.n + r, q.n, i), j = at(q.i0 + i); if (Math.abs(t * f) > Math.abs(st[j])) st[j] = t * f; } });
+  },
+  /* escape roads (the user, 2026-12-09, as at the old fast circuits): past the first corner of a long chicane the straight goes on as
+     an asphalt road 8 m wide, and comes back into the track 110 m after the chicane — wherever nothing else of the track is near and the way
+     back is no tighter than 45 m. Half of them have blocks across them, in turn from each side, to be gone round. A car that misses its
+     braking there takes it (RACE.esc). → T.esc [{ c its corner, i0 where it leaves the track, i1 where it comes back, side (of the track,
+     coming back), x z every ds, q the way's offset across them (round the blocks), L, w, bol [[x, z, heading, side, u along it]] }], T.escAt corner → one */
+  escapes(T, rng) {
+    const { N, ds, corners: C } = T, n = C.length, at = i => ((Math.round(i) % N) + N) % N, P = T.pit, out = [], w = 8;
+    for (let j = 0; j < n; j++) {
+      const a = C[j], b = C[(j + 1) % n], gap = at(b.ia - a.ia) * ds, u0 = rng(), u1 = rng();   // two draws a corner, whatever it is: one more chicane moves no other
+      if (gap < 28 || gap > 60 || Math.sign(a.ang) === Math.sign(b.ang) || Math.min(a.R, b.R) > 18 || Math.min(Math.abs(a.ang), Math.abs(b.ang)) < 66 * DEG) continue;   // the long ones only (the user: past a tight one it looked one too many — its run-off is enough)
+      const iA = at(a.i0 - 6 / ds), sA = iA * ds, ss = sA > T.L / 2 ? sA - T.L : sA; if (ss > P.a0 - 80 && ss < P.a1 + 80) continue;
+      const Ax = T.x[iA], Az = T.z[iA], dx = T.tx[iA], dz = T.tz[iA], iB = at(b.i0 + b.n), uEnd = (T.x[iB] - Ax) * dx + (T.z[iB] - Az) * dz + 30, iM = at(iB + 110 / ds);
+      const nx = -T.tz[iM], nz = T.tx[iM], Sx = Ax + dx * uEnd, Sz = Az + dz * uEnd, ol = (Sx - T.x[iM]) * nx + (Sz - T.z[iM]) * nz, side = Math.sign(ol) || 1;
+      if (Math.abs(ol) < T.w[iM] / 2 + w / 2 + 3) continue;   // a step too small for a road beside the track
+      const off = T.w[iM] / 2 + 2.5, Mx = T.x[iM] + nx * side * off, Mz = T.z[iM] + nz * side * off, D = Math.hypot(Mx - Sx, Mz - Sz), X = [], Z = [];
+      for (let u = 0; u < uEnd; u += ds) { X.push(Ax + dx * u); Z.push(Az + dz * u); }
+      const H = t => { const t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = -2 * t3 + 3 * t2, h3 = t3 - t2; return [h0 * Sx + h1 * dx * D + h2 * Mx + h3 * T.tx[iM] * D, h0 * Sz + h1 * dz * D + h2 * Mz + h3 * T.tz[iM] * D]; };
+      let px = Sx, pz = Sz, acc = 0; for (let k = 1; k <= 1000; k++) { const [x, z] = H(k / 1000); acc += Math.hypot(x - px, z - pz); px = x; pz = z; if (acc >= ds || k === 1000) { X.push(x); Z.push(z); acc = 0; } }
+      const m = X.length; let ok = true;
+      for (let q = 1; q < m - 1 && ok; q++) { const h1 = Math.atan2(Z[q] - Z[q - 1], X[q] - X[q - 1]), h2 = Math.atan2(Z[q + 1] - Z[q], X[q + 1] - X[q]); if (Math.abs(angleWrap(h2 - h1)) / ds > 1 / 45) ok = false; }
+      // off the track but where it leaves and comes back, and far from every other part of it
+      for (let q = 0; q < m && ok; q++) for (let i = 0; i < N; i += 2) { const d = Math.hypot(T.x[i] - X[q], T.z[i] - Z[q]), mine = at(i - iA) <= at(iM - iA) + 30 / ds || at(iA - i) < 30 / ds; if (mine ? q > 40 / ds && q < m - 25 / ds && d < T.w[i] / 2 + w / 2 + 1 : d < T.w[i] / 2 + w / 2 + 16) { ok = false; break; } }
+      if (!ok) continue;
+      // blocks across it, in turn from each side: the way goes round them
+      const Q = new Float32Array(m), bol = []; if (u0 < 0.5) { const uB = uEnd * lerp(0.42, 0.58, u1); for (let k = 0; k < 3; k++) { const ub = uB + k * 15, sb = k % 2 ? 1 : -1, qi = ub / ds, e = w / 2 - 1.7; bol.push([Ax + dx * ub - dz * sb * e, Az + dz * ub + dx * sb * e, Math.atan2(dz, dx), sb, ub]); for (let q = 0; q < m; q++) Q[q] -= sb * 2.1 * Math.exp(-((((q - qi) * ds) / 7) ** 2)); } }
+      out.push({ c: j, i0: iA, i1: iM, side, x: Float32Array.from(X), z: Float32Array.from(Z), q: Q, L: (m - 1) * ds, w, bol });
+    }
+    T.esc = out; T.escAt = new Map(out.map((e, k) => [e.c, k]));
   },
   /* how wide the road is at every sample. Wide: from the end of a straight through the braking zone into a slow corner. Narrow: corners that follow one
      another, and whole stretches at random. Along the garages it does not change */
   widths(T, seed, W, street, vary) {
     const { N, ds, k, corners: C } = T, n = C.length, rng = mulberry32(seed ^ 0x31d7), up = new Float64Array(N), down = new Float64Array(N), w = new Float64Array(N), lim = new Float64Array(N), P = this.pitSpan(T), lo = TG.wmin[street ? 0 : 1], at = i => ((Math.round(i) % N) + N) % N; if (street) W -= 1.1 * vary;
+    // a chicane's corners (one turning the other way within 60 m) are never widened as a slow corner after a straight is (the user, 2026-12-09: a
+    // tight one, 17–23 m across in a few metres, on 15–17 m of road looked as if it could be cut straight through, and the cars braked and swung
+    // in it; on its own width it is the sharp jink it is braked for — the speed through it is the same, ~95 km/h)
+    const chic = j => [C[(j + n - 1) % n], C[(j + 1) % n]].some(o => o !== C[j] && Math.sign(o.ang) !== Math.sign(C[j].ang) && Math.abs(((o.ia - C[j].ia) % N + N + N / 2) % N - N / 2) * ds < 60);
     C.forEach((c, j) => {
       const b = C[(j + n - 1) % n]; let S = at(c.i0 - b.i0 - b.n) * ds; if (S > T.L * 0.8) S = 0; const q = smoothstep(110, 360, S) * smoothstep(105, 36, c.R) * smoothstep(28 * DEG, 70 * DEG, Math.abs(c.ang)), u = rng(), v = rng();
-      if (q > 0.2 && u < 0.88) { const a = -Math.min(S * 0.75, lerp(120, 220, v)) / ds, e = c.n * 0.6, t = 70 / ds, A = lerp(3, 7.8, q * lerp(0.65, 1, v)); for (let i = a; i < e + t; i++) up[at(c.i0 + i)] = Math.max(up[at(c.i0 + i)], A * smoothstep(a, a * 0.45, i) * smoothstep(e + t, e, i)); }
+      if (q > 0.2 && u < 0.88 && !chic(j)) { const a = -Math.min(S * 0.75, lerp(120, 220, v)) / ds, e = c.n * 0.6, t = 70 / ds, A = lerp(3, 7.8, q * lerp(0.65, 1, v)); for (let i = a; i < e + t; i++) up[at(c.i0 + i)] = Math.max(up[at(c.i0 + i)], A * smoothstep(a, a * 0.45, i) * smoothstep(e + t, e, i)); }
       else if (S < 100 || u < 0.3) { const A = lerp(0.8, 2.9, v), t = 45 / ds; for (let i = -t; i < c.n + t; i++) down[at(c.i0 + i)] = Math.max(down[at(c.i0 + i)], A * smoothstep(-t, 0, i) * smoothstep(c.n + t, c.n, i)); }
     });
     for (let i = 0; i < N; i++) {

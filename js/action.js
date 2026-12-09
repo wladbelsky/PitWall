@@ -120,6 +120,10 @@ const GAME = {
   }
 };
 addEventListener('visibilitychange', () => { if (document.hidden && ACTION.R) GAME.save(); }); addEventListener('pagehide', () => { if (ACTION.R) GAME.save(); });
+/* the gearbox seen and heard (ACTION.gearbox; the user, 2026-12-09: the revs, the gear and the speed of the car followed): n gears, the top one at
+   its limit a little over the circuit's fastest (as a team gears a car for a circuit), each below it q of the one above; revs as a share of the
+   limit; idle; how long a change up and one down hold the gear */
+const GEAR = { n: 6, q: 0.8, over: 1.03, idle: 0.16, up: 0.12, down: 0.2, cruise: 0.55 };
 const ACTION = {
   R: null, acc: 0, u: 1, rate: 1, seed: 1, entries: null, men: [],
   begin(scene, T, ev) {
@@ -159,8 +163,27 @@ const ACTION = {
       v.steer = lerp(v.steer, c.st * 1.15, Math.min(1, dt * 12)); v.spin += c.mode === 'free' && c.brk ? 0 : c.v / BODY.R * dt; v.brake = c.brk; v.lights = 0; v.off = c.off; v.pull = up ? this.wheels(c) : null;
       // the discs heat as the car brakes (by the power it sheds, the front more) and cool in a few seconds: they glow at night (the user)
       const H = v.heat || (v.heat = [0, 0, 0, 0]), pw = c.brk && c.mode !== 'free' ? -Math.min(c.ax, 0) * c.v / 1800 * dt : 0, cool = Math.exp(-dt / 3.2); for (let k = 0; k < 4; k++) H[k] = Math.min(1.4, H[k] * cool + pw * (k < 2 ? 1 : 0.62));
+      this.gearbox(R, v, c, dt);
     });
     CARS.bits = R.deb; this.fx(dt); this.lamps(); CREW.update(dt); MARSH.update(dt); this.beacon(); this.five.value = R.lights;
+  },
+  /* the gear and the revs (`v.gear` 0 neutral … GEAR.n, `v.rpm` 0 … 1 of the limit), for the eye and the ear only: up at the limiter, down while
+     braking as soon as the gear below is under 90 % of its limit (a blip of the throttle; `v.down` for a pop from the pipes) or as the revs fall
+     under 42 % without; off the line the clutch slips in first. Neutral in the box, the engine off parked or out; on the grid in first, held up
+     while the lights come on */
+  gearbox(R, v, c, dt) {
+    const G = GEAR, T = R.T; if (!T.vtop) { let m = 0; for (let i = 0; i < T.v.length; i++) m = Math.max(m, T.v[i]); T.vtop = m * G.over; } const sp = g => T.vtop * G.q ** (G.n - g), k = r => Math.min(1, dt * r); v.down = false;
+    if (c.mode === 'out' || c.mode === 'gone' || c.sc || c.mode === 'pit' && (c.pit === 1 || c.pit === 3) && c.v < 0.5) { v.gear = 0; v.gt = 0; v.rpm = lerp(v.rpm || 0, c.mode === 'pit' && c.pit === 1 ? G.idle : 0, k(5)); return; }
+    if (c.mode === 'grid' && c.v < 0.5) { v.gear = 1; v.rpm = lerp(v.rpm || 0, R.lights ? 0.6 + 0.06 * Math.sin(R.t * 11) : G.idle + 0.04, k(8)); return; }
+    /* cruising (the user's run, 2026-12-09: under a full-course yellow a car went on in first at 87 % of its revs for 40 s): under a yellow, in the
+       pit lane, after the flag or held up well under the corner's speed, up a gear as soon as it keeps 55 % of the revs */
+    const cr = v.cruise = R.flag === 'fcy' || R.flag === 'sc' || R.flag === 'in' || R.flag === 'grid' || c.mode === 'pit' || c.done || c.ax < 0.5 && c.v < R.T.v[c.k] * 0.8;
+    let g = v.gear || 1; if ((v.gt = (v.gt || 0) - dt) <= 0) {
+      if (g < G.n && c.ax > -0.5 && (c.v > sp(g) * 0.985 || cr && c.v > sp(g + 1) * G.cruise)) { g++; v.gt = G.up; }
+      else if (g > 1 && (c.brk ? c.v < sp(g - 1) * 0.9 : c.v < sp(g) * 0.42)) { g--; v.gt = G.down; v.blip = 0.12; v.down = c.brk; }
+    }
+    v.gear = g; let r = Math.max(G.idle, c.v / sp(g)); if (g === 1 && c.ax > 0.5) r = Math.max(r, 0.7); if (v.blip > 0) { v.blip -= dt; r += 0.1; } if (r > 0.99) r = 0.97 + 0.03 * Math.sin(R.t * 70);   // the limiter
+    v.rpm = lerp(v.rpm || 0, Math.min(r, 1), k(v.gt > 0 ? 30 : 16));
   },
   /* the wheels are off while they are changed: each only once its gun is down at it (CREW keeps the time; they came off by the stop's clock, before
      the crew had come: the user) */
@@ -172,8 +195,8 @@ const ACTION = {
       if (c.surf && c.v > 4) for (const w of [-0.8, 0.8]) if (go(22)) at(-1.4, w, c.surf === 2 ? 'dust' : 'grass', 0.35, 0.1, (1 - wet * 0.8) * Math.min(1, c.v / 14));
       if (wet > 0.12 && c.v > 12 && !c.surf) { for (let i = 0; i < 2; i++) if (go(30 * Math.min(1, c.v / 45))) at(-2.3, (Math.random() - 0.5) * 1.5, 'spray', 0.55, 0.3, wet * Math.min(1, c.v / 40)); }
       if ((c.off >> 4 || c.hurt > 0.8) && c.v > 5 && !c.surf && go(60)) at(c.off & 48 ? 1.3 : -1.3, c.off & 80 ? 0.8 : -0.8, 'spark', 0.6, 0.06);
-      // a lift off the throttle into a braking, and the shifts down through it, pop flames from the pipes (the user); not with the rear bumper gone
-      if (c.mode === 'race' && !c.sc && !(c.off & 4) && c.v > 18) { if ((v.ax0 === undefined ? 0 : v.ax0) > -1 && c.ax < -2.5 && c.v > 30) { if (Math.random() < 0.75) v.pops = (v.pops || 0) + 1 + Math.floor(Math.random() * 3); } else if (c.brk && go(0.8)) v.pops = (v.pops || 0) + 1; } v.ax0 = c.ax;
+      // a lift off the throttle into a braking, and the shifts down through it (`gearbox`), pop flames from the pipes (the user); not with the rear bumper gone
+      if (c.mode === 'race' && !c.sc && !(c.off & 4) && c.v > 18) { if ((v.ax0 === undefined ? 0 : v.ax0) > -1 && c.ax < -2.5 && c.v > 30) { if (Math.random() < 0.75) v.pops = (v.pops || 0) + 1 + Math.floor(Math.random() * 3); } else if (v.down && Math.random() < 0.45) v.pops = (v.pops || 0) + 1; } v.ax0 = c.ax;
       if (v.pops > 0 && (v.popT = (v.popT || 0) - dt) <= 0) { v.pops--; v.popT = 0.06 + Math.random() * 0.16; this.pop(v); }
     });
     for (const e of R.ev) if (!e.seen) { e.seen = true; if ((e.k === 'hit' || e.k === 'part' || e.k === 'touch') && !far) { const v = CARS.list[e.a]; if (v && v.y !== undefined) for (let i = 0; i < (e.k === 'hit' ? 26 : 9); i++) FX.add(i % 3 ? 'spark' : e.k === 'hit' ? 'dust' : 'spark', v.x + (Math.random() - 0.5) * 2, v.y + 0.4, v.z + (Math.random() - 0.5) * 2, Math.cos(v.a) * v.v * 0.4, 1.5, Math.sin(v.a) * v.v * 0.4); } }

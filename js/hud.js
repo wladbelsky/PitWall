@@ -19,6 +19,7 @@ const HUD = {
   LINES: {
     rival: ['The ones to beat today: {rival}, {cars}', '{rival} are here with {cars} — they are the ones to beat', 'Keep an eye on {rival} today: {cars}', 'Our rivals today: {rival}, {cars}. Let us finish ahead of them'],
     out: ['{d}, we are out. Bring it home safely.', 'That is it for us today, {d}. Park it somewhere safe', 'We are out, {d}. Sorry — get it off the track carefully', 'That is the end of our day. Take it easy, {d}'],
+    esc: ['{d}, straight on there — come back in carefully', 'Missed the chicane, {d}. Through the escape road and rejoin safely', '{d}, you went straight on. Easy back onto the track', 'Too late on the brakes, {d}. Escape road, then back in'],
     hit: ['{d}, you hit the barrier — check the car', '{d}, big hit there. Tell us what the car feels like', 'Ouch. {d}, are you OK? Talk to us about the car', '{d}, we saw that. Check the steering and the aero'],
     touch: ['Contact with {o}, careful', '{d}, you touched {o} — easy', 'Careful with {o}, {d}, we need the car in one piece', '{d}, that was close with {o}. Give that car room'],
     mates: ['{d}, that was {m} — our own car! Give each other room', 'Easy, you two! Contact between our cars', 'Our cars touched — {n} and {m}, no more of that please', '{d}, that is your team mate. Leave each other room'],
@@ -60,7 +61,7 @@ const HUD = {
 
   build() {
     const e = this.el = document.createElement('div'); e.id = 'hud';
-    e.innerHTML = '<div class="top"></div><div class="ban"></div><div class="tower"></div><canvas class="map"></canvas><div class="side"><div class="radio"></div><div class="mine"></div></div><div class="pop"></div><div class="lights" hidden>' + '<i><b></b><b></b></i>'.repeat(5) + '</div>';
+    e.innerHTML = '<div class="top"></div><div class="ban"></div><div class="tower"></div><canvas class="map"></canvas><div class="side"><div class="radio"></div><div class="tele" hidden><i></i><b class="num"></b><b class="g"></b><span class="rpm"><u></u></span><span class="kmh"><b></b>KM/H</span></div><div class="mine"></div></div><div class="pop"></div><div class="lights" hidden>' + '<i><b></b><b></b></i>'.repeat(5) + '</div>';
     document.body.appendChild(e); this.q = s => e.querySelector(s); this.mapC = this.q('.map'); this.fit(); addEventListener('resize', () => this.fit());
     e.addEventListener('click', ev => { const b = ev.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'close') { this.res = this.away = null; this.draw(ACTION.R); } if (b.dataset.act === 'home') GAME.home(); if (b.dataset.act === 'pad') GAME.paddock(); });
   },
@@ -95,7 +96,7 @@ const HUD = {
     const fresh = R !== this.R, jump = Math.abs(R.t - this.lastT) > 1.5; this.lastT = R.t;
     if (fresh || jump) { this.st.clear(); this.fb = -1; this.prev.clear(); this.arrow.clear(); this.events(R, true); this.watch(R, true); }
     if (fresh) { this.rival = GAME.team && GAME.team.world ? WORLD.rival(GAME.team) : null; this.banner = null; this.R = R; this.prev.clear(); this.arrow.clear(); this.best = 0; this.kind = R.w.kind; this.five = false; this.radio = []; }
-    this.lamps(R); this.stamp(R); if ((this.mt -= dt) <= 0) { this.mt = 1 / 12; this.map(R); }
+    this.lamps(R); this.tele(); this.stamp(R); if ((this.mt -= dt) <= 0) { this.mt = 1 / 12; this.map(R); }
     if ((this.t -= dt) > 0) return; this.t = 0.25; this.events(R); this.watch(R); this.draw(R);
   },
 
@@ -104,6 +105,13 @@ const HUD = {
   lamps(R) {
     const t = R.t - R.go, st = R.rolling ? (R.flag !== 'grid' && t >= 0 && t < 2.5 ? 'g' : '') : R.flag === 'grid' ? (t > -8.5 ? 'r' + (R.lights || 0) : '') : t >= 0 && t < 1.2 ? 'r0' : '';
     if (st === this.lit) return; this.lit = st; const e = this.q('.lights'), n = st === 'g' ? 5 : st ? +st[1] : 0; e.hidden = !st; e.classList.toggle('go', st === 'g'); e.querySelectorAll('i').forEach((c, k) => c.classList.toggle('on', k < n));
+  },
+  /* the gear, the revs and the speed of our car behind which the camera rides (the user, 2026-12-09): a strip over our cars, every frame, the revs'
+     bar green, then amber, red by the limit; written only where it changed */
+  tele() {
+    const S = CAMS.shot, v = CFG.cam === 'car' && S && S.k === 'own' ? S.v : null, c = v && v.c, on = !!(c && c.mine && v.gear !== undefined && c.mode !== 'out' && c.mode !== 'gone'), e = this.q('.tele');
+    if (e.hidden === on) e.hidden = !on; if (!on) return; const T = this.tl || (this.tl = { no: e.querySelector('.num'), g: e.querySelector('.g'), u: e.querySelector('.rpm u'), k: e.querySelector('.kmh b'), i: e.querySelector('i') }), w = (v.rpm * 100).toFixed(1), col = v.rpm > 0.9 ? 'rev3' : v.rpm > 0.72 ? 'rev2' : '', kmh = String(Math.round(c.v * 3.6)), g = v.gear ? String(v.gear) : 'N', no = '#' + c.no;
+    if (T.no.textContent !== no) { T.no.textContent = no; T.i.style.background = this.hue(c); } if (T.g.textContent !== g) T.g.textContent = g; if (T.k.textContent !== kmh) T.k.textContent = kmh; if (T.w !== w) { T.w = w; T.u.style.width = w + '%'; } if (T.col !== col) { T.col = col; T.u.className = col; }
   },
   /* ---- gaps in seconds: when the leader passed each 20 m, the others are timed against it ---- */
   stamp(R) {
@@ -137,6 +145,7 @@ const HUD = {
         case 'green': this.say(R, 'rc', 'Green flag — racing resumes'); break;
         case 'end': this.say(R, 'rc', 'Chequered flag — ' + n(a) + ' wins'); break;
         case 'out': if (a.mine) this.say(R, 'pw', this.line('out', { d: this.name(a), n: n(a) }), a); else this.say(R, 'rc', n(a) + ' retires'); break;
+        case 'esc': if (a.mine) { if (!this.hush('esc' + a.i, R, 20)) this.say(R, 'pw', this.line('esc', { d: this.name(a) }), a); } else if (a.pos <= 12 && !this.hush('esc', R, 15)) this.say(R, 'rc', n(a) + ' straight on at the chicane'); break;   // the escape road (RACE.esc)
         case 'hit': if (a.mine && !this.hush('hit' + a.i, R, 8)) this.say(R, 'pw', this.line('hit', { d: this.name(a), n: n(a) }), a); break;
         case 'touch': if (a && b && a.mine && b.mine) { if (!this.hushed('touch' + a.i, R, 12) && !this.hushed('touch' + b.i, R, 12)) { this.hush('touch' + a.i, R, 12); this.hush('touch' + b.i, R, 12); this.say(R, 'pw', this.line('mates', { d: this.name(a), n: n(a), m: n(b) }), a); } break; }   // our two cars: one line to both, both quiet after it (not one quiet for a line never said)
           for (const [m, o] of [[a, b], [b, a]]) if (m && o && m.mine && !this.hush('touch' + m.i, R, 12)) this.say(R, 'pw', this.line('touch', { d: this.name(m), n: n(m), o: n(o) }), m); break;
@@ -190,7 +199,7 @@ const HUD = {
     for (const c of R.cars) {
       if (!c.mine) continue; const i = A.indexOf(c), up = A[i - 1], dn = A[i + 1], g = this.G.get(c.i) || 0, live = this.live(c), lapF = c.fuel / (L * SIM.burn(c)), lapT = (1 - c.wear) * TYRE[c.tyre].km * 1000 / L / SIM.rub(R, c);
       const iv = (o, s) => o && this.live(o) && R.flag !== 'grid' && Math.abs(o.p - c.p) < L ? `<span>${s} ${Math.abs((this.G.get(o.i) || 0) - g).toFixed(1)}</span>` : '';
-      const st = !live ? 'OUT OF THE RACE' : c.done ? 'FINISHED P' + c.pos : c.mode === 'pit' ? (c.pit === 1 ? 'IN THE BOX · ' + Math.max(0, c.hold - c.stop).toFixed(0) + ' s' : 'PIT LANE') : c.call ? 'BOX THIS LAP · ' + c.call.why.map(w => this.WHY[w]).join(', ').toUpperCase() : c.mode === 'free' || c.mode === 'back' ? 'OFF THE TRACK' : c.hurt > 0.3 ? 'DAMAGED' : '';
+      const st = !live ? 'OUT OF THE RACE' : c.done ? 'FINISHED P' + c.pos : c.mode === 'pit' ? (c.pit === 1 ? 'IN THE BOX · ' + Math.max(0, c.hold - c.stop).toFixed(0) + ' s' : 'PIT LANE') : c.call ? 'BOX THIS LAP · ' + c.call.why.map(w => this.WHY[w]).join(', ').toUpperCase() : c.mode === 'esc' ? 'ESCAPE ROAD' : c.mode === 'free' || c.mode === 'back' ? 'OFF THE TRACK' : c.hurt > 0.3 ? 'DAMAGED' : '';
       h += `<div class="card${live ? '' : ' dead'}"><div class="hd"><i style="background:${this.hue(c)}"></i><b>#${c.no}</b><span class="pos">P${c.pos}</span><span class="iv">${iv(up, '▲')}${iv(dn, '▼')}</span></div>`
         + `<div class="row"><span class="tyre" style="border-color:${this.TC[c.tyre]};color:${this.TC[c.tyre]}">${c.tyre}</span>${this.bar(1 - c.wear, 0.2)}<span class="v">${Math.round((1 - c.wear) * 100)}% · ${Math.max(0, Math.floor(lapT))} laps</span></div>`
         + `<div class="row"><span class="lbl">FUEL</span>${this.bar(c.fuel / FUEL.tank, 0.12)}<span class="v">${Math.round(c.fuel)} kg · ${Math.floor(lapF)} laps</span></div>`

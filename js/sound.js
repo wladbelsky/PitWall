@@ -13,12 +13,12 @@ const SOUND = {
     const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); src.buffer = n; src.loop = true; f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 0.4; g.gain.value = 0; src.connect(f); f.connect(g); g.connect(out); src.start(); this.air = { f, g };
     const wake = () => { if (ac.state === 'suspended') ac.resume(); }; addEventListener('pointerdown', wake); wake();
   },
-  /* revs for a speed: up through six gears, falling back at each change */
+  /* revs for a speed: up through six gears, falling back at each change — a car's own gearbox (ACTION.gearbox) when it has one */
   revs(v) { const g = clamp(Math.floor(v / 14), 0, 5), lo = g * 14, k = clamp((v - lo) / (g === 5 ? 30 : 14), 0, 1); return lerp(0.42, 1, k) * (0.8 + g * 0.045); },
   update(dt) {
     if (!this.ac || (this.t -= dt) > 0) return; this.t = 0.06; const R = ACTION.R, now = this.ac.currentTime, C = camera.position, far = CFG.cam === 'over' || CFG.cam === 'base';
     const near = CARS.list.filter(v => v.c && !v.gone && v.y !== undefined && v.c.mode !== 'out').map(v => ({ v, d: Math.hypot(v.x - C.x, v.y - C.y, v.z - C.z) })).sort((a, b) => a.d - b.d);
-    this.eng.forEach((e, i) => { const q = near[i], c = q && q.v.c, sp = c ? c.v : 0, r = this.revs(sp), a = q ? (far ? 0.05 : 1) * clamp(60 / (q.d + 25), 0, 1) ** 1.4 * (sp > 1 ? 0.5 : 0.18) / (1 + i * 0.5) : 0;
+    this.eng.forEach((e, i) => { const q = near[i], c = q && q.v.c, sp = c ? c.v : 0, r = q && q.v.rpm !== undefined ? lerp(0.42, 1, q.v.rpm) * (0.8 + Math.max(0, (q.v.gear || 1) - 1) * 0.045) : this.revs(sp), a = q ? (far ? 0.05 : 1) * clamp(60 / (q.d + 25), 0, 1) ** 1.4 * (sp > 1 ? 0.5 : 0.18) / (1 + i * 0.5) : 0;
       e.o.frequency.setTargetAtTime(52 + r * 150, now, 0.05); e.o2.frequency.setTargetAtTime((52 + r * 150) * 0.5, now, 0.05); e.f.frequency.setTargetAtTime(500 + r * 2600, now, 0.08); e.g.gain.setTargetAtTime(a, now, 0.12); });
     const wet = R.w ? R.w.rain : 0, sp = near[0] && !far ? clamp(near[0].v.c.v / 70, 0, 1) * clamp(40 / (near[0].d + 10), 0, 1) : 0; this.air.f.frequency.setTargetAtTime(600 + wet * 2400 + sp * 900, now, 0.3); this.air.g.gain.setTargetAtTime(0.03 + wet * 0.22 + sp * 0.1, now, 0.3);
     if (typeof HUD !== 'undefined' && HUD.radio.length && HUD.radio[HUD.radio.length - 1].t !== this.said) { this.said = HUD.radio[HUD.radio.length - 1].t; this.blip(); }

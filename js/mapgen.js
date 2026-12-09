@@ -56,10 +56,10 @@ const MAP = {
       const r = this.range(T.y), k = want / r; if (Math.abs(k - 1) < 0.04) break; this.A = clamp(this.A * k, 0.5, top * 1.12);
     }
     this.lowY = Array.from(T.y).sort((a, b) => a - b)[Math.floor(N * 0.2)]; this.rough = lerp(1.2, 34, el ** 1.1) * B.rough; this.hills = (lerp(40, 260, el) + (B.ridge > 0.9 ? 60 : 0)) * lerp(0.8, 1.25, rng()) * B.hills;
-    const b = new Float64Array(N), bk = lerp(0.6, 1.2, rng()); for (let i = 0; i < N; i++) b[i] = clamp(T.k[i] * 5.2 * bk, -0.085, 0.085); T.bank = smoothLoop(b, 14 / ds);   // the road leans into its corners: the inside edge lower
+    const b = new Float64Array(N), bk = lerp(0.6, 1.2, rng()); for (let i = 0; i < N; i++) b[i] = clamp(T.k[i] * 5.2 * bk, -0.085, 0.085) + (T.steep ? T.steep[i] : 0); T.bank = smoothLoop(b, 14 / ds);   // the road leans into its corners: the inside edge lower
   },
   /* the height of the asphalt o m to the right of sample i */
-  road: (T, i, o) => T.y[i] - T.bank[i] * clamp(o, -T.w[i] / 2 - 2, T.w[i] / 2 + 2) - Math.abs(o) * 0.006,
+  road: (T, i, o) => { const r = T.w[i] / 2 + 2 + (T.steep ? Math.abs(T.steep[i]) * 25 : 0); return T.y[i] - T.bank[i] * clamp(o, -r, r) - Math.abs(o) * 0.006; },   // past a steeply banked corner's edge the land goes on in its plane (its paint lies flat on it: a crease beside the edge showed through as teeth)
   build(T, p) {
     this.seed = p.seed; this.seat(T, p);
     const V = this.v, M = V * V, { N, ds } = T, H = this.half, h = this.h = new Float32Array(M);
@@ -84,16 +84,24 @@ const MAP = {
       const X = T.x[i], Z = T.z[i], tx = T.tx[i], tz = T.tz[i], hw = T.w[i] / 2, bk = T.bank[i], Y = T.y[i], ci = Math.round((X + H) / MAP_CELL), cj = Math.round((Z + H) / MAP_CELL);
       for (let j = Math.max(0, cj - rc); j <= Math.min(V - 1, cj + rc); j++) for (let q = Math.max(0, ci - rc); q <= Math.min(V - 1, ci + rc); q++) {
         const k = j * V + q, dx = -H + q * MAP_CELL - X, dz = -H + j * MAP_CELL - Z, d = dx * dx + dz * dz; if (d > R * R) continue;
-        const o = dz * tx - dx * tz, w = 1 / ((d + 30) * (d + 30) * (d + 30)); sw[k] += w; sy[k] += w * (Y - bk * clamp(o, -hw - 2, hw + 2)); if (d < d1[k]) { d1[k] = d; n1[k] = i; }
+        const o = dz * tx - dx * tz, w = 1 / ((d + 30) * (d + 30) * (d + 30)), rb = hw + 2 + (T.steep ? Math.abs(T.steep[i]) * 25 : 0); sw[k] += w; sy[k] += w * (Y - bk * clamp(o, -rb, rb)); if (d < d1[k]) { d1[k] = d; n1[k] = i; }
         if (Math.abs(dx * tx + dz * tz) < SLAB) { const e = hw - Math.abs(o), r = o > 0; room[k] = Math.max(room[k], e + (r ? T.runR[i] : T.runL[i])); gO[k] = Math.max(gO[k], e + (r ? T.trapR[i] : T.trapL[i])); tO[k] = Math.max(tO[k], e + (r ? T.tarR[i] : T.tarL[i])); }
       }
     }
+    // the escape roads (TRACKGEN.escapes): asphalt, no gravel over it, room for the barrier 6 m beyond its edges, nothing standing on it
+    // and run-off between it and the track, so no barrier stands between them (the user)
+    for (const e of T.esc || []) { const hw = e.w / 2, rc2 = Math.ceil((hw + 12) / MAP_CELL), span = (e.i1 - e.i0 + N) % N; for (let q = 0; q < e.x.length; q++) { const ci = Math.round((e.x[q] + H) / MAP_CELL), cj = Math.round((e.z[q] + H) / MAP_CELL);
+      let nb = e.i0, nd = 1e9; for (let k = -20; k <= span + 20; k++) { const i = (e.i0 + k + N) % N, d = (T.x[i] - e.x[q]) ** 2 + (T.z[i] - e.z[q]) ** 2; if (d < nd) { nd = d; nb = i; } } const L = Math.sqrt(nd);
+      for (let t = 0; t <= L; t += MAP_CELL / 2) { const x = e.x[q] + (T.x[nb] - e.x[q]) * t / (L || 1), z = e.z[q] + (T.z[nb] - e.z[q]) * t / (L || 1), ii = Math.round((x + H) / MAP_CELL), jj = Math.round((z + H) / MAP_CELL); for (let j = Math.max(0, jj - 1); j <= Math.min(V - 1, jj + 1); j++) for (let i = Math.max(0, ii - 1); i <= Math.min(V - 1, ii + 1); i++) { const k = j * V + i; room[k] = Math.max(room[k], 4 - Math.hypot(-H + i * MAP_CELL - x, -H + j * MAP_CELL - z)); } }
+      for (let j = Math.max(0, cj - rc2); j <= Math.min(V - 1, cj + rc2); j++) for (let i = Math.max(0, ci - rc2); i <= Math.min(V - 1, ci + rc2); i++) { const k = j * V + i, ed = hw - Math.hypot(-H + i * MAP_CELL - e.x[q], -H + j * MAP_CELL - e.z[q]); room[k] = Math.max(room[k], ed + 6); tO[k] = Math.max(tO[k], ed - 0.5); if (ed > -2.5) gO[k] = Math.min(gO[k], -12); } } }
     room = this.soften(room, 2); gO = this.soften(gO, 1); tO = this.soften(tO, 2); this.room = room; this.near = n1;
     const E = this.edge = new Float32Array(M).fill(60), trap = this.trap = new Float32Array(M).fill(-6), tar = this.tar = new Float32Array(M).fill(-6);
     for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) {
       const n = n1[k]; if (n < 0) continue;
       const dx = -H + i * MAP_CELL - T.x[n], dz = -H + j * MAP_CELL - T.z[n], o = dz * T.tx[n] - dx * T.tz[n], al = dx * T.tx[n] + dz * T.tz[n], m = (n + (al > 0 ? 1 : N - 1)) % N, e = Math.max(Math.abs(o), Math.hypot(dx, dz) - ds) - T.w[n] / 2;
-      const y = lerp(lerp(this.road(T, n, o), this.road(T, m, o), clamp(Math.abs(al) / ds, 0, 1)), sy[k] / sw[k] - 0.05, smoothstep(2, 16, e)) - BED, fall = clamp(Math.abs(h[k] - y) * 2.8, 12, 52);
+      const bq = T.steep ? Math.abs(T.steep[n]) : 0, y = lerp(lerp(this.road(T, n, o), this.road(T, m, o), clamp(Math.abs(al) / ds, 0, 1)), sy[k] / sw[k] - 0.05, smoothstep(2 + 28 * bq, 16 + 55 * bq, e)) - BED, fall = clamp(Math.abs(h[k] - y) * 2.8, 12, 52);
+      // (beside a steeply banked corner the land keeps the road's edge further out, then goes to its own height over longer: on a steep fall at
+      // its edge the run-off's paint, laid on it, showed the ground's creases through it as teeth)
       h[k] = lerp(h[k], y, e < 2.5 ? 1 : smoothstep(-fall, 0, room[k])); E[k] = Math.min(60, e);
       trap[k] = Math.max(-6, Math.min(e - 4.5, gO[k] + 2.6)); tar[k] = Math.max(-6, Math.min(e + 2, gO[k] > tO[k] ? -6 : tO[k]));
     }

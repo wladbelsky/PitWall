@@ -4,8 +4,10 @@
 const FENCES = {
   build(scene, T) {
     const g = new THREE.Group(), rng = mulberry32(T.seed ^ 0xfe2ce), look = KERB_LOOKS[Math.floor(mulberry32(T.seed ^ 0x3b)() * KERB_LOOKS.length)]; scene.add(g);
-    for (const W of MAP.walls) this.wall(g, W, look, rng); KIT.open(); for (const p of MAP.posts) this.post(p); for (const m of MAP.marks) this.mark(m); KIT.mesh(g); KIT.open(); for (const s of MAP.spans) s.foot ? this.bridge(s, T, rng) : this.arch(s, T, rng); for (const s of MAP.screens) this.screen(s, rng); KIT.mesh(g); this.parks(g, rng);
+    for (const W of MAP.walls) this.wall(g, W, look, rng); KIT.open(); for (const p of MAP.posts) this.post(p); for (const m of MAP.marks) this.mark(m); for (const e of T.esc || []) for (const b of e.bol) this.block(b); KIT.mesh(g); KIT.open(); for (const s of MAP.spans) s.foot ? this.bridge(s, T, rng) : this.arch(s, T, rng); for (const s of MAP.screens) this.screen(s, rng); KIT.mesh(g); this.parks(g, rng);
   },
+  /* a block across an escape road (TRACKGEN.escapes), from its edge to past its middle, red and white: three of them gone round in turn */
+  block(b) { const K = KIT, [x, z, a] = b, y = groundH(x, z); K.turn(x, y - 0.05, z, a); for (let i = 0; i < 4; i++) K.box(0, 0, (i - 1.5) * 0.85, 1.3, 1.15, 0.84, i % 2 ? 0xf1efe8 : 0xd3271e); },
   wall(root, W, look, rng) {
     const n = W.n, Y = Float32Array.from({ length: n }, (_, m) => groundH(W.x[m], W.z[m])), ad = new Int8Array(n).fill(-1); W.y = Y;
     for (let m = 4; m < n - 4;) { const run = 2 * (3 + Math.floor(rng() * 9)), b = Math.floor(rng() * BRANDS.length), one = rng() < 0.45, p = W.kind[m] === WALL.fence ? 0 : W.net[m] ? 0.85 : 0.42; if (rng() < p) for (let k = 0; k < run && m + k < n - 3; k += 2) if (W.kind[m + k] !== WALL.tyres && W.kind[m + k + 1] !== WALL.tyres) ad[m + k] = one ? b : (b + k * 3) % BRANDS.length; m += run + 2 * Math.floor(rng() * 8); }

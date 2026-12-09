@@ -101,16 +101,24 @@ const SIM = {
     const sp2 = slicks && b > 0 ? this.spell(R) : null, stay = slicks && b > 0 && (!sp2 && WX[R.w.kind].rain <= 0.05 || !!sp2 && (sp2.since < lap * 1.2 * b && wet < 0.9 || sp2.left < lap * 3 * b));   // and the sky's rain over (only its easing off left): no wets for the wet it left
     if (fuel < Math.min(1.6, toGo * 1.02 + 0.1)) why.push('fuel'); if (tyre < 1.75 && tyre < left / lap + 2.3) why.push('tyres'); if (slicks ? wet > clamp(lerp(0.42, 0.26, st) + 0.16 * b, 0.12, 0.6) && wetW && !stay : !O.rain && (wet < dryAt || this.outlook(R, 0, dryAt + 0.08).dry < lap * 0.5)) why.push('weather'); if (c.hurt > 0.55) why.push('repair');
     if (c.crew.length > 1 && c.stint > STINT - lap * 1.2) why.push('driver'); if (R.must > c.stops && R.t - R.go > R.len * 0.62) why.push('rule');
+    /* (the user, 2026-12-09: under the safety car, 47 minutes from the end, ours came in twice running on tyres of 95 % — softs that last 18 laps
+       of the 18 left and the margin: a stop gave it softs again, as short, and the next yellow brought it in again. Tyres count only worn past
+       30 %, and a stop fits the softest that lasts to the flag. So with the rest: a stint past its half, a tank down by 40 %; a stint brought
+       in changes the driver — with a yellow every half hour cars came in at each, a driver of 20 minutes changed for nothing) */
     /* a stop it would have to make anyway, made while it is cheap: only if the fuel, the tyres or (with a driver to change) the stint will not last
        to the flag and the lap after it, with a margin the engineer's strategy sets (the user, 2026-12-07: five minutes from the end, the safety car
        out, half the field came in with fuel for eleven laps of four — the bound was a quarter of the race, not what was left; one driver's
        stint counted too, which never brings a car in) */
-    if (!why.length && cheap) { const soon = Math.min(fuel, tyre, c.crew.length > 1 ? (STINT - c.stint) / lap : 1e9); if (soon < left / lap + lerp(2.2, 1.2, st) && soon < Math.max(6, (R.len / lap) * 0.25) && left > lap * 3 || R.must > c.stops && R.t - R.go > R.len * 0.28) why.push('cheap'); }
+    if (!why.length && cheap) { const sS = c.crew.length > 1 && c.stint > STINT * 0.5 ? (STINT - c.stint) / lap : 1e9, soon = Math.min(fuel < 0.6 * FUEL.tank / (T.L * this.burn(c)) ? fuel : 1e9, c.wear > 0.3 ? tyre : 1e9, sS), need = soon < left / lap + lerp(2.2, 1.2, st) && soon < Math.max(6, (R.len / lap) * 0.25) && left > lap * 3; if (need || R.must > c.stops && R.t - R.go > R.len * 0.28) { why.push('cheap'); if (need && soon === sS) why.push('driver'); } }   // brought in by the stint: the driver is changed (it was not, and the next yellow brought it in again)
     if (!why.length) return null;
-    const dry = !wetW || stay, tyres = why.includes('tyres') || why.includes('weather') || why.includes('cheap') || c.wear > 0.45 || (c.tyre === 'W') === dry, t = !tyres ? null : dry ? (left > 3600 ? 'M' : left > 1500 ? 'S' : 'S') : 'W';
+    // the team's other car coming in this lap (the user, 2026-12-09: in long races both came in at once and the lane jammed): one this lap, the
+    // other the next — unless this one cannot wait (fuel or tyres for under a lap and a bit, a repair, slicks in a downpour)
+    const mate = R.cars.find(e => e !== c && e.team === c.team && !e.sc && !e.done && (e.mode === 'pit' && e.pit !== 3 || e.call && !e.call.park && !e.call.show));
+    if (mate && !why.includes('repair') && fuel > 1.2 && tyre > 1.2 && !(why.includes('weather') && slicks && wet > 0.5)) return null;
+    const dry = !wetW || stay, tyres = why.includes('tyres') || why.includes('weather') || why.includes('cheap') || c.wear > 0.45 || (c.tyre === 'W') === dry, t = !tyres ? null : dry ? (left > 3600 ? 'M' : ['S', 'M', 'H'].find(k => TYRE[k].km * 1000 / T.L / this.rub(R, { tyre: k, kit: c.kit }) >= left / lap + 1.2) || 'M') : 'W';
     // fuel to its flag, the slow lap after it and a third of a lap more (the user, 2026-12-09; it was the time left and a lap: past the end, none —
     // and the car came again every lap, 2026-12-05)
-    const kg = clamp(Math.min(go + T.L * 1.3, STINT * 1.15 / T.lap * T.L) * this.burn(c) * 1.04 + 2 - c.fuel, 0, FUEL.tank - c.fuel), swap = c.crew.length > 1 && (c.stint > STINT * 0.55 || why.includes('driver'));
+    const kg = clamp(Math.min(go + T.L * 1.3, STINT * 1.15 / T.lap * T.L) * this.burn(c) * 1.04 + 2 - c.fuel, 0, FUEL.tank - c.fuel), swap = c.crew.length > 1 && (c.stint > STINT * 0.55 || why.includes('driver') || c.stint > STINT * 0.3 && STINT - c.stint < left);   // a stint that will not last to the flag is ended at any stop past its first 30 % (else a stop for the rules, then one for the driver 8 minutes later)
     const cw = this.crew(R, c), slip = RACE.rnd(R) < 0.12 * (1 - cw.care) * (1 + cw.fat);   // a wheel nut that sticks: the crew's care, the more so tired
     return { why, tyre: t, fuel: kg, swap, slip, hold: 3 + Math.max(kg / (FUEL.rate * lerp(0.9, 1.1, cw.speed)), t ? 15 * lerp(1.3, 0.8, cw.speed) : 0, swap ? 10 : 0, c.hurt > 0.3 ? (12 + c.hurt * 14) * (sp.fix || 1) : 0) + (slip ? 3 + RACE.rnd(R) * 9 : 0) };
   },
@@ -148,7 +156,7 @@ const SIM = {
   /* ---- time away: lap by lap, without the screen ---- */
   ahead(R, secs) {
     const T = R.T, P = T.pit, dt = 2, rnd = () => RACE.rnd(R), L = T.L; if (R.flag === 'grid') { R.t = Math.max(R.t, R.go); R.flag = 'green'; for (const c of R.cars) { c.mode = 'race'; c.launch = null; } }   // a rolling start's safety car goes home just below
-    for (const c of R.all) if (c.mode === 'free' || c.mode === 'back') c.mode = 'race'; R.deb.length = 0;
+    for (const c of R.all) if (c.mode === 'free' || c.mode === 'back' || c.mode === 'esc') c.mode = 'race'; R.deb.length = 0;
     // the line is crossed in the pit lane: that lap counts too, else a leader who stops there never takes the flag (2026-12-05)
     // a car in the pit lane when the screen went: what is left of its stop is time lost, then it is out on the road
     for (const c of R.cars) if (c.mode === 'pit' && !(c.lost > 0)) { this.fixS(R, c); const ss = clamp(c.ss, P.a0, P.a1); c.at = c.p - (ss - P.a0); c.lost = Math.max(1, (P.a1 - ss) / 19 + (c.pit === 1 ? Math.max(0, c.hold - c.stop) : c.pit === 3 ? 1e9 : c.pit ? 0 : c.hold || 10)); }
@@ -199,7 +207,7 @@ const SIM = {
 
   /* ---- the race as plain data ---- */
   KEEP: ['p', 'o', 'v', 'u', 'D', 'h', 'lap', 'mode', 'rating', 'tid', 'tyre', 'wear', 'fuel', 'crew', 'dv', 'kit', 'dr', 'stint', 'stops', 'hurt', 'off', 'best', 'last', 'lapT', 'done', 'endT', 'call', 'pit', 'stop', 'hold', 'seen', 'form', 'launch', 'dirt'],
-  save(R) { const one = c => { const o = {}; for (const k of this.KEEP) if (c[k] !== undefined) o[k] = c[k]; if (o.dirt) o.dirt = o.dirt.map(q => q.map(v => Math.round(v * 1000) / 1000)); if (o.mode === 'free' || o.mode === 'back') o.mode = 'race'; return o; }; return { t: R.t, r: R.r, len: R.len, go: R.go, rolling: R.rolling || 0, darkT: R.darkT, flag: R.flag, scT: R.scT || 0, clearT: R.clearT, over: R.over, win: R.win, endT: R.endT, w: R.w, must: R.must, cars: R.cars.map(one), sc: Object.assign(one(R.sc), { out: R.sc.out, on: R.sc.on }) }; },
+  save(R) { const one = c => { const o = {}; for (const k of this.KEEP) if (c[k] !== undefined) o[k] = c[k]; if (o.dirt) o.dirt = o.dirt.map(q => q.map(v => Math.round(v * 1000) / 1000)); if (o.mode === 'free' || o.mode === 'back' || o.mode === 'esc') o.mode = 'race'; return o; }; return { t: R.t, r: R.r, len: R.len, go: R.go, rolling: R.rolling || 0, darkT: R.darkT, flag: R.flag, scT: R.scT || 0, clearT: R.clearT, over: R.over, win: R.win, endT: R.endT, w: R.w, must: R.must, cars: R.cars.map(one), sc: Object.assign(one(R.sc), { out: R.sc.out, on: R.sc.on }) }; },
   /* a rolling start's R.go is only a guess: its formation goes on after a load */
   load(R, D) { for (const k of ['t', 'r', 'len', 'go', 'rolling', 'darkT', 'flag', 'scT', 'clearT', 'over', 'win', 'endT', 'w', 'must']) R[k] = D[k]; D.cars.forEach((d, i) => Object.assign(R.cars[i], d)); Object.assign(R.sc, D.sc); if (R.flag === 'grid' && R.t > R.go && !R.rolling) R.flag = 'green'; for (const c of R.cars) if (c.mode === 'grid' && R.t > R.go) c.mode = 'race'; RACE.order(R); this.settle(R, true); if (R.test || R.sc.mode === 'pit' && !R.sc.out && R.sc.pit === 1) this.home(R); if (R.flag === 'green') RACE.clean(R); return R; },   // a save with a car out under green (SIM.ahead left it on the road): taken away   // a save where the safety car stands in the lane's way out (SIM.home); at the base it stays in
   valid: S => !!(S && S.v && S.track && S.team && (S.event || S.mode === 'base') && (S.race ? Array.isArray(S.race.cars) : true)),   // at the base before the first race there is no event yet

@@ -2,12 +2,13 @@
 /* ===== Who watches the race: the cameras =====
    tv   the broadcast (the user): cameras on posts round the track that turn with a car, a helicopter, the grid, the pits. It looks for
         what is worth seeing — a fight, a car about to spin (the race knows before it shows), the player's own — and cuts there.
-   heli the helicopter alone, from car to car as the broadcast would choose them.
+   heli the helicopter alone, from car to car as the broadcast would choose them, the nearer the likelier — flown from one to the next, never cut
+        (the user, 2026-12-09: the calm camera, not the broadcast's that keeps jumping).
    CFG.follow 'mine': both look at the player's cars only (any other while neither is running).
    car  behind the player's car: a camera of its own (the user: not one of the broadcast's), and the paint at the base.
    The whole track (over) and the two for looking about (fly, at) are in js/main.js. */
 const CAMS = {
-  posts: [], shot: null, aim: new V3(), off: new V3(), fly: new V3(), fov: 30, near: 1, sh: 400, far: 60, long: 0.5, rng: Math.random, last: -1, hot: 0, turn: 0, stage: null,   // stage: the place before the garage the paint is looked at in (ACTION.showcase)
+  posts: [], shot: null, from: null, aim: new V3(), off: new V3(), fov: 30, near: 1, sh: 400, far: 60, long: 0.5, rng: Math.random, last: -1, hot: 0, turn: 0, stage: null,   // stage: the place before the garage the paint is looked at in (ACTION.showcase)
   /* the paint at the base: the arrows turn the camera round the car an eighth at a time */
   spin(d) { this.turn += d * Math.PI / 4; }, R: 7.6,
   /* a lens is chosen for a wide screen: on one held upright the same shot shows nearly as much from side to side (a wider lens: what
@@ -27,6 +28,7 @@ const CAMS = {
   /* what a car is worth looking at */
   worth(v, n) {
     const c = v.c, R = ACTION.R; if (v.gone || c.mode === 'out' || c.sc && !this.scSeen(R, c) || this.only && !c.mine) return -9; let q = this.rng() * 1.3 + (26 - c.pos) * 0.035 + (c.mine ? 1.3 : 0) + (c.sc ? 1.2 : 0) - (n === this.last ? 1 : 0) + (MOMENTS.hot(R).get(c.i) || 0) * 0.8; if (c.err && c.err.k === 'spin' || c.mode === 'free') q += 7; if (c.mode === 'esc' || c.err && c.err.k === 'esc') q += 4; if (c.err) q += 1; if (c.att >= 0) q += 2; if (c.mode === 'pit') q += c.pit === 1 && c.stop < c.hold - 5 ? (c.mine ? 3 : 0.8) : -3;
+    const S = this.shot; if (CFG.cam === 'heli' && S && S.v && S.v !== v) q -= Math.hypot(v.x - S.v.x, v.z - S.v.z) / 500;   // the helicopter flies to the next car: one near is likelier
     if (c.mode === 'race' && R.t > R.go + 5) for (const e of R.cars) if (e !== c && e.mode === 'race') { const g = RACE.apart(R.T, c.s, e.s); if (g > 0 && g < 24) { q += 1.4 - g * 0.03; break; } } return q;
   },
   /* the safety car is looked at only on its way: sent out of its box and moving, or on the road with the field close behind it — not standing in
@@ -37,7 +39,13 @@ const CAMS = {
   cut() {
     const R = ACTION.R, L = R.T.L, A = CARS.list, heli = CFG.cam === 'heli'; this.only = this.mine(); let b = -1, bq = -99; A.forEach((v, n) => { const q = this.worth(v, n); if (q > bq) { bq = q; b = n; } }); const v = A[b], c = v.c, was = this.shot && this.shot.k; this.last = b;
     const hover = T => ({ k: 'heli', v, T, age: 0, a: this.rng() * TAU, w: (this.rng() - 0.5) * 0.12, r: lerp(26, 62, this.rng()), high: lerp(9, 30, this.rng()), f: lerp(12, 21, this.rng()) });
-    if (heli) { this.shot = hover(14 + this.rng() * 12); return; }   // the helicopter alone: longer, from car to car
+    if (heli) {   // the helicopter alone: longer, from car to car
+      /* flown there, not cut: the shot before goes on being flown while the camera passes from its place to the new one's, longer the further
+         (2.5 s, 9 at the most); a passage broken by another starts from where the camera is */
+      const o = this.shot, F = this.from; this.shot = hover(14 + this.rng() * 12); if (!o || !o.run || o.k !== 'heli' || !o.C) { this.from = null; return; }
+      const d = Math.hypot(v.x - o.v.x, v.z - o.v.z), P = camera.position; this.from = F && F.u < 1 ? { P: P.clone(), A: this.aim.clone(), tg: VIEW.tgt.clone(), f: 2 * P.distanceTo(VIEW.tgt) * Math.tan(this.fov / 2 * DEG) } : { S: o };
+      Object.assign(this.from, { u: 0, T: clamp(2.5 + d / 180, 2.5, 9), lift: Math.min(d * 0.3, 350), d }); this.shot.T += this.from.T; return;
+    }
     if (!R.rolling && (R.flag === 'grid' || R.t < R.go + 1)) { this.shot = { k: 'grid', v: this.only ? v : A[0], T: R.go + 2.6 - R.t, age: 0 }; return; }
     if (c.mode === 'pit' && c.pit === 1) { this.shot = { k: 'pit', v, T: 16, age: 0 }; return; }
     const busy = c.mode === 'free' || c.err && c.err.k === 'spin', from = busy ? 15 : 60, to = 95 + c.v * 1.7; let post = null, best = -9; for (const p of this.posts) { let g = p.s - c.s; if (g < -L / 2) g += L; if (g > L / 2) g -= L; if (g < from || g > to || this.shot && this.shot.post === p) continue; const q = g / to + this.rng() * 0.5; if (q > best && this.clear(p, v.x, v.y + 1, v.z)) { best = q; post = p; } }
@@ -49,24 +57,44 @@ const CAMS = {
     if (S.k === 'post' && S.age > 0.8) { S.lost = this.clear(S.post, S.v.x, S.v.y + 0.9, S.v.z) ? 0 : (S.lost || 0) + dt; if (S.lost > 0.3) return true; }   // it has gone out of sight
     if (S.k === 'post' && S.age > 3) { const g = RACE.apart(R.T, S.post.s, c.s); if (g > 75 && c.mode !== 'free' || c.mode === 'back' && S.age > 8) return true; }
     if (S.k === 'pit' && (c.mode !== 'pit' || c.pit === 2 && S.age > 3 && c.ss > RACE.box(R, c) + 18)) return true;
-    if (S.age > 2.5 && S.v.c.mode !== 'free') for (const v of CARS.list) if (v !== S.v && v.c && (!this.only || v.c.mine) && (v.c.err && v.c.err.k === 'spin' || v.c.mode === 'free' && v.c.v > 12) && R.t > this.hot) { this.hot = R.t + 9; return true; }
+    if (S.age > 2.5 && S.v.c.mode !== 'free') for (const v of CARS.list) if (v !== S.v && v.c && (!this.only || v.c.mine) && (v.c.err && v.c.err.k === 'spin' || v.c.mode === 'free' && v.c.v > 12) && R.t > this.hot && (CFG.cam !== 'heli' || Math.hypot(v.x - S.v.x, v.z - S.v.z) < 600)) { this.hot = R.t + 9; return true; }
     return this.mine() !== !!this.only;   // "only your cars" asked for, or one of them back on the road
+  },
+  /* a shot's following of its car: its height eased, how fast the car turns, the heading behind a spring — the sharper the car turns the softer, so a
+     chicane's flicks are smoothed out and the camera starts and stops turning gently (the user, 2026-12-08: it swung with every one); held within
+     ~0.6 rad of the car's. True the first time */
+  track(S, dt) {
+    const N = !S.run, v = S.v, c = v.c, k = r => N ? 1 : 1 - Math.exp(-dt * r); S.run = true; S.y = N ? v.y : lerp(S.y, v.y, k(7)); if (!N && dt > 0) S.yr = lerp(S.yr || 0, Math.abs(angleWrap(v.a - (S.pa === undefined ? v.a : S.pa))) / dt, k(4)); S.pa = v.a;
+    const eh = angleWrap(v.a - S.h), nw = clamp((1.3 - camera.aspect) / 0.7, 0, 1), hw = c.mode === 'free' ? 0.7 : lerp(3.4, lerp(1.5, 3, nw), smoothstep(0.08, 0.45, S.yr || 0)) + lerp(4, 6, nw) * smoothstep(0.35 * (1 - 0.6 * nw), 0.7 * (1 - 0.6 * nw), Math.abs(eh)), hd = Math.min(dt, 0.05);
+    if (N) { S.h = v.a; S.hv = 0; } else { S.hv = (S.hv || 0) + (hw * hw * eh - 2 * hw * (S.hv || 0)) * hd; S.h += S.hv * hd; } return N;
+  },
+  /* the helicopter's place (`C`), where it looks (`A`, the car `tg`) and its lens (`fv`) for a shot — each shot keeps its own, so two can be flown
+     at once: the passage from one car to the next */
+  hpose(S, dt, N) {
+    const T = ACTION.R.T, v = S.v, c = v.c, k = r => N ? 1 : 1 - Math.exp(-dt * r), P = T.pit, pits = c.ss > P.a0 - 60 && c.ss < P.a1 + 40, j = (c.k + 1) % T.N, u = c.s / T.ds - c.k, ta = Math.atan2(lerp(T.tz[c.k], T.tz[j], u), lerp(T.tx[c.k], T.tx[j], u));
+    S.a += S.w * dt; S.q = N ? ta : S.q + angleWrap(ta - S.q) * k(0.8); const a = S.q + Math.PI + (pits ? 0.12 : 1.3) * Math.sin(S.a), x = v.x + Math.cos(a) * S.r, z = v.z + Math.sin(a) * S.r;
+    const tg = S.tg || (S.tg = new V3()), Q = S.Q || (S.Q = new V3()), O = S.O || (S.O = new V3()), C = S.C || (S.C = new V3()), A = S.A || (S.A = new V3()); tg.set(v.x, S.y + 0.7, v.z);
+    const y = Math.max(S.y + S.high, groundH(x, z) + lerp(8, 27, smoothstep(6, -3, MAP.sample(MAP.wallRoom, x, z))), pits ? S.y + 12 : 0) - tg.y; Q.set(N ? x - tg.x : lerp(Q.x, x - tg.x, k(1.6)), N ? y : lerp(Q.y, y, k(0.9)), N ? z - tg.z : lerp(Q.z, z - tg.z, k(1.6))); C.copy(tg).add(Q);
+    const m = c.mode === 'race' ? 5 : 0; O.set(N ? Math.cos(S.h) * m : lerp(O.x, Math.cos(S.h) * m, k(3)), 0, N ? Math.sin(S.h) * m : lerp(O.z, Math.sin(S.h) * m, k(3))); A.copy(tg).add(O); S.fv = clamp(2 * Math.atan(S.f / 2 / C.distanceTo(tg)) / DEG, 12, 40);
   },
   /* A camera holds on to its car itself; only how far beside it it looks, and how far from it it flies, changes softly. (Easing the place it looks at
      instead lags behind by speed × time: at every blow, and with every uneven frame, the car then jumps about in the picture.) */
   update(dt) {
     const R = ACTION.R, T = R.T, cam = camera, t = VIEW.tgt, p = cam.position; let S = this.shot;
     if (CFG.cam === 'car') { const m = ACTION.shown(R), v = m ? CARS.list[m.i] : CARS.list[0]; if (!S || S.k !== 'own') this.shot = { k: 'own', v, age: 0 }; else if (S.v !== v) { if (this.stage) S.v = v; else this.shot = { k: 'own', v, age: 0 }; } } else if (!S || this.over(S, dt)) this.cut();   // the paint's other car: the camera stays where it is (this.stage)
-    S = this.shot; const N = !S.run, v = S.v, c = v.c, k = r => N ? 1 : 1 - Math.exp(-dt * r), O = this.off, Q = this.fly; S.run = true; S.y = N ? v.y : lerp(S.y, v.y, k(7)); if (!N && dt > 0) S.yr = lerp(S.yr || 0, Math.abs(angleWrap(v.a - (S.pa === undefined ? v.a : S.pa))) / dt, k(4)); S.pa = v.a; const eh = angleWrap(v.a - S.h), nw = clamp((1.3 - camera.aspect) / 0.7, 0, 1), hw = c.mode === 'free' ? 0.7 : lerp(3.4, lerp(1.5, 3, nw), smoothstep(0.08, 0.45, S.yr || 0)) + lerp(4, 6, nw) * smoothstep(0.35 * (1 - 0.6 * nw), 0.7 * (1 - 0.6 * nw), Math.abs(eh)), hd = Math.min(dt, 0.05);
-    if (N) { S.h = v.a; S.hv = 0; } else { S.hv = (S.hv || 0) + (hw * hw * eh - 2 * hw * (S.hv || 0)) * hd; S.h += S.hv * hd; }   /* the heading behind a spring: the sharper the car turns the softer, so a chicane's flicks are smoothed out and the camera starts and stops turning gently (the user, 2026-12-08: it swung with every one); held within ~0.6 rad of the car's */ t.set(v.x, S.y + 0.7, v.z); let fov = 34, near = 1;
+    S = this.shot; const v = S.v, c = v.c, N = this.track(S, dt), k = r => N ? 1 : 1 - Math.exp(-dt * r), O = this.off, heli = CFG.cam === 'heli'; t.set(v.x, S.y + 0.7, v.z); let fov = 34, near = 1;
     // the paint's place, taken from the car the first time it stands there (RACE.show): kept while one car leaves it and the other comes in
     if (S.k === 'own' && !this.stage && GAME.mode === 'base' && typeof PADDOCK !== 'undefined' && PADDOCK.aside && c.call && c.call.show && c.pit === 3) this.stage = { x: v.x, y: v.y, z: v.z, a: v.a, k: c.k, o: c.o };
     const paint = S.k === 'own' && !!this.stage;
     const ahead = m => { O.x = lerp(O.x, Math.cos(S.h) * m, k(3)); O.y = 0; O.z = lerp(O.z, Math.sin(S.h) * m, k(3)); this.aim.copy(t).add(O); };
     if (S.k === 'post') { p.set(S.post.x, S.post.y, S.post.z); ahead(c.mode === 'race' ? 1.6 : 0); const d = p.distanceTo(t); fov = clamp(2 * Math.atan(lerp(8, 13, smoothstep(40, 200, d)) / 2 / Math.max(d, 4)) / DEG, 4.5, 46); near = 0.8; }
     else if (S.k === 'heli') {
-      const P = T.pit, pits = c.ss > P.a0 - 60 && c.ss < P.a1 + 40, j = (c.k + 1) % T.N, u = c.s / T.ds - c.k, ta = Math.atan2(lerp(T.tz[c.k], T.tz[j], u), lerp(T.tx[c.k], T.tx[j], u)); S.a += S.w * dt; S.q = N ? ta : S.q + angleWrap(ta - S.q) * k(0.8); const a = S.q + Math.PI + (pits ? 0.12 : 1.3) * Math.sin(S.a), x = v.x + Math.cos(a) * S.r, z = v.z + Math.sin(a) * S.r;
-      const y = Math.max(S.y + S.high, groundH(x, z) + lerp(8, 27, smoothstep(6, -3, MAP.sample(MAP.wallRoom, x, z))), pits ? S.y + 12 : 0) - t.y; Q.set(N ? x - t.x : lerp(Q.x, x - t.x, k(1.6)), N ? y : lerp(Q.y, y, k(0.9)), N ? z - t.z : lerp(Q.z, z - t.z, k(1.6))); p.copy(t).add(Q); ahead(c.mode === 'race' ? 5 : 0); fov = clamp(2 * Math.atan(S.f / 2 / p.distanceTo(t)) / DEG, 12, 40); near = 2;
+      this.hpose(S, dt, N); const F = this.from; p.copy(S.C); this.aim.copy(S.A); t.copy(S.tg); fov = S.fv; near = 2;
+      if (F && F.u < 1 && heli) {   // the passage from the car before: both shots flown, the camera between them on a smootherstep, raised and widened midway
+        F.u = Math.min(1, F.u + dt / F.T); const u = F.u, e = u * u * u * (u * (6 * u - 15) + 10), b = Math.sin(Math.PI * e); if (F.S) { this.track(F.S, dt); this.hpose(F.S, dt, false); }
+        const P0 = F.S ? F.S.C : F.P, A0 = F.S ? F.S.A : F.A, t0 = F.S ? F.S.tg : F.tg, f0 = F.S ? F.S.f : F.f; p.lerpVectors(P0, S.C, e); p.y = Math.max(p.y + b * F.lift, groundH(p.x, p.z) + 10); this.aim.lerpVectors(A0, S.A, e); t.lerpVectors(t0, S.tg, e);
+        fov = clamp(2 * Math.atan((lerp(f0, S.f, e) + b * Math.min(F.d, 600) * 0.35) / 2 / p.distanceTo(t)) / DEG, 12, 40 + 10 * b);
+      } else this.from = null;
     } else if (S.k === 'grid') { const u = Math.min(1, S.age / Math.max(S.T, 1)); pt(lerp(1.5, 3.4, u), lerp(-2.5, 1.5, u), lerp(1.1, 5.4, u), p); pt(-42, 0, 1.2, this.aim); fov = lerp(46, 34, u); near = 0.6; }
     else if (S.k === 'pit') { const b = RACE.box(R, c); pt(b + 8, T.pit.side * (T.w[MAP.si(T, b)] / 2 + 5.8), 2.7, p); this.aim.copy(t); fov = 33; near = 0.4; }
     else if (paint) {   // the paint at the base: round the car before its garage (RACE.show), a front three-quarter first, from the lane; round its place, whichever car stands there

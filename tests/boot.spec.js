@@ -184,6 +184,16 @@ test('the camera behind the car turns smoothly', async ({ wp }) => {
   expect(r.acc95, JSON.stringify(r)).toBeLessThan(0.3); expect(r.accMax).toBeLessThan(0.8); expect(r.lag).toBeLessThan(0.65);
 });
 
+/* the helicopter flies from car to car, never cuts (the user, 2026-12-09: its is the calm camera, the broadcast's keeps jumping): over three
+   minutes several cars followed, the camera's place never jumps (a cut moved it 50–300 m in a frame) and its view turns gently */
+test('the helicopter flies from car to car', async ({ wp }) => {
+  test.setTimeout(300000); await wp.boot({ query: '?seed=5&mins=30&cam=heli&hud=0&labels=0&t=120&q=low' }); await wp.sim(0.5);
+  const r = await wp.run(() => { const d = new V3(), d0 = new V3(), P0 = new V3(), dt = 1 / 30, cars = new Set(), J = [], W = []; let pass = 0;
+    for (let i = 0; i < 30 * 180; i++) { step(dt); placeCamera(dt); camera.updateMatrixWorld(); camera.getWorldDirection(d); if (i) { J.push(camera.position.distanceTo(P0)); W.push(d.angleTo(d0)); } P0.copy(camera.position); d0.copy(d); cars.add(CAMS.shot.v.c.i); if (CAMS.from) pass++; }
+    J.sort((a, b) => a - b); W.sort((a, b) => a - b); return { cars: cars.size, pass: +(pass / 30).toFixed(1), jump: +J[J.length - 1].toFixed(2), jump99: +J[Math.floor(J.length * 0.99)].toFixed(2), turn: +W[W.length - 1].toFixed(3), turn99: +W[Math.floor(W.length * 0.99)].toFixed(3) }; });
+  console.log('HELI', JSON.stringify(r)); expect(r.cars, JSON.stringify(r)).toBeGreaterThanOrEqual(4); expect(r.pass).toBeGreaterThan(5); expect(r.jump).toBeLessThan(25); expect(r.turn).toBeLessThan(0.2);
+});
+
 /* every shader is made before the splash goes (the user, 2026-12-09: the wallpaper hung once or twice just after it came up): 20 were made by
    the first frame (the shadows', the bloom's, the output's) and a few more every few seconds after it (what was hidden or out of the first
    view: a house's near grain, the near crowd, the garages' things, the run-off's paint, the water). Thirty seconds of a city's night, none */

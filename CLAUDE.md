@@ -369,7 +369,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=149`.
+  (WE's CEF caches aggressively). Current: `v=150`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.
@@ -386,6 +386,6 @@ Commits and pushes only when asked (the first commit was part of the approved pl
   worth it (asked by the user, measured). What helps: drawing the nearest first (`TERRAIN.gather`), cheaper shaders far away, a lower resolution.
   A race seen by the director (2026-12-05): 24–28 ms in the desert, 60–66 in the city; cars 8 of them, moving shadows 7.
   There is no quality setting yet (stage 13: presets and targets). In a hidden Browser pane nothing animates: step and render by hand, then `queue.onSubmittedWorkDone()`.
-- No geometry per spawn: pools. Shaders are warmed up under the splash. Shadow maps are redrawn only when the view moved (`SHADOW_T`).
+- No geometry per spawn: pools. Shaders are warmed up under the splash (`warm`, js/main.js; the user, 2026-12-09: the wallpaper hung once or twice just after it came up): everything hidden shown, instanced meshes with none drawn given one, frustum culling off — `compileAsync` skips what the first view does not see — and the hidden things hidden again only after it is done (they were hidden as the call returned, before it got to them); then one whole frame is drawn, which alone makes the shadows' depth shaders, the bloom, the lens and the output. Before: 20 shaders made by the first frame and more every few seconds after; now none (`tests/boot.spec.js`). Shadow maps are redrawn only when the view moved (`SHADOW_T`).
 - Later, as in Motherbase: a new field in the saved state = a new version and a migration; a cost or a duration is never a bare
   number where it is used; no scrolling and no keyboard in Wallpaper Engine.

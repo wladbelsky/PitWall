@@ -183,3 +183,13 @@ test('the camera behind the car turns smoothly', async ({ wp }) => {
     return { acc95: acc[Math.floor(acc.length * 0.95)], accMax: acc[Math.floor(acc.length * 0.999)], lag }; });
   expect(r.acc95, JSON.stringify(r)).toBeLessThan(0.3); expect(r.accMax).toBeLessThan(0.8); expect(r.lag).toBeLessThan(0.65);
 });
+
+/* every shader is made before the splash goes (the user, 2026-12-09: the wallpaper hung once or twice just after it came up): 20 were made by
+   the first frame (the shadows', the bloom's, the output's) and a few more every few seconds after it (what was hidden or out of the first
+   view: a house's near grain, the near crowd, the garages' things, the run-off's paint, the water). Thirty seconds of a city's night, none */
+test('no shader is made after the start', async ({ wp }) => {
+  test.setTimeout(300000); await wp.page.setViewportSize({ width: 640, height: 360 }); await wp.boot({ query: '?seed=12&biome=city&mins=12&cam=tv&hud=1&hour=22' });
+  await wp.run(() => { const P = renderer._pipelines, f = P.getForRender.bind(P); window.__late = []; P.getForRender = (e, t) => { const n0 = P.programs.vertex.size + P.programs.fragment.size, r = f(e, t); if (P.programs.vertex.size + P.programs.fragment.size > n0) __late.push(`${e.material && e.material.type} ${Object.keys(e.object.geometry ? e.object.geometry.attributes : {}).join(',')} t ${T.toFixed(0)}`); return r; }; });
+  for (let i = 0; i < 30; i++) { await wp.sim(1); await wp.run(() => __t.render()); }
+  expect(await wp.run(() => __late)).toEqual([]);
+});

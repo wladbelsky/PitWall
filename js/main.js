@@ -55,7 +55,12 @@ function init() {
   renderer.init().then(warm).catch(e => console.warn('shader warm-up', e)).then(() => { shadersReady = true; renderer.setAnimationLoop(frame); });
 }
 /* every shader is made under the splash, also those of what is not seen yet: a cut must not stutter */
-function warm() { const H = []; scene.traverse(o => { if (!o.visible) { H.push(o); o.visible = true; } }); try { return PIPE.scene.compileAsync(renderer); } finally { for (const o of H) o.visible = false; } }
+/* every shader before the splash goes (the user, 2026-12-09: the wallpaper hung once or twice just after it came up): what is hidden is shown
+   while it compiles (the other grain of a house, the near crowd, the garages' things), and an instanced mesh with none drawn yet shows one
+   (the pit crews: their shadow's shader); then one whole frame is drawn — the shadows' depth shaders, the bloom, the lens and the output
+   are only made by drawing. The things were hidden again before the compile got to them (it went on after the call returned) */
+async function warm() { const H = [], C = [], F = []; scene.traverse(o => { if (!o.visible) { H.push(o); o.visible = true; } if (o.isInstancedMesh && o.count === 0) { C.push(o); o.count = 1; } if (o.frustumCulled) { F.push(o); o.frustumCulled = false; } });   // (behind the camera too: the compile skips what it does not see)
+  try { await PIPE.scene.compileAsync(renderer); placeCamera(0); paint(); } finally { for (const o of H) o.visible = false; for (const o of C) o.count = 0; for (const o of F) o.frustumCulled = true; } }
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); VIEW.fit = VIEW.shT = 0; VIEW.shift = -1; placeCamera(0); }
 
 /* ---- the camera ---- */

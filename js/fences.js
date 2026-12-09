@@ -42,7 +42,16 @@ const FENCES = {
     else if (p.no) K.poster([pu + 0.11, 1.35, pv - 0.36], [pu + 0.11, 1.35, pv + 0.36], 0.72, d, K.MARK.no(Math.min(30, p.no)), true);
     if (p.kind !== 1) { K.beam([pu, -0.4, pv], [pu, 3.2, pv], 0.1, 0x2a2d31); K.box(pu, ph, pv, 0.18, 1, 1, 0x17191d); }
   },
-  mark(m) { const K = KIT, y = groundH(m.x, m.z); K.turn(m.x, y, m.z, m.a); const d = [-Math.cos(m.a), -Math.sin(m.a)]; K.beam([0.06, -0.3, 0], [0.06, 0.7, 0], 0.1, 0x9aa2a6); K.box(0.06, 0.6, 0, 0.08, 1.04, 1.04, 0x17191d); K.poster([0, 0.62, -0.5], [0, 0.62, 0.5], 1, d, K.MARK[m.m], true); },
+  mark(m) {
+    // the circuit's kind of board (VENUE.boards `st`): black or white; square, wide on two posts, or wide standing on the ground — a block 0.4 m deep on a plinth
+    const K = KIT, y = groundH(m.x, m.z), st = m.st || 0, wide = !!(st & 6), W = wide ? 1.6 : 1, Hb = wide ? 0.8 : 1, col = st & 1 ? 0xe6e8ea : 0x17191d, cell = K.MARK.at(m.m, st), span = wide ? 2 : true; K.turn(m.x, y, m.z, m.a); const d = [-Math.cos(m.a), -Math.sin(m.a)];
+    if (!m.hang && st >> 1 === 2) { K.box(0.22, -0.3, 0, 0.62, 0.45, W + 0.2, 0x6d7378); K.box(0.22, 0.1, 0, 0.4, Hb + 0.12, W + 0.04, col); K.poster([0, 0.17, -W / 2], [0, 0.17, W / 2], Hb, d, cell, span); return; }
+    if (!m.hang) { for (const z of wide ? [-0.55, 0.55] : [0]) K.beam([0.06, -0.3, z], [0.06, 0.7, z], 0.1, 0x9aa2a6); K.box(0.06, 0.6, 0, 0.08, Hb + 0.04, W + 0.04, col); K.poster([0, 0.62, -W / 2], [0, 0.62, W / 2], Hb, d, cell, span); return; }
+    /* hung from a pole behind the barrier (VENUE.boards): an arm of two chords and their diagonals over the catch fence (3.95 m), the board under its end */
+    const s = m.sg || 1, L = m.hang * s, H = 5.1, B = H - 0.55, g = groundH(m.x - Math.sin(m.a) * L, m.z + Math.cos(m.a) * L) - y, c = 0x8e969b, e = -(W / 2 - 0.05) * s, n = Math.max(2, Math.round(Math.abs(L - e) / 1.1)), b0 = B - 0.32 - Hb - 0.04;
+    K.beam([0.06, g - 0.3, L], [0.06, H + 0.3, L], 0.13, c); K.beam([0.06, H, L], [0.06, H, e], 0.06, c); K.beam([0.06, B, L], [0.06, B, e], 0.06, c); for (let k = 0; k < n; k++) K.beam([0.06, k % 2 ? H : B, lerp(L, e, k / n)], [0.06, k % 2 ? B : H, lerp(L, e, (k + 1) / n)], 0.04, c);
+    for (const z of [-W / 2 + 0.1, W / 2 - 0.1]) K.beam([0.06, B, z], [0.06, B - 0.32, z], 0.035, c); K.box(0.06, b0, 0, 0.08, Hb + 0.04, W + 0.04, col); K.poster([0, b0 + 0.02, -W / 2], [0, b0 + 0.02, W / 2], Hb, d, cell, span);
+  },
   /* a frame from one end of a span to the other: u across the track, v the way the race runs */
   over(s, T) { const [ax, az] = s.a, [bx, bz] = s.b, L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L; let vx = -uz, vz = ux; if (vx * T.tx[s.i] + vz * T.tz[s.i] < 0) { vx = -vx; vz = -vz; } KIT.frame(ax, s.y, az, ux, uz, vx, vz); return { L, fwd: [vx, vz], back: [-vx, -vz] }; },
   bridge(s, T, rng) {

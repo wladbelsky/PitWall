@@ -39,8 +39,11 @@ const KIT = {
     for (const s of [-1, 1]) for (const h of [0, t]) this.beam(X(0, h, s), X(n, h, s), d, col); for (let i = 0; i < n; i++) { for (const s of [-1, 1]) this.beam(X(i, i % 2 ? t : 0, s), X(i + 1, i % 2 ? 0 : t, s), d * 0.6, col); this.beam(X(i, t, -1), X(i, t, 1), d * 0.6, col); }
   },
   /* a company's board, or one of the small signs (KIT.MARK); P: bottom left, bottom right, top right, top left as it is read */
-  sign(P, cell, small) { const [a, b, c, d] = small ? [(cell % 16) / 16, 1 - (13 + (cell >> 4)) / 16, (cell % 16 + 1) / 16, 1 - (12 + (cell >> 4)) / 16] : this.board(cell), e = 0.002; this.face(P, 0xffffff, KIND.sign, [[a + e, b + e], [c - e, b + e], [c - e, d - e], [a + e, d - e]]); },
-  MARK: { no: n => n - 1, 200: 32, 150: 33, 100: 34, 50: 35, right: 36, left: 37, check: 38, P: 39, SC: 40 },
+  sign(P, cell, small) { const w = small === 2 ? 2 : 1, [a, b, c, d] = small ? [(cell % 16) / 16, 1 - (13 + (cell >> 4)) / 16, (cell % 16 + w) / 16, 1 - (12 + (cell >> 4)) / 16] : this.board(cell), e = 0.002; this.face(P, 0xffffff, KIND.sign, [[a + e, b + e], [c - e, b + e], [c - e, d - e], [a + e, d - e]]); },
+  MARK: { no: n => n - 1, 200: 32, 150: 33, 100: 34, 50: 35, right: 36, left: 37, check: 38, P: 39, SC: 40,
+    // a countdown board of a circuit's kind (st: 1 white with black digits; st >> 1 the shape — 0 square, 1 wide on posts, 2 wide on the ground — a wide
+    // one two cells, 2 : 1): black square 32–35, white square 41–44, black wide 48–55, white wide 56–63
+    at: (m, st) => { const i = [200, 150, 100, 50].indexOf(m); return st & 6 ? 48 + (st & 1) * 8 + 2 * i : st & 1 ? 41 + i : 32 + i; } },
   /* the geometry put together → a mesh (or just the geometry) */
   geo(b = this.b) { const g = new THREE.BufferGeometry(); for (const [n, a, m] of [['position', b.pos, 3], ['normal', b.nor, 3], ['color', b.col, 3], ['kit', b.kit, 4]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, m)); g.computeBoundingSphere(); return g; },
   mesh(root, o = {}) { if (!this.b.pos.length) return null; const m = new THREE.Mesh(this.geo(), o.mat || this.mat()); m.castShadow = o.shadow !== false; m.receiveShadow = true; root.add(m); return m; },
@@ -56,6 +59,8 @@ const KIT = {
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const cell = (k, f) => { g.save(); g.translate((k % 16) * 128, 1536 + (k >> 4) * 128); f(); g.restore(); }, text = (t, bg, fg, s) => { g.fillStyle = bg; g.fillRect(0, 0, 128, 128); g.fillStyle = fg; g.font = F[0].replace('%', s); g.fillText(t, 64, 70); };
     for (let n = 1; n <= 30; n++) cell(n - 1, () => text(n, '#f4f6f8', '#14161a', n > 9 ? 76 : 92)); for (const [n, s] of [[200, 54], [150, 54], [100, 54], [50, 72]]) cell(this.MARK[n], () => text(n, '#14161a', '#f4f6f8', s));
+    const rim = (w, c) => { g.strokeStyle = c; g.lineWidth = 6; g.strokeRect(5, 5, w - 10, 118); };   // the white countdown boards edged in black; the wide ones two cells
+    [200, 150, 100, 50].forEach((n, i) => { cell(this.MARK.at(n, 1), () => { text(n, '#f4f6f8', '#14161a', n === 50 ? 72 : 54); rim(128, '#14161a'); }); for (const st of [2, 3]) cell(this.MARK.at(n, st), () => { const [bg, fg] = st & 1 ? ['#f4f6f8', '#14161a'] : ['#14161a', '#f4f6f8']; g.fillStyle = bg; g.fillRect(0, 0, 256, 128); g.fillStyle = fg; g.font = F[0].replace('%', 92); g.fillText(n, 128, 72); if (st & 1) rim(256, fg); }); });
     for (const [k, d] of [[36, 1], [37, -1]]) cell(k, () => { g.fillStyle = '#c8201c'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#fff'; g.lineWidth = 26; g.beginPath(); for (const o of [-26, 26]) { g.moveTo(64 - d * 22 + o, 10); g.lineTo(64 + d * 22 + o, 64); g.lineTo(64 - d * 22 + o, 118); } g.stroke(); });
     cell(38, () => { for (let i = 0; i < 64; i++) { g.fillStyle = (i + (i >> 3)) % 2 ? '#14161a' : '#f4f6f8'; g.fillRect((i % 8) * 16, (i >> 3) * 16, 16, 16); } }); cell(39, () => text('P', '#1f5fb8', '#fff', 92)); cell(40, () => { text('SC', '#f4f6f8', '#14161a', 74); g.strokeStyle = '#14161a'; g.lineWidth = 7; g.strokeRect(8, 8, 112, 112); });   // the safety car's board (MARSH)
     const t = this.tex = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;

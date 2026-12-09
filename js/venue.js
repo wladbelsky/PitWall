@@ -120,10 +120,16 @@ Object.assign(MAP, {
   onEsc(T, x, z) { for (const E of T.esc || []) for (let q = 0; q < E.x.length; q++) if (Math.hypot(E.x[q] - x, E.z[q] - z) < E.w / 2 + 1.5) return true; return false; },
   /* countdown boards before the braking zones */
   boards(T) {
-    const { N, ds } = T; this.marks = []; for (const c of T.corners) {
+    const { N, ds } = T, r = mulberry32(T.seed ^ 0xb0a7), st = (r() < 0.5 ? 1 : 0) | Math.floor(r() * 3) << 1; this.marks = []; for (const c of T.corners) {   // st: the circuit's one kind of board (the user, 2026-12-09) — black or white; square, wide on posts, wide on the ground (KIT.MARK.at)
       if (c.va - c.v < 16) continue; const sg = -Math.sign(c.ang); let b = 0; for (let k = 0; k < 260 / ds; k++) { const i = (c.ia - k + N) % N; if (T.brk[i] > 0.25) b = k; } const i0 = c.ia - b + Math.round(8 / ds);   // where they brake
-      for (const m of [200, 150, 100, 50]) { const i = ((i0 + Math.round((60 - m) / ds)) % N + N) % N; if (m === 200 && c.va < 62) continue; let o = sg * (T.w[i] / 2 + Math.min(4.6, this.run(T, i, sg) - 1)); for (let k = 0; k < 16 && this.onEsc(T, T.x[i] - T.tz[i] * o, T.z[i] + T.tx[i] * o); k++) o += sg;   // past an escape road, not on it (the user saw a board stand on one where it joins the track)
-        this.marks.push({ m, x: T.x[i] - T.tz[i] * o, z: T.z[i] + T.tx[i] * o, a: Math.atan2(T.tz[i], T.tx[i]) }); }
+      for (const m of [200, 150, 100, 50]) {
+        const i = ((i0 + Math.round((60 - m) / ds)) % N + N) % N; if (m === 200 && c.va < 62) continue; const at = q => [T.x[i] - T.tz[i] * sg * q, T.z[i] + T.tx[i] * sg * q], h = T.w[i] / 2, run = this.run(T, i, sg); let q = h + Math.min(4.6, run - 1), hang = 0;
+        /* hung from a pole behind the barrier where one would stand cramped between the road and the barrier (run-off under 5.5 m: the street circuits'
+           3.7–5) or on an escape road (the user, 2026-12-09): an arm over the barrier, the board over the run-off past the kerb, 1.5 to 15 m out */
+        if (run < 5.5 || this.onEsc(T, ...at(q))) { let b = h; while (b < h + 40 && this.sample(this.wallRoom, ...at(b)) > -WALL_OUT) b += 0.5; const qs = Math.max(h - 0.8, Math.min(h + (T.kerbW ? T.kerbW[sg > 0 ? 1 : 0][i] : 0) + 1, b - 1)), L = b + 0.9 - qs; if (L >= 1.5 && L <= 15) { q = qs; hang = L; } }
+        if (!hang) for (let k = 0; k < 16 && this.onEsc(T, ...at(q)); k++) q += 1;   // past an escape road, not on it (the user saw a board stand on one where it joins the track)
+        const [x, z] = at(q); this.marks.push({ m, x, z, a: Math.atan2(T.tz[i], T.tx[i]), hang, sg, st });
+      }
     }
   },
 

@@ -308,3 +308,13 @@ test('a driver is put in the other car, and the cars keep a driver each', () => 
   const c = Object.assign(JSON.parse(JSON.stringify(b)), { id: 9999, seat: -1, fat: 0 }); t.staff.push(c); const one = D().find(p => p.seat === 1);
   PEOPLE.seat(t, one.id); expect(one.seat).toBe(-1); expect(c.seat).toBe(1); for (const k of [0, 1]) expect(seats()).toContain(k);
 });
+
+/* time away worked out (SIM.ahead): a car that goes out stands off the road, and is taken away when the yellow ends, as on the screen (the user,
+   2026-12-09: after the wallpaper came back a car stood on the racing line under green, unseen by everybody, and was hit). Mistakes made common */
+test('after time away no car out is left on the road', () => {
+  test.setTimeout(60000); const k0 = RACE.K.spin; RACE.K.spin = k0 * 40; let outs = 0, bad = [];
+  try { for (const seed of [5, 14, 21]) { const T = track(seed), R = race(T, seed, { mins: 120 }); while (R.t < 120) RACE.step(R);
+    for (let n = 0; n < 12; n++) { SIM.ahead(R, 300); for (const c of R.cars) if (c.mode === 'out') { outs++; if (R.flag === 'green' || Math.abs(c.o) < RACE.at(T, T.w, c.s) / 2 + 2) bad.push([seed, n, R.flag, +c.o.toFixed(1)]); } }
+    const D = SIM.save(R), R2 = race(T, seed, { mins: 120 }); SIM.load(R2, D); if (R2.flag === 'green' && R2.cars.some(c => c.mode === 'out')) bad.push([seed, 'load']); } } finally { RACE.K.spin = k0; }
+  expect(bad).toEqual([]); expect(outs).toBeGreaterThan(0);
+});

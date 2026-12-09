@@ -202,3 +202,11 @@ test('the camera behind the car keeps closer on a portrait screen', async ({ wp 
     const cy = Y.slice(1).map((y, i) => angleWrap(y - Y[i]) / dt), acc = cy.slice(1).map((w, i) => Math.abs(w - cy[i]) / dt).sort((a, b) => a - b); return { lag: Math.max(...L), acc95: acc[Math.floor(acc.length * 0.95)], aspect: camera.aspect }; });
   expect(r.aspect, JSON.stringify(r)).toBeLessThan(0.6); expect(r.lag).toBeLessThan(0.3); expect(r.acc95).toBeLessThan(0.4);
 });
+
+/* the grid waits for the picture (the user, 2026-12-09: the splash went and the race had started): a short gap before the start (the page loaded
+   again, its shaders made) is not run through; time away is */
+test('a race not started yet waits through a short gap, not through time away', async ({ wp }) => {
+  test.setTimeout(300000); await wp.boot({ query: '?seed=3&mins=12&cam=tv&hud=0&labels=0&q=low' });
+  const r = await wp.run(() => { const R = ACTION.R, t0 = R.t, f0 = R.flag; GAME.catchUp(30); const a = { t: R.t - t0, flag: R.flag, f0 }; GAME.catchUp(120); return Object.assign(a, { t2: R.t - t0, flag2: R.flag }); });
+  expect(r, JSON.stringify(r)).toMatchObject({ f0: 'grid', flag: 'grid', flag2: 'green' }); expect(r.t).toBeLessThan(0.1); expect(r.t2).toBeGreaterThan(100);
+});

@@ -80,6 +80,9 @@ const GAME = {
     if (this.mode === 'base') { this.atBase(s, log); return; }
     const R = ACTION.R; s = Math.min(s, AWAY_MAX); const races = log ? log.races.slice() : [], all = (log ? log.s : 0) + Math.max(0, s), was = R.cars.filter(c => c.mine).map(c => ({ i: c.i, pos: c.pos, lap: c.lap, stops: c.stops }));
     if (log && !this.free) SIM.age(R, Math.min(log.s, AWAY_MAX) - Math.max(0, s));   // a race the team manager began while nobody looked: its cars as dirty as the time away made them, less what this catching up runs
+    /* the grid waits for the picture (the user, 2026-12-09: the splash went and the race had started): a race not started yet does not run on through
+       a short gap — the wipe, the page loaded again, its shaders made; time away (90 s and more) does */
+    if (R.flag === 'grid' && s < 90) s = 0;
     if (s > 1) {
       this.away += s; this.catching = true; const t0 = R.t; if (!R.over) { if (s < 90) for (let n = Math.round(s / RACE.dt); n > 0 && !R.over; n--) RACE.step(R); else SIM.ahead(R, s); }
       let r = s - (R.t - t0);

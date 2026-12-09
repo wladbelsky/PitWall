@@ -8,7 +8,7 @@
    car  behind the player's car: a camera of its own (the user: not one of the broadcast's), and the paint at the base.
    The whole track (over) and the two for looking about (fly, at) are in js/main.js. */
 const CAMS = {
-  posts: [], shot: null, from: null, aim: new V3(), off: new V3(), fov: 30, near: 1, sh: 400, far: 60, long: 0.5, rng: Math.random, last: -1, hot: 0, turn: 0, stage: null,   // stage: the place before the garage the paint is looked at in (ACTION.showcase)
+  posts: [], shot: null, from: null, story: null, moT: -1, want: 0, aim: new V3(), off: new V3(), fov: 30, near: 1, sh: 400, far: 60, long: 0.5, rng: Math.random, last: -1, hot: 0, turn: 0, stage: null,   // stage: the place before the garage the paint is looked at in (ACTION.showcase)
   /* the paint at the base: the arrows turn the camera round the car an eighth at a time */
   spin(d) { this.turn += d * Math.PI / 4; }, R: 7.6,
   /* a lens is chosen for a wide screen: on one held upright the same shot shows nearly as much from side to side (a wider lens: what
@@ -27,7 +27,7 @@ const CAMS = {
   },
   /* what a car is worth looking at */
   worth(v, n) {
-    const c = v.c, R = ACTION.R; if (v.gone || c.mode === 'out' || c.sc && !this.scSeen(R, c) || this.only && !c.mine) return -9; let q = this.rng() * 1.3 + (26 - c.pos) * 0.035 + (c.mine ? 1.3 : 0) + (c.sc ? 1.2 : 0) - (n === this.last ? 1 : 0) + (MOMENTS.hot(R).get(c.i) || 0) * 0.8; if (c.err && c.err.k === 'spin' || c.mode === 'free') q += 7; if (c.mode === 'esc' || c.err && c.err.k === 'esc') q += 4; if (c.err) q += 1; if (c.att >= 0) q += 2; if (c.mode === 'pit') q += c.pit === 1 && c.stop < c.hold - 5 ? (c.mine ? 3 : 0.8) : -3;
+    const c = v.c, R = ACTION.R; if (v.gone || c.mode === 'out' || c.sc && !this.scSeen(R, c) || this.only && !c.mine) return -9; const T = this.story, on = T && R.t < T.until; let q = this.rng() * 1.3 + (26 - c.pos) * 0.035 + (c.mine ? 1.3 : 0) + (c.sc ? 1.2 : 0) + (on && T.i === c.i ? 3 : !on && n === this.last ? -1 : 0) + (MOMENTS.hot(R).get(c.i) || 0) * 1.2; if (c.err && c.err.k === 'spin' || c.mode === 'free') q += 7; if (c.mode === 'esc' || c.err && c.err.k === 'esc') q += 4; if (c.err) q += 1; if (c.att >= 0) q += 2; if (c.mode === 'pit') q += c.pit === 1 && c.stop < c.hold - 5 ? (c.mine ? 3 : 0.8) : -3;
     const S = this.shot; if (CFG.cam === 'heli' && S && S.v && S.v !== v) q -= Math.hypot(v.x - S.v.x, v.z - S.v.z) / 500;   // the helicopter flies to the next car: one near is likelier
     if (c.mode === 'race' && R.t > R.go + 5) for (const e of R.cars) if (e !== c && e.mode === 'race') { const g = RACE.apart(R.T, c.s, e.s); if (g > 0 && g < 24) { q += 1.4 - g * 0.03; break; } } return q;
   },
@@ -37,7 +37,7 @@ const CAMS = {
   /* only the player's cars, when that is asked for and one of them is running */
   mine() { return CFG.follow === 'mine' && CARS.list.some(v => v.c && v.c.mine && !v.gone && v.c.mode !== 'out'); },
   cut() {
-    const R = ACTION.R, L = R.T.L, A = CARS.list, heli = CFG.cam === 'heli'; this.only = this.mine(); let b = -1, bq = -99; A.forEach((v, n) => { const q = this.worth(v, n); if (q > bq) { bq = q; b = n; } }); const v = A[b], c = v.c, was = this.shot && this.shot.k; this.last = b;
+    const R = ACTION.R, L = R.T.L, A = CARS.list, heli = CFG.cam === 'heli'; this.only = this.mine(); let b = -1, bq = -99; A.forEach((v, n) => { const q = this.worth(v, n); if (q > bq) { bq = q; b = n; } }); const v = A[b], c = v.c, was = this.shot && this.shot.k; this.last = b; if (!this.story || this.story.i !== c.i || R.t >= this.story.until) this.story = { i: c.i, until: R.t + 16 + this.rng() * 14 };   // the director keeps to a car, or a fight, 16–30 s over several shots (the user, 2026-12-09: it jumped from car to car every few seconds — 34 cars in five minutes)
     const hover = T => ({ k: 'heli', v, T, age: 0, a: this.rng() * TAU, w: (this.rng() - 0.5) * 0.12, r: lerp(26, 62, this.rng()), high: lerp(9, 30, this.rng()), f: lerp(12, 21, this.rng()) });
     if (heli) {   // the helicopter alone: longer, from car to car
       /* flown there, not cut: the shot before goes on being flown while the camera passes from its place to the new one's, longer the further
@@ -48,16 +48,20 @@ const CAMS = {
     }
     if (!R.rolling && (R.flag === 'grid' || R.t < R.go + 1)) { this.shot = { k: 'grid', v: this.only ? v : A[0], T: R.go + 2.6 - R.t, age: 0 }; return; }
     if (c.mode === 'pit' && c.pit === 1) { this.shot = { k: 'pit', v, T: 16, age: 0 }; return; }
-    const busy = c.mode === 'free' || c.err && c.err.k === 'spin', from = busy ? 15 : 60, to = 95 + c.v * 1.7; let post = null, best = -9; for (const p of this.posts) { let g = p.s - c.s; if (g < -L / 2) g += L; if (g > L / 2) g -= L; if (g < from || g > to || this.shot && this.shot.post === p) continue; const q = g / to + this.rng() * 0.5; if (q > best && this.clear(p, v.x, v.y + 1, v.z)) { best = q; post = p; } }
-    if (post && (busy || was === 'heli' || this.rng() < 0.78)) this.shot = { k: 'post', v, post, T: 22, age: 0 }; else this.shot = hover(9 + this.rng() * 6);
+    const busy = c.mode === 'free' || c.err && c.err.k === 'spin', from = busy ? 15 : 60, to = 130 + c.v * 2.2; let post = null, best = -9; for (const p of this.posts) { let g = p.s - c.s; if (g < -L / 2) g += L; if (g > L / 2) g -= L; if (g < from || g > to || this.shot && this.shot.post === p) continue; const q = g / to + this.rng() * 0.5; if (q > best && this.clear(p, v.x, v.y + 1, v.z)) { best = q; post = p; } }
+    if (post && (busy || was === 'heli' || this.rng() < 0.66)) this.shot = { k: 'post', v, post, T: 22, age: 0 }; else this.shot = hover(10 + this.rng() * 7);
   },
   /* is it time for another picture? */
   over(S, dt) {
     const R = ACTION.R, c = S.v.c; S.age += dt; if (S.age > S.T || S.k === 'own' || S.v.gone) return true; if (c.sc && S.age > 1 && !this.scSeen(R, c)) return true;
     if (S.k === 'post' && S.age > 0.8) { S.lost = this.clear(S.post, S.v.x, S.v.y + 0.9, S.v.z) ? 0 : (S.lost || 0) + dt; if (S.lost > 0.3) return true; }   // it has gone out of sight
-    if (S.k === 'post' && S.age > 3) { const g = RACE.apart(R.T, S.post.s, c.s); if (g > 75 && c.mode !== 'free' || c.mode === 'back' && S.age > 8) return true; }
+    if (S.k === 'post' && S.age > 3) { const g = RACE.apart(R.T, S.post.s, c.s); if (g > 95 && c.mode !== 'free' || c.mode === 'back' && S.age > 8) return true; }
     if (S.k === 'pit' && (c.mode !== 'pit' || c.pit === 2 && S.age > 3 && c.ss > RACE.box(R, c) + 18)) return true;
-    if (S.age > 2.5 && S.v.c.mode !== 'free') for (const v of CARS.list) if (v !== S.v && v.c && (!this.only || v.c.mine) && (v.c.err && v.c.err.k === 'spin' || v.c.mode === 'free' && v.c.v > 12) && R.t > this.hot && (CFG.cam !== 'heli' || Math.hypot(v.x - S.v.x, v.z - S.v.z) < 600)) { this.hot = R.t + 9; return true; }
+    if (S.age > 2.5 && S.v.c.mode !== 'free') for (const v of CARS.list) if (v !== S.v && v.c && (!this.only || v.c.mine) && (v.c.err && v.c.err.k === 'spin' || v.c.mode === 'free' && v.c.v > 12) && R.t > this.hot && (CFG.cam !== 'heli' || Math.hypot(v.x - S.v.x, v.z - S.v.z) < 600)) { this.hot = R.t + 15; return true; }
+    /* a moment said on the radio about other cars (the user, 2026-12-09: the log said a fight for a place and the picture showed other cars): the
+       broadcast goes there 1.5 s into a shot (MOMENTS.hot weighs the cut); the helicopter takes it at its next one */
+    const L = R.mo && R.mo.list, m = L && L[L.length - 1]; if (m && m.t > this.moT) { this.moT = m.t; if (m.cars.length && !m.cars.includes(c.i) && (!this.only || m.cars.some(i => R.cars[i].mine))) this.want = R.t; }
+    if (this.want && CFG.cam === 'tv' && S.age > 1.5 && R.t - this.want < 8) { this.want = 0; this.story = null; return true; }
     return this.mine() !== !!this.only;   // "only your cars" asked for, or one of them back on the road
   },
   /* a shot's following of its car: its height eased, how fast the car turns, the heading behind a spring — the sharper the car turns the softer, so a

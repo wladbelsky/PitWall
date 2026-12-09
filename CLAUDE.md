@@ -41,7 +41,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
     - Measure with `perfReport(60)` as in the sibling wallpapers; port `PERF`, `perfFlags`, `perfReport` and `GPU` from `../Motherbase/js/main.js` (the same renderer): frames avg / p95 / max,
       hitches, CPU split into steps and drawing, GPU time (`perfFlags({ gputime: true })` + reload), draw calls, triangles. In WE: Settings → General → "CEF devtools port", open it in Chrome, type it in the console.
 
-### Before the release (the user, 2026-12-07; the order changed 2026-12-08: kerbs, cameras, the teams' gambles, then the helicopter, the city, the docks, the car): each with screenshots and a stop, pushed when the user says
+### Before the release (the user, 2026-12-07; the order changed 2026-12-08: kerbs, cameras, the teams' gambles, then the helicopter, the city, the car; the docks dropped 2026-12-09: enough biomes): each with screenshots and a stop, pushed when the user says
 1. The cars at night: hot discs, pops from the pipes, the numbers lit, the position's panel — **done**.
 2. The cars by day: dirt and wear over a race (a new part clean), a pearl paint — **done**.
 3. Marshals at their posts waving flags (yellow, blue, green, the safety car's board, the chequered at the line) — **done**.
@@ -50,8 +50,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 6. Gambles by the teams' characters (the user, 2026-12-08; `STYLE` in js/rivals.js): the bold go to slicks first on a drying track and stay out on them as the rain begins, the careful keep their wets longer — a moment and a radio line when it pays or does not.
 7. The broadcast's helicopter seen in the sky, an airliner with its contrail.
 8. City circuits: the streets end at a road round the track (T-junctions), not cut off at it.
-9. A docks street circuit: a container terminal inside the loop, cranes and ships at the quay.
-10. An eighth car: a mid-engined GT in the spirit of the user's reference (a GT3 of the R8's kind) — our own lines, lamps and grille; no real marque.
+9. An eighth car: a mid-engined GT in the spirit of the user's reference (a GT3 of the R8's kind) — our own lines, lamps and grille; no real marque.
 
 ### Ideas for later (not now)
 - **Records and history** (the user, 2026-12-07: write it down, do not make it yet): each circuit's lap record, the career's numbers (wins, podiums, poles, laps led), favourite circuits — and racing a liked seed again.

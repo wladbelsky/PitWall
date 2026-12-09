@@ -116,11 +116,14 @@ Object.assign(MAP, {
        on a pole by the barrier and nobody. A circuit is more modern or older (more panels, or more flags), from a stream of its own */
     const r = mulberry32(T.seed ^ 0x5017), m = r(); for (const q of this.posts) { const u = r(); q.kind = u < 0.35 * m ? 2 : u < 0.35 * m + 0.35 * (1 - m) ? 1 : 0; }
   },
+  /* within an escape road's asphalt (and a metre and a half by it) */
+  onEsc(T, x, z) { for (const E of T.esc || []) for (let q = 0; q < E.x.length; q++) if (Math.hypot(E.x[q] - x, E.z[q] - z) < E.w / 2 + 1.5) return true; return false; },
   /* countdown boards before the braking zones */
   boards(T) {
     const { N, ds } = T; this.marks = []; for (const c of T.corners) {
       if (c.va - c.v < 16) continue; const sg = -Math.sign(c.ang); let b = 0; for (let k = 0; k < 260 / ds; k++) { const i = (c.ia - k + N) % N; if (T.brk[i] > 0.25) b = k; } const i0 = c.ia - b + Math.round(8 / ds);   // where they brake
-      for (const m of [200, 150, 100, 50]) { const i = ((i0 + Math.round((60 - m) / ds)) % N + N) % N; if (m === 200 && c.va < 62) continue; const o = sg * (T.w[i] / 2 + Math.min(4.6, this.run(T, i, sg) - 1)); this.marks.push({ m, x: T.x[i] - T.tz[i] * o, z: T.z[i] + T.tx[i] * o, a: Math.atan2(T.tz[i], T.tx[i]) }); }
+      for (const m of [200, 150, 100, 50]) { const i = ((i0 + Math.round((60 - m) / ds)) % N + N) % N; if (m === 200 && c.va < 62) continue; let o = sg * (T.w[i] / 2 + Math.min(4.6, this.run(T, i, sg) - 1)); for (let k = 0; k < 16 && this.onEsc(T, T.x[i] - T.tz[i] * o, T.z[i] + T.tx[i] * o); k++) o += sg;   // past an escape road, not on it (the user saw a board stand on one where it joins the track)
+        this.marks.push({ m, x: T.x[i] - T.tz[i] * o, z: T.z[i] + T.tx[i] * o, a: Math.atan2(T.tz[i], T.tx[i]) }); }
     }
   },
 

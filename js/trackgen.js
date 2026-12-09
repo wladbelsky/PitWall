@@ -325,14 +325,17 @@ const TRACKGEN = {
       for (let u = 0; u < uEnd; u += ds) { X.push(Ax + dx * u); Z.push(Az + dz * u); }
       const H = t => { const t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = -2 * t3 + 3 * t2, h3 = t3 - t2; return [h0 * Sx + h1 * dx * D + h2 * Mx + h3 * T.tx[iM] * D, h0 * Sz + h1 * dz * D + h2 * Mz + h3 * T.tz[iM] * D]; };
       let px = Sx, pz = Sz, acc = 0; for (let k = 1; k <= 1000; k++) { const [x, z] = H(k / 1000); acc += Math.hypot(x - px, z - pz); px = x; pz = z; if (acc >= ds || k === 1000) { X.push(x); Z.push(z); acc = 0; } }
-      const m = X.length; let ok = true;
+      const m = X.length; let ok = true;   // m: the way the race drives, to 2.5 m past the edge (then it comes back as a car off the road does)
       for (let q = 1; q < m - 1 && ok; q++) { const h1 = Math.atan2(Z[q] - Z[q - 1], X[q] - X[q - 1]), h2 = Math.atan2(Z[q + 1] - Z[q], X[q + 1] - X[q]); if (Math.abs(angleWrap(h2 - h1)) / ds > 1 / 45) ok = false; }
       // off the track but where it leaves and comes back, and far from every other part of it
       for (let q = 0; q < m && ok; q++) for (let i = 0; i < N; i += 2) { const d = Math.hypot(T.x[i] - X[q], T.z[i] - Z[q]), mine = at(i - iA) <= at(iM - iA) + 30 / ds || at(iA - i) < 30 / ds; if (mine ? q > 40 / ds && q < m - 25 / ds && d < T.w[i] / 2 + w / 2 + 1 : d < T.w[i] / 2 + w / 2 + 16) { ok = false; break; } }
       if (!ok) continue;
+      /* drawn on into the track over 50 m, its far edge under the track's by the end (the user, 2026-12-09, seed 11882 city: it ended 2.5 m off the
+         edge running beside it, cut square — a gap where it should join; where it leaves, from the middle of the road, it was a wedge already) */
+      const K = Math.round(50 / ds); for (let k = 1; k <= K; k++) { const i = at(iM + k), o = lerp(off, T.w[i] / 2 - w / 2 - 0.5, smoothstep(0, 1, k / K)); X.push(T.x[i] - T.tz[i] * side * o); Z.push(T.z[i] + T.tx[i] * side * o); }
       // blocks across it, in turn from each side: the way goes round them
-      const Q = new Float32Array(m), bol = []; if (u0 < 0.5) { const uB = uEnd * lerp(0.42, 0.58, u1); for (let k = 0; k < 3; k++) { const ub = uB + k * 15, sb = k % 2 ? 1 : -1, qi = ub / ds, e = w / 2 - 1.7; bol.push([Ax + dx * ub - dz * sb * e, Az + dz * ub + dx * sb * e, Math.atan2(dz, dx), sb, ub]); for (let q = 0; q < m; q++) Q[q] -= sb * 2.1 * Math.exp(-((((q - qi) * ds) / 7) ** 2)); } }
-      out.push({ c: j, i0: iA, i1: iM, side, x: Float32Array.from(X), z: Float32Array.from(Z), q: Q, L: (m - 1) * ds, w, bol });
+      const Q = new Float32Array(X.length), bol = []; if (u0 < 0.5) { const uB = uEnd * lerp(0.42, 0.58, u1); for (let k = 0; k < 3; k++) { const ub = uB + k * 15, sb = k % 2 ? 1 : -1, qi = ub / ds, e = w / 2 - 1.7; bol.push([Ax + dx * ub - dz * sb * e, Az + dz * ub + dx * sb * e, Math.atan2(dz, dx), sb, ub]); for (let q = 0; q < Q.length; q++) Q[q] -= sb * 2.1 * Math.exp(-((((q - qi) * ds) / 7) ** 2)); } }
+      out.push({ c: j, i0: iA, i1: at(iM + K), side, x: Float32Array.from(X), z: Float32Array.from(Z), q: Q, L: (m - 1) * ds, w, bol });   // L: the race's way
     }
     T.esc = out; T.escAt = new Map(out.map((e, k) => [e.c, k]));
   },

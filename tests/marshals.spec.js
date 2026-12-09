@@ -8,7 +8,8 @@ test('the marshals and the posts’ panels show what the race asks: yellow, the 
     const R = ACTION.R, T = R.T, P = MARSH.posts, out = {}, dt = 0.05, run = sec => { for (let t = 0; t < sec; t += dt) step(dt); }, held = sec => { for (let t = 0; t < sec; t += dt) { R.t += dt; MARSH.update(dt); } }, shows = m => m.tp + '/' + m.tk, lit = i => { const A = MARSH.lamp.geometry.attributes.lit; return [A.getX(i) > 0.5 ? 'y' : A.getZ(i) > 0.5 ? 'b' : A.getY(i) > 0.3 ? 'g' : '-', A.getW(i)].join(''); };
     const Mq = P.filter(q => q.m), Lq = P.filter(q => q.lamp >= 0), pair = () => [...new Set(Mq.map(q => shows(q.m[0]) + ' ' + shows(q.m[1])))], lamps = () => [...new Set(Lq.map(q => lit(q.lamp)))];
     out.posts = P.length; out.line = !!MARSH.line; out.drawn = MARSH.mesh.count === Mq.length * 2 + 1 && MARSH.lamp.count === Lq.length && P.every(q => !!q.m === (q.p.kind !== 2) && (q.lamp >= 0) === (q.p.kind !== 1));
-    run(60); out.calm = P.every(q => !q.y && !q.bl && !q.gr) && pair().join() === '0/0 0/0' && MARSH.line.tp === 0;
+    const K = RACE.K; RACE.K = { slip: 0, spin: 0, hit: 0 }; run(60); RACE.K = K; R.deb.length = 0;   // a first minute with nobody's mistake and nothing left on the road (a spin there, a part off a touch, brought yellows of their own: 2026-12-09)
+    out.calm = P.every(q => !q.y && !q.bl && !q.gr) && pair().join() === '0/0 0/0' && MARSH.line.tp === 0;
     // from here the race is held still and only its clock runs (`held`): the flags as the race asks, not what a field crashing into a car parked
     // for the test makes of it. A car stopped on the road: the post before it waves, the one before that holds the flag still
     const c = R.cars.find(q => q.mode === 'race'); c.mode = 'out'; c.v = 0; held(0.6);

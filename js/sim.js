@@ -30,7 +30,7 @@ const SIM = {
     R.cars.forEach((c, i) => { const e = list[i], n = R.len > 6 * 3600 ? 3 : R.len > 2 * 3600 ? 2 : 1; c.dv = e.dv ? e.dv.slice(0, n) : Array.from({ length: n }, (_, k) => { const b = k ? clamp(e.rating + (r() - 0.5) * 0.12, 0.02, 0.98) : e.rating, q = () => +clamp(b + (r() - 0.5) * 0.14, 0.02, 0.98).toFixed(3); return { pace: b, cons: q(), rain: q(), night: q(), stam: q(), fat: 0 }; }); c.crew = c.dv.map(d => d.pace);
       if (e.kit && e.kit.crews) e.kit.crews = e.kit.crews.slice(0, n);   // the team's pit crews, the freshest first: one in a race up to 2 hours, two in shifts to 6, three past that
       c.kit = e.kit || (() => { const q = () => +clamp(e.rating + (r() - 0.5) * 0.14, 0.02, 0.98).toFixed(3); return { speed: q(), care: q(), setup: q(), tyres: q(), strat: q(), pace: +lerp(0.44, 0.6, e.rating).toFixed(3) }; })(); c.dr = 0; c.rating = c.crew[0]; c.stint = 0; c.stops = 0; c.call = null;
-      c.tyre = R.w.wet > 0.3 ? 'W' : long ? 'M' : r() < 0.5 ? 'S' : 'M'; c.wear = 0; c.dirt = this.clean(); c.fuel = Math.min(FUEL.tank, this.need(R, c, R.len) * 1.04 + 3); });
+      c.tyre = R.w.wet > 0.3 ? 'W' : long ? 'M' : r() < 0.5 ? 'S' : 'M'; c.wear = 0; c.dirt = this.clean(); c.fuel = Math.min(FUEL.tank, this.need(R, c, R.len + R.T.lap * 2) * 1.03 + 2); });   /* the leader drives on to the line once the time is up: up to a lap more, and the slow lap after the flag (the user, 2026-12-09: with fuel for the time alone the field came in on the last lap) */
   },
   /* the sky this race gets: what it starts with, and now and then something else */
   sky(R, opt, r) {
@@ -83,16 +83,23 @@ const SIM = {
     // the flag taken, the lap after it driven slowly: into its garage, and there it stays — the paddock may wait a long while (the user, 2026-12-05)
     if (c.done && !c.sc && R.flag === 'end') return { why: ['park'], tyre: null, fuel: 0, swap: false, slip: false, hold: 1e9, park: true };
     if (c.done || c.sc || R.flag === 'grid' || R.flag === 'end') return null; const T = R.T, left = R.len - (R.t - R.go), lap = T.lap / Math.max(0.8, this.pace(R, c)), wet = R.w.wet, cheap = R.flag === 'sc' || R.flag === 'fcy' || R.flag === 'in', sp = c.kit || { speed: 0.5, care: 0.5, strat: 0.5 }, st = sp.strat;
-    if (left < lap * 0.6 && c.fuel > T.L * this.burn(c) * 0.7 && (1 - c.wear) * TYRE[c.tyre].km * 1000 / T.L / this.rub(R, c) > 2) return null;   // the last lap: whatever it takes
-    // fuel for what is left and the lap after it, and never less than two laps: past the end a stop for fuel put in none and came again every lap (2026-12-05)
-    const fuel = c.fuel / (T.L * this.burn(c)), tyre = (1 - c.wear) * TYRE[c.tyre].km * 1000 / T.L / this.rub(R, c), slicks = c.tyre !== 'W', why = [];
+    /* the last lap or two: whatever it takes, if the fuel and the tyres reach its flag (the user, 2026-12-09: half the field, the leader too, came
+       in for fuel on the way to the flag with half a lap in the tank — the call is made before the pits' entry, which is before the line, and
+       this let a car on only with 0.7 of a lap in it and under 0.6 of a lap of the race's time left, never asking where its flag was) */
+    const go = this.toFlag(R, c), toGo = go / T.L, fuel = c.fuel / (T.L * this.burn(c)), tyre = (1 - c.wear) * TYRE[c.tyre].km * 1000 / T.L / this.rub(R, c), slicks = c.tyre !== 'W', why = [];
+    if (toGo < 1.2 && fuel >= toGo * 1.02 && tyre > toGo + 0.2) return null;
     // tyres: the lap after the flag and the lap back to the pits are driven too
     // the weather as it will be (the user, 2026-12-08: the rain over and the track drying, half the field took wets under the safety car and came in
     // for slicks a lap or two later). Slicks are slower only while the track is wetter than about 0.35 (`grip`), and drying from 0.7 it is there in
     // three or four laps: what wets win in that time is less than the stop back to slicks. So: wets while it rains or will within two laps; a car on
-    // slicks takes them only if the track stays that wet for 4–6 laps (the strategy), one on wets keeps them only if it does for a lap and a half
-    const O = this.outlook(R, lap * 2, 0.35), wetW = O.rain || O.dry > (slicks ? lap * lerp(6, 4, st) : lap * 1.5);
-    if (fuel < 1.6) why.push('fuel'); if (tyre < 1.75 && tyre < left / lap + 2.3) why.push('tyres'); if (slicks ? wet > lerp(0.42, 0.26, st) && wetW : !O.rain && (wet < 0.12 || this.outlook(R, 0, 0.2).dry < lap * 0.5)) why.push('weather'); if (c.hurt > 0.55) why.push('repair');
+    // slicks takes them only if the track stays that wet for 4–6 laps (the strategy), one on wets keeps them only if it does for a lap and a half.
+    // The team's character bets on it (the user, 2026-12-08; `bet` in the kit, STYLE: bold +1 … steady −1): the bold go to slicks first on a drying
+    // track (at 0.32 against 0.12: about where the two grip alike, and slicks err more) and stay out on them as the rain begins (to 0.58, three
+    // times the mistakes); the careful keep their wets to 0.04 and take them from 0.12. The track is soaked within a lap of rain, so the bold also
+    // wait a lap and see (`stay`), or stay out through rain the sky says is over within three laps. Whether it pays is the race's own (MOMENTS says it)
+    const b = this.bet(R, c), O = this.outlook(R, lap * 2 * (1 - 0.4 * b), 0.35), wetW = O.rain || O.dry > (slicks ? lap * lerp(6, 4, st) * (1 + 0.5 * b) : lap * 1.5 * (1 - 0.5 * b)), dryAt = clamp(0.12 + 0.2 * b, 0.04, 0.34);
+    const sp2 = slicks && b > 0 ? this.spell(R) : null, stay = slicks && b > 0 && (!sp2 && WX[R.w.kind].rain <= 0.05 || !!sp2 && (sp2.since < lap * 1.2 * b && wet < 0.9 || sp2.left < lap * 3 * b));   // and the sky's rain over (only its easing off left): no wets for the wet it left
+    if (fuel < Math.min(1.6, toGo * 1.02 + 0.1)) why.push('fuel'); if (tyre < 1.75 && tyre < left / lap + 2.3) why.push('tyres'); if (slicks ? wet > clamp(lerp(0.42, 0.26, st) + 0.16 * b, 0.12, 0.6) && wetW && !stay : !O.rain && (wet < dryAt || this.outlook(R, 0, dryAt + 0.08).dry < lap * 0.5)) why.push('weather'); if (c.hurt > 0.55) why.push('repair');
     if (c.crew.length > 1 && c.stint > STINT - lap * 1.2) why.push('driver'); if (R.must > c.stops && R.t - R.go > R.len * 0.62) why.push('rule');
     /* a stop it would have to make anyway, made while it is cheap: only if the fuel, the tyres or (with a driver to change) the stint will not last
        to the flag and the lap after it, with a margin the engineer's strategy sets (the user, 2026-12-07: five minutes from the end, the safety car
@@ -100,13 +107,41 @@ const SIM = {
        stint counted too, which never brings a car in) */
     if (!why.length && cheap) { const soon = Math.min(fuel, tyre, c.crew.length > 1 ? (STINT - c.stint) / lap : 1e9); if (soon < left / lap + lerp(2.2, 1.2, st) && soon < Math.max(6, (R.len / lap) * 0.25) && left > lap * 3 || R.must > c.stops && R.t - R.go > R.len * 0.28) why.push('cheap'); }
     if (!why.length) return null;
-    const dry = !wetW, tyres = why.includes('tyres') || why.includes('weather') || why.includes('cheap') || c.wear > 0.45 || (c.tyre === 'W') === dry, t = !tyres ? null : dry ? (left > 3600 ? 'M' : left > 1500 ? 'S' : 'S') : 'W';
-    const kg = clamp(this.need(R, c, Math.min(Math.max(left + lap, lap * 2), STINT * 1.15)) * 1.04 + 2 - c.fuel, 0, FUEL.tank - c.fuel), swap = c.crew.length > 1 && (c.stint > STINT * 0.55 || why.includes('driver'));
+    const dry = !wetW || stay, tyres = why.includes('tyres') || why.includes('weather') || why.includes('cheap') || c.wear > 0.45 || (c.tyre === 'W') === dry, t = !tyres ? null : dry ? (left > 3600 ? 'M' : left > 1500 ? 'S' : 'S') : 'W';
+    // fuel to its flag, the slow lap after it and a third of a lap more (the user, 2026-12-09; it was the time left and a lap: past the end, none —
+    // and the car came again every lap, 2026-12-05)
+    const kg = clamp(Math.min(go + T.L * 1.3, STINT * 1.15 / T.lap * T.L) * this.burn(c) * 1.04 + 2 - c.fuel, 0, FUEL.tank - c.fuel), swap = c.crew.length > 1 && (c.stint > STINT * 0.55 || why.includes('driver'));
     const cw = this.crew(R, c), slip = RACE.rnd(R) < 0.12 * (1 - cw.care) * (1 + cw.fat);   // a wheel nut that sticks: the crew's care, the more so tired
     return { why, tyre: t, fuel: kg, swap, slip, hold: 3 + Math.max(kg / (FUEL.rate * lerp(0.9, 1.1, cw.speed)), t ? 15 * lerp(1.3, 0.8, cw.speed) : 0, swap ? 10 : 0, c.hurt > 0.3 ? (12 + c.hurt * 14) * (sp.fix || 1) : 0) + (slip ? 3 + RACE.rnd(R) * 9 : 0) };
   },
   /* the track ahead as the engineers read the race's sky (R.w.plan): rain now or within `ahead` s, and in how many seconds it dries to `to` */
   outlook(R, ahead, to) { const w = R.w; let rain = w.rain > 0.05 || WX[w.kind].rain > 0.05; for (const [t, k] of w.plan) if (t > R.t && t < R.t + ahead && WX[k].rain > 0.05) rain = true; return { rain, dry: rain ? 1e9 : Math.max(0, w.wet - to) / ((0.4 + w.sun) / DRY_T) }; },
+  /* metres a car still drives to its flag: the leader takes it at its first crossing of the line once the race's time is up, every other car at
+     its own first crossing after that (taken as at the leader's speed: near enough) */
+  toFlag(R, c) {
+    const T = R.T, L = T.L, at = p => ((p % L) + L) % L; if (c.done) return 0; if (R.flag === 'end') return L - at(c.p);
+    const f = R.first && !R.first.sc ? R.first : c, lapF = T.lap / Math.max(0.8, this.pace(R, f)), df = L - at(f.p), t1 = R.t + df / L * lapF, end = R.go + R.len, DF = df + (t1 >= end ? 0 : Math.ceil((end - t1) / lapF)) * L;
+    return Math.ceil((c.p + DF) / L - 1e-6) * L - c.p;
+  },
+  /* how a car gambles on the weather (+1 slicks first and out on them in the rain, −1 wets sooner and longer, 0 by the book): a rival by its team's
+     character (`kit.bet`); the player's team has none, and its engineer may still pull any of the four (the user, 2026-12-09) — now and then at
+     each change of the weather, the better its strategy the oftener (25 … 60 %) and the righter (half … nine in ten): reading the race's sky, rain
+     over within three laps is sat out on slicks, a long one is met with wets early; on a drying track slicks early unless the rain comes back
+     within four laps, then the wets are kept. Rolled from the change and the car (`mulberry32`): the same on the screen and worked out away. */
+  bet(R, c) {
+    const k = c.kit; if (!k) return 0; if (k.bet !== undefined) return k.bet; if (!c.mine) return 0;
+    const P = R.w.plan, rains = q => WX[q].rain > 0.05, lap = R.T.lap; let e = 0; for (let j = 1; j < P.length; j++) if (P[j][0] <= R.t + 300 && rains(P[j][1]) !== rains(P[j - 1][1])) e = j;
+    const st = k.strat === undefined ? 0.5 : k.strat, r = mulberry32((Math.round(P[e][0]) * 31 + c.i * 7919 + (R.len | 0) * 13 + 17) | 0); if (r() > lerp(0.25, 0.6, st)) return 0;
+    // by the sky's plan alone (the rain's easing off is not more rain): in the rain, how long it falls yet; dry, rain within four laps and how long it
+    // falls — on slicks a short one sat out, a long one met with wets, none: slicks kept (read as "long" a car that sat out a rain took wets once
+    // it had stopped); on wets as it dries, kept if it comes back, else slicks early
+    const S = this.spell(R); let right; if (S) right = S.left < lap * 3 ? 1 : -1;
+    else { let len = -1; for (let j = 0; j < P.length; j++) if (P[j][0] > R.t && P[j][0] <= R.t + lap * 4 && rains(P[j][1])) { let x = j + 1; while (x < P.length && rains(P[x][1])) x++; len = x < P.length ? P[x][0] - P[j][0] : 1e9; break; }
+      right = c.tyre !== 'W' ? (len >= lap * 3 ? -1 : 1) : len >= 0 ? -1 : 1; }
+    return r() < lerp(0.5, 0.9, st) ? right : -right;
+  },
+  /* the rain falling now by the race's sky (R.w.plan): how long it has fallen and how long it will, s — or null */
+  spell(R) { const P = R.w.plan, rains = k => WX[k].rain > 0.05; let i = -1; for (let j = 0; j < P.length; j++) if (P[j][0] <= R.t) i = j; if (i < 0 || !rains(P[i][1])) return null; let a = i, e = i + 1; while (a > 0 && rains(P[a - 1][1])) a--; while (e < P.length && rains(P[e][1])) e++; return { since: R.t - P[a][0], left: e < P.length ? P[e][0] - R.t : 1e9 }; },
   /* the stop is over: what was done is done */
   serve(R, c) { const q = c.call; if (!q) return; if (q.tyre) { c.tyre = q.tyre; c.wear = 0; if (c.dirt) c.dirt[4] = [0, 0, 0]; } if (c.dirt) for (let k = 0; k < 4; k++) if (c.off >> k & 1) c.dirt[k] = [0, 0, 0];   /* a new part, new wheels: clean */ c.fuel = Math.min(FUEL.tank, c.fuel + q.fuel); if (q.swap) { c.dr = (c.dr + 1) % c.crew.length; c.rating = c.crew[c.dr]; c.stint = 0; } c.stops++; c.off = 0; c.hurt = 0; c.call = null; },
 

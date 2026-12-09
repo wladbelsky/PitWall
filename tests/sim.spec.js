@@ -1,7 +1,7 @@
 // The race as a model, in Node: js/sim.js is pure
 const fs = require('fs'), path = require('path'); const { test, expect } = require('@playwright/test');
-const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue', 'brands', 'bodywork', 'entry', 'race', 'sim', 'save', 'people', 'career', 'base', 'garage', 'rivals'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join(String.fromCharCode(10)), M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in the model'); };
-const { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS, STAFF, SHIFT, PAINT } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS, STAFF, SHIFT, PAINT };')(M);
+const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue', 'brands', 'bodywork', 'entry', 'race', 'sim', 'save', 'people', 'career', 'base', 'garage', 'rivals', 'moments'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join(String.fromCharCode(10)), M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in the model'); };
+const { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS, STAFF, SHIFT, PAINT, MOMENTS } = new Function('Math', src + ';return { TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS, STAFF, SHIFT, PAINT, MOMENTS };')(M);
 const track = seed => { const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); return T; }, race = (T, seed, o) => RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), Object.assign({ seed, mins: 60, weather: 'clear' }, o));
 test('a long race: everybody stops for fuel and tyres, never runs dry, hands the car over to the next driver', () => {
   test.setTimeout(60000); const T = track(5), R = race(T, 5, { mins: 180 }); SIM.ahead(R, 3 * 3600 + 600);
@@ -292,10 +292,10 @@ test('the safety car at home leaves the way out of the pits clear', () => {
 
 /* under the safety car the field closes up behind it (the user, 2026-12-08: everybody went slowly, nobody closed up — a car was slow within
    60 m of the one ahead, and a field 40–80 m apart all was): only a car in the queue (25 m) goes at the queue's pace, the others on to it, the
-   safety car slower once the leader is behind it. Four minutes after an incident the field is in a queue, a car every 20 or 30 m */
+   safety car slower once the leader is behind it. Four minutes after the safety car is out the field is in a queue, a car every 20 or 30 m */
 test('under the safety car the field closes up behind it', () => {
   test.setTimeout(120000); const med = [];
-  for (const seed of [5, 14, 21]) { const T = track(seed), R = race(T, seed, { mins: 60 }); while (R.t < 600) RACE.step(R); R.flag = 'green'; RACE.alarm(R, null, 0); const t0 = R.t; while (R.t < t0 + 240) RACE.step(R);
+  for (const seed of [5, 14, 21]) { const T = track(seed), R = race(T, seed, { mins: 60 }); while (R.t < 600) RACE.step(R); R.flag = 'green'; RACE.alarm(R, null, 0); R.clearT = R.t + 900; while (R.sc.mode === 'pit' && R.t < 900) RACE.step(R); const t0 = R.t; while (R.t < t0 + 240) RACE.step(R);   // from when the safety car is out (it may wait for the leader in its box a minute and more), and out for all of it: a short one went in and a restart's crash brought it out again
     const C = R.cars.filter(c => c.mode === 'race').sort((a, b) => a.pos - b.pos), gaps = C.slice(1).map((c, i) => RACE.apart(T, c.s, C[i].s)).sort((a, b) => a - b); med.push(gaps[gaps.length >> 1]); }
   expect(Math.max(...med), JSON.stringify(med)).toBeLessThan(35);
 });
@@ -317,4 +317,50 @@ test('after time away no car out is left on the road', () => {
     for (let n = 0; n < 12; n++) { SIM.ahead(R, 300); for (const c of R.cars) if (c.mode === 'out') { outs++; if (R.flag === 'green' || Math.abs(c.o) < RACE.at(T, T.w, c.s) / 2 + 2) bad.push([seed, n, R.flag, +c.o.toFixed(1)]); } }
     const D = SIM.save(R), R2 = race(T, seed, { mins: 120 }); SIM.load(R2, D); if (R2.flag === 'green' && R2.cars.some(c => c.mode === 'out')) bad.push([seed, 'load']); } } finally { RACE.K.spin = k0; }
   expect(bad).toEqual([]); expect(outs).toBeGreaterThan(0);
+});
+
+/* the teams' gambles on the weather (the user, 2026-12-08; the kit's `bet` from STYLE): the bold go to slicks first on a drying track and wait
+   before wets as the rain comes, the careful keep their wets longer and take them sooner; the race says when it paid and when it did not */
+test('the bold gamble on slicks, the careful keep their wets; the race says whether it paid', () => {
+  test.setTimeout(180000); const dry = { 1: [], '-1': [], 0: [] }, wetT = { 1: [], '-1': [], 0: [] }, said = [], boxed = [];
+  for (const [seed, plan] of [[5, [[0, 'clear'], [400, 'rain'], [1100, 'overcast']]], [14, [[0, 'clear'], [500, 'rain'], [800, 'fair']]], [21, [[0, 'rain'], [300, 'fair']]]]) {
+    const T = track(seed), R = race(T, seed, { mins: 40, weather: plan[0][1], wet: plan[0][1] === 'rain' ? 1 : 0 }); R.w.plan = plan; R.cars.forEach(c => { if (c.mine) c.kit.strat = 0.95; else c.kit.bet = [1, -1, 0][c.team % 3]; });
+    const was = new Map(R.cars.map(c => [c.i, c.tyre === 'W'])), seen = new Set(), why = new Map(); let acc = 0;   // only the stops for the weather: a repair or a cheap stop under yellow takes what the track wants then
+    while (!R.over && R.t < 30 * 60) { RACE.step(R); if ((acc += RACE.dt) >= 0.5) { const n0 = R.mo ? R.mo.list.length : 0; MOMENTS.scan(R, acc); acc = 0; for (const m of R.mo.list.slice(n0)) if (m.k === 'bet' && (m.bet === 'slicks' || m.bet === 'early')) boxed.push(R.cars[m.cars[0]].mode === 'pit' || R.cars[m.cars[0]].stops > 0); }
+      for (const c of R.cars) { if (c.call) why.set(c.i, c.call.why); const w = c.tyre === 'W'; if (w !== was.get(c.i)) { was.set(c.i, w); if (c.mine || !(why.get(c.i) || []).includes('weather')) continue; if (w && !seen.has(c.i)) { seen.add(c.i); wetT[c.kit.bet].push(R.t); } if (!w) dry[c.kit.bet].push(R.w.wet); } } }
+    said.push(...R.mo.list.filter(m => m.k.startsWith('bet')).map(m => Object.assign({ mine: m.cars.some(i => R.cars[i].mine) }, m)));
+  }
+  const mean = A => A.reduce((a, b) => a + b, 0) / Math.max(1, A.length), m = { dry: [1, 0, -1].map(b => +mean(dry[b]).toFixed(3)), wetT: [1, 0, -1].map(b => Math.round(mean(wetT[b]))) };
+  expect(m.dry[0], JSON.stringify(m)).toBeGreaterThan(m.dry[1] + 0.08); expect(m.dry[1], JSON.stringify(m)).toBeGreaterThan(m.dry[2] + 0.02); expect(m.wetT[0], JSON.stringify(m)).toBeGreaterThan(m.wetT[2] + 20);
+  const k = new Set(said.map(x => x.k)); expect([...k].sort(), said.map(x => x.text).join(' / ')).toEqual(['bet', 'betLost', 'betWon']); for (const x of said) expect(x.text).not.toMatch(/[{}]|undefined|NaN/);
+  expect(said.filter(x => x.mine).length, said.map(x => x.text).join(' / ')).toBeGreaterThan(0);   // ours too: its engineer's (SIM.bet)
+  expect(boxed.length).toBeGreaterThan(0); expect(boxed.every(Boolean)).toBe(true);   // a gamble made by a stop is said in the box (the user, 2026-12-09), not at the call
+});
+
+/* the player's team has no character, and its engineer may still gamble — any of the four (the user, 2026-12-09): the better its strategy, the
+   oftener and the righter. As the rain comes, on slicks: a short rain is sat out, a long one met with wets; as it dries, on wets: slicks early
+   unless it comes back */
+test("our engineer gambles too: the better, the oftener and the righter", () => {
+  const T = track(5), R = race(T, 5, { mins: 60, weather: 'clear' }), c = R.cars.find(q => q.mine), lap = T.lap, out = {};
+  for (const st of [0.1, 0.9]) { c.kit.strat = st; let n = 0, bets = 0, right = 0;
+    for (let k = 0; k < 160; k++) { const t0 = 600 + k * 53, len = k % 2 ? lap * 1.5 : lap * 9, dry = k % 4 >= 2; R.w.plan = [[0, 'clear'], [t0, 'rain'], [t0 + len, 'fair'], ...(dry && k % 8 >= 4 ? [[t0 + len + lap * 2, 'rain'], [t0 + len + lap * 12, 'fair']] : [])];
+      if (dry) { R.t = t0 + len + 20; R.w.rain = 0; c.tyre = 'W'; } else { R.t = t0 + 20; R.w.rain = 0.6; c.tyre = 'M'; }
+      const b = SIM.bet(R, c), want = dry ? (k % 8 >= 4 ? -1 : 1) : len < lap * 3 ? 1 : -1; n++; if (b) { bets++; if (b === want) right++; } }
+    out[st] = { bets: bets / n, right: right / Math.max(1, bets) }; }
+  expect(out[0.9].bets, JSON.stringify(out)).toBeGreaterThan(out[0.1].bets + 0.15); expect(out[0.9].right).toBeGreaterThan(0.78); expect(out[0.1].right).toBeLessThan(0.7);
+  const r = R.cars.find(q => !q.mine); r.kit.bet = undefined; expect(SIM.bet(R, r)).toBe(0); r.kit.bet = -1; expect(SIM.bet(R, r)).toBe(-1);   // a rival: its team's character, none without one
+});
+
+/* the way to the flag (the user, 2026-12-09: half the field, the leader too, came in for fuel on the last lap with half a lap in the tank): a car
+   stops for fuel only if what it has does not reach its own flag; and the fuel put in — at the start, at a stop — reaches the flag and the slow lap
+   after it (the user: so that it comes up less often) */
+test('nobody comes in for fuel on the way to the flag it can reach; a sprint needs no fuel stop', () => {
+  test.setTimeout(180000);
+  for (const [seed, mins, kgLaps] of [[5, 12, 0.45], [14, 20, 0.3], [21, 20, 0.6]]) {
+    const T = track(seed), R = race(T, seed, { mins }); while (R.t - R.go < R.len - T.lap * 0.3) RACE.step(R); for (const c of R.cars) c.fuel = T.L * SIM.burn(c) * kgLaps;
+    const bad = []; while (!R.over && R.t < mins * 60 + 900) { const was = new Map(R.cars.map(c => [c.i, c.call])); RACE.step(R); for (const c of R.cars) if (c.call && !was.get(c.i) && !c.call.park && c.call.why.includes('fuel') && c.fuel >= SIM.toFlag(R, c) * SIM.burn(c)) bad.push(c.no); }
+    expect(bad, `seed ${seed}`).toEqual([]); expect(R.over).toBe(true);
+  }
+  for (const [seed, mins] of [[5, 12], [14, 20], [11, 15], [9, 25]]) { const T = track(seed), R = race(T, seed, { mins }), why = []; while (!R.over && R.t < mins * 60 + 900) { const was = new Map(R.cars.map(c => [c.i, c.call])); RACE.step(R); for (const c of R.cars) if (c.call && !was.get(c.i) && !c.call.park) why.push(...c.call.why); }
+    expect(why.filter(w => w === 'fuel'), `seed ${seed}`).toEqual([]); expect(R.cars.filter(c => c.done && c.fuel <= 0).map(c => c.no), `seed ${seed}: parked dry`).toEqual([]); }   // the slow lap after the flag counted too (the user)
 });

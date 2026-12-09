@@ -11,7 +11,8 @@ test('races are run to their end: at the speed of the track, cars neither in one
   test.setTimeout(120000); let passes = 0, stops = 0, scs = 0; for (const seed of [3, 5, 14, 21, 27]) {
     const { R, T, n, over, still, off } = run(seed, 10), best = R.cars.map(c => c.best).filter(b => b > 0), in1 = R.cars.filter(c => c.done).length, say = `seed ${seed} ${JSON.stringify(n)}`; expect(R.over, say).toBe(true); expect(R.win).toBeGreaterThanOrEqual(0); expect(in1, say).toBeGreaterThan(16); expect(n.start, say).toBe(1); expect(n.end, say).toBe(1);
     expect(Math.min(...best), say).toBeGreaterThan(T.lap * 0.97); if (!n.sc) expect(Math.min(...best), say).toBeLessThan(T.lap * 1.04); expect(over, say).toBeLessThan(40); expect(still, say + ' standing').toBeLessThan(400); expect(off, say + ' on the grass').toBeLessThan(150); passes += n.pass || 0; stops += n.pit || 0; scs += n.sc || 0;
-  } expect(passes).toBeGreaterThan(100); expect(stops).toBeGreaterThan(Math.max(2, scs * 3));   // in ten-minute races stops come from the safety car (cheap ones) and repairs: several for each safety car
+  } expect(passes).toBeGreaterThan(100); expect(stops).toBeLessThan(40);
+  // ten-minute races start with fuel to the flag and the slow lap after it (the user, 2026-12-09): no cheap stop under the safety car, only repairs
 });
 /* the user, 2026-12-06 (a line cut from apex to apex had gone out): the cars jerky, now and then one on the grass. A car on the line with no
    mistake of its own keeps near it; its place, differentiated twice, has hardly a jolt (over 45 m/s²); and a wheel is rarely far past a kerb */
@@ -72,12 +73,13 @@ test('without mistakes nine cars in ten come through a race undamaged, and they 
 /* the user, 2026-12-07: in the pit lane a chain of cars waited for the teams ahead to finish. Teams' garages are 12–18 m apart, and a car went in
    over 21 m and out over 22, through the place of the garage before or after its own, and was held by a car standing there. Forty minutes on
    eight circuits with a safety car early (everybody comes in at once): standing in the lane outside the stop itself 16.5 s a visit → 4.5, the
-   lane 61 s → 50, cars inside one another 2448 steps → 124. Here three of them */
+   lane 61 s → 50, cars inside one another 2448 steps → 124. Here three of them; the safety car past 28 % of the race, where the stop the rules
+   ask for is made under it (with fuel to the flag there is no other: 2026-12-09) */
 test('in the pit lane nobody waits for the garage next door', () => {
   test.setTimeout(180000); let visits = 0, wait = 0, over = 0;
   for (const seed of [3, 5, 14]) {
     const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), { seed, mins: 40 }), V = new Map(); let sc = false;
-    while (!R.over && R.t < 40 * 60 + 600) { RACE.step(R); if (!sc && R.t > R.go + 300) { sc = true; R.flag = 'sc'; R.scT = R.t; R.clearT = R.t + 60; R.sc.out = false; }
+    while (!R.over && R.t < 40 * 60 + 600) { RACE.step(R); if (!sc && R.t > R.go + R.len * 0.3) { sc = true; R.flag = 'sc'; R.scT = R.t; R.clearT = R.t + 60; R.sc.out = false; }
       for (const c of R.cars) { if (c.mode === 'pit' && !(c.call && c.call.park)) { V.set(c.i, (V.get(c.i) || 0) + (c.pit !== 1 && c.v < 0.5 ? RACE.dt : 0)); if (R.cars.some(e => e !== c && e.mode === 'pit' && Math.abs(e.ss - c.ss) < 3.5 && Math.abs(e.o - c.o) < 1.6)) over++; } else if (V.has(c.i)) { visits++; wait += V.get(c.i); V.delete(c.i); } } }
   }
   expect(visits).toBeGreaterThan(40); expect(wait / visits, 's standing in the lane a visit').toBeLessThan(8); expect(over / visits, 'steps inside another car a visit').toBeLessThan(2);

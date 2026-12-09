@@ -23,6 +23,16 @@ const HUD = {
     touch: ['Contact with {o}, careful', '{d}, you touched {o} — easy', 'Careful with {o}, {d}, we need the car in one piece', '{d}, that was close with {o}. Give that car room'],
     mates: ['{d}, that was {m} — our own car! Give each other room', 'Easy, you two! Contact between our cars', 'Our cars touched — {n} and {m}, no more of that please', '{d}, that is your team mate. Leave each other room'],
     pass: ['Good move on {o} — {p}', 'Nicely done, {d}! Past {o}, {p}', '{d}, great pass on {o}. You are {p}', 'That is {o} done — {p} now, keep pushing', 'Clean pass, {d}. {p}'],
+    /* our engineer's gamble on the weather (SIM.bet): as it is made, by its kind (a stop: in the box; staying out: as the field goes in), and as it pays or not */
+    ourslicks: ['Slicks on, {d} — early, yes. The track is still wet, take care', 'We fit slicks now, {d}. A gamble — make it work', 'Slicks it is, {d}. Early — we think it pays'],
+    ourstay: ['Stay out on slicks, {d}. We think this rain passes', '{d}, no wets — we stay out, it will not last', 'Hold on, {d}. Stay out on slicks and keep it on the road'],
+    ourwets: ['Stay on the wets, {d}. The rain is coming back', '{d}, we keep the wets on — trust us', 'No slicks yet, {d}. More rain is on its way'],
+    ourearly: ['Wets on, {d} — this rain will last', 'Rain tyres on now, {d}. Early, but it is going to pour', 'Wets fitted, {d}. Early — it will be worth it'],
+    ourWon: ['That call paid off, {d}! {p}', 'The gamble worked — {p}, {d}. Brilliant', 'Told you, {d}! The tyre call gained us places: {p}'],
+    ourLost: ['That call did not work, {d}. Sorry — {p}', 'The gamble cost us, {d}. {p} — we go again', 'Our tyre call was wrong, {d}. My fault. {p}'],
+    rivalBet: ['{rival} are gambling on tyres. We stick to our plan', 'A gamble from {rival} — we will see if it works', '{rival} roll the dice on tyres. Our call stands', 'Watch {rival}: they have gone their own way on tyres'],
+    rivalWon: ['{rival} got that one right — they have gained on it', 'That gamble paid off for {rival}. We get them back on the road', 'Their call worked: {rival} are up the order now', '{rival} won that bet. Head down — plenty of race left'],
+    rivalLost: ['{rival} got that wrong — good for us', 'That gamble cost {rival}. Keep pushing', 'Their call did not work: {rival} are down the order', '{rival} lost out on tyres. Let us make the most of it'],
     beatRival: ['That is {rival} behind us now — {p}', 'Past {rival}! {p}, {d}', '{d}, you have got {rival} — {p}. Keep them behind', '{rival} behind you, {d}. {p}, well done'],
     passed: ['{o} is through, {p} now', '{d}, {o} got by — {p}. Stay with them', 'Lost one to {o}, {p}. Head down, {d}', '{o} is past, {d}. {p} — let us get it back'],
     swap: ['{n} and {m} swap places — {n} now {p}', 'Our cars change places: {n} ahead, {p}', '{n} gets by {m} for {p}. Clean racing, both of you', 'Easy, you two — {n} through on {m}, {p}. Bring both cars home'],
@@ -114,7 +124,9 @@ const HUD = {
   hushed(key, R, s) { const t = this.quiet.get(key); return t !== undefined && R.t - t < s && R.t >= t; },
   hush(key, R, s) { if (this.hushed(key, R, s)) return true; this.quiet.set(key, R.t); return false; },
   events(R, skip) {
-    if (R.mo) for (const m of R.mo.list) { if (this.seen.has(m)) continue; this.seen.add(m); if (skip) continue; this.say(R, 'mo', m.text); this.banner = { text: m.text, until: R.t + 7 }; }
+    if (R.mo) for (const m of R.mo.list) { if (this.seen.has(m)) continue; this.seen.add(m); if (skip) continue; this.say(R, 'mo', m.text); this.banner = { text: m.text, until: R.t + 7 };
+      const me = m.k.startsWith('bet') && R.cars[m.cars[0]] && R.cars[m.cars[0]].mine ? R.cars[m.cars[0]] : null; if (me) this.say(R, 'pw', this.line(m.k === 'bet' ? 'our' + m.bet : m.k === 'betWon' ? 'ourWon' : 'ourLost', { d: this.name(me), p: 'P' + me.pos }), me);   // our own engineer's gamble (the user, 2026-12-09)
+      else if (this.rival && m.k.startsWith('bet') && m.cars.some(i => R.cars[i] && R.cars[i].tid === this.rival.id) && R.cars.some(c => c.mine && c.mode !== 'out' && c.mode !== 'gone')) this.say(R, 'pw', this.line(m.k === 'bet' ? 'rivalBet' : m.k === 'betWon' ? 'rivalWon' : 'rivalLost', { rival: this.rival.name })); }   // the rival's gamble, as our pit wall sees it (the user, 2026-12-08)
     for (const e of R.ev) {
       if (this.seen.has(e)) continue; this.seen.add(e); if (skip) continue; const a = R.all[e.a], b = R.all[e.b], n = c => '#' + c.no;
       switch (e.k) {

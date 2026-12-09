@@ -221,3 +221,18 @@ test('showcase', async ({ wp }) => {
   await wp.run(() => { const t = GAME.team; t.garage = ['muscle', 'tourer', 'box', 'fastback', 'chisel', 'arrow'].map(k => ({ type: k, up: { engine: 1, aero: 0, chassis: 2 } })); GAME.mode = 'race'; PADDOCK.tab = 'cars'; PADDOCK.half = 'paint'; PADDOCK.draw(); }); await wp.sim(0.3); await shot(); await wp.run(() => { PADDOCK.half = 'garage'; PADDOCK.draw(); }); await wp.sim(0.3); await shot();
   console.log('between races', await wp.run(() => { const b = document.querySelector('#paddock .body.garage'), p = document.querySelector('#paddock .pad'); return [b.scrollHeight, b.clientHeight, p.getBoundingClientRect().bottom, innerHeight]; }));
 });
+
+/* the teams' gambles on the weather (the user, 2026-12-08): the moment and the radio as one begins and as it pays or not, the rival's on our pit
+   wall too; wide and on a telephone → review/gamble-N.jpg */
+test('gamble', async ({ wp }) => {
+  test.setTimeout(900000); fs.mkdirSync('review', { recursive: true }); let n = 0;
+  for (const [w, h] of [[1440, 810], [390, 844]]) {
+    await wp.page.setViewportSize({ width: w, height: h }); await wp.boot({ query: '?seed=21&mins=40&weather=rain&hour=14&cam=tv&hud=1&fresh' }); await wp.sim(0.5);
+    await wp.run(() => { const R = ACTION.R; R.w.plan = [[0, 'rain'], [300, 'fair'], [900, 'rain'], [1500, 'fair']]; R.cars.forEach(c => { if (c.mine) c.kit.strat = 0.95; else c.kit.bet = [1, -1, 0][c.team % 3]; }); });
+    for (const k of ['bet', 'betWon|betLost', 'bet|betWon|betLost|mine']) {
+      const ok = await wp.run(k => { const R = ACTION.R, K = k.split('|'), me = K.includes('mine'); let m = null; for (let i = 0; i < 60000 && !m && !R.over; i++) { RACE.step(R); if (i % 12 === 11) { MOMENTS.scan(R, 0.48); m = R.mo.list.find(x => K.includes(x.k) && x.t > R.t - 1 && (!me || x.cars.some(j => R.cars[j].mine))) || null; } }
+        window.__m = m; if (m) { const c = R.cars[m.cars[0]]; HUD.rival = c.mine ? null : { id: c.tid, name: 'Kasdrell Racing' }; } return m && m.text; }, k);
+      console.log(k, ok); if (!ok) continue; await wp.sim(0.6); await wp.run(() => { HUD.seen.delete(__m); __m.until = ACTION.R.t + 12; }); await wp.sim(1.5); await page2(wp, `review/gamble-${n++}.jpg`);
+    }
+  }
+});

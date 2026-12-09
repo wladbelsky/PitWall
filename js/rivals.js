@@ -7,14 +7,16 @@
    Names are made of syllables: no team that exists.                                                                             */
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 const SEASON = { rounds: 10, purse: 150000, share: [0.3, 0.2, 0.14, 0.1, 0.07, 0.05, 0.04, 0.03, 0.02, 0.02], rep: [40, 26, 18, 12, 8, 6, 4, 3, 2, 1], rival: 2 };   // rival: reputation for a race finished ahead of the rival
-const STYLE = {   // what a team's character adds to its drivers (pace cons rain night stam) and its kit (speed care setup tyres strat)
-  bold: { say: 'bold: attacks, and errs', cons: -0.2, pace: 0.02 },
-  steady: { say: 'steady: seldom a mistake', cons: 0.22, pace: -0.01 },
+/* what a team's character adds to its drivers (pace cons rain night stam) and its kit (speed care setup tyres strat); bet: how it gambles on the
+   weather (SIM.plan: +1 slicks first and out on them in the rain, −1 wets sooner and longer; the user, 2026-12-08) */
+const STYLE = {
+  bold: { say: 'bold: attacks, gambles, errs', cons: -0.2, pace: 0.02, bet: 1 },
+  steady: { say: 'steady: seldom errs, plays safe', cons: 0.22, pace: -0.01, bet: -1 },
   rain: { say: 'at home in the wet', rain: 0.32 },
   night: { say: 'quick after dark', night: 0.3 },
-  endure: { say: 'built for long races', stam: 0.25, tyres: 0.22 },
+  endure: { say: 'built for long races', stam: 0.25, tyres: 0.22, bet: -0.5 },
   canny: { say: 'canny on the pit wall', strat: 0.3, speed: 0.2, care: 0.2 },
-  quick: { say: 'fast over one lap', pace: 0.035, tyres: -0.15 }
+  quick: { say: 'fast over one lap', pace: 0.035, tyres: -0.15, bet: 0.5 }
 };
 const WORLD = {
   word(r) { const A = ['Kas', 'Van', 'Or', 'Hal', 'Bran', 'Tes', 'Lin', 'Mor', 'Del', 'Ras', 'Ful', 'Zan', 'Wex', 'Cor', 'Abr', 'Nev', 'Ost', 'Quin', 'Ved', 'Tal'], B = ['tel', 'drell', 'vik', 'den', 'nock', 'saro', 'dqvar', 'ven', 'mar', 'kor', 'ton', 'dari', 'ley', 'vane', 'ix', 'ara', 'berg', 'low'], p = x => x[Math.floor(r() * x.length)]; return p(A) + p(B); },
@@ -45,7 +47,7 @@ const WORLD = {
   cars(q, r) {
     const Y = STYLE[q.style] || {}, v = (base, k) => +clamp(base + (Y[k] || 0) + (r() - 0.5) * 0.1, 0.02, 0.98).toFixed(3), out = [];
     for (let k = 0; k < 2; k++) { const b = clamp(q.str + (r() - 0.5) * 0.1 + (Y.pace || 0), 0.02, 0.97), dv = [0, 1, 2].map(j => ({ n: PEOPLE.name(mulberry32(q.paint * 7 + k * 101 + j * 13 + 1)), pace: +clamp(b - j * 0.02 + (j ? (r() - 0.5) * 0.06 : 0), 0.02, 0.97).toFixed(3), cons: v(q.str, 'cons'), rain: v(q.str, 'rain'), night: v(q.str, 'night'), stam: v(q.str, 'stam'), fat: 0 }));   // names from a stream of their own: the same drivers every race, the rest of the roll as it was
-      out.push({ type: q.type, paint: q.paint, rim: q.rim, dark: q.dark, mine: false, slot: -1, tid: q.id, rating: dv[0].pace, dv, kit: { speed: v(q.str, 'speed'), care: v(q.str, 'care'), setup: v(q.str, 'setup'), tyres: v(q.str, 'tyres'), strat: v(q.str, 'strat'), pace: +lerp(0.44, 0.6, q.str).toFixed(3) } }); }
+      out.push({ type: q.type, paint: q.paint, rim: q.rim, dark: q.dark, mine: false, slot: -1, tid: q.id, rating: dv[0].pace, dv, kit: { speed: v(q.str, 'speed'), care: v(q.str, 'care'), setup: v(q.str, 'setup'), tyres: v(q.str, 'tyres'), strat: v(q.str, 'strat'), pace: +lerp(0.44, 0.6, q.str).toFixed(3), bet: Y.bet || 0 } }); }
     return out;
   },
 

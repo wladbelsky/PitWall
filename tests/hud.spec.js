@@ -71,7 +71,7 @@ test('drivers’ labels: over the cars in the picture, off when asked, the playe
   // never under a panel (the user: one went under the timing table): the table made as wide as half the screen, the boxes keep out of it
   const under = () => wp.run(() => { const t = document.querySelector('#hud .tower').getBoundingClientRect(), B = [...document.querySelectorAll('#tags .dl:not(.off) .bx')].map(b => b.getBoundingClientRect()); return [B.length, B.filter(r => r.left < t.right && t.left < r.right && r.top < t.bottom && t.top < r.bottom).length]; });
   const cover = () => wp.run(() => { const b = document.querySelector('#tags .dl:not(.off) .bx').getBoundingClientRect(), t = document.querySelector('#hud .tower'); CAMS.shot.T = 999; Object.assign(t.style, { left: b.left - 20 + 'px', top: b.top - 16 + 'px', width: b.width + 40 + 'px', height: b.height + 26 + 'px', overflow: 'hidden' }); });   // the table moved over a box, not over its car
-  await cover(); await wp.sim(1.2); const [shown, hid] = await under();   // (it slides there)
+  await cover(); let shown = 0, hid = 1; for (let k = 0; k < 10 && hid; k++) { await wp.sim(0.3); [shown, hid] = await under(); }   // (it slides there: a box that moved as the walls were read 0.25 s later was 10 px short of the table's edge at 1.2 s)
   expect(hid, 'boxes under the table').toBe(0); expect(shown, 'labels still shown beside it').toBeGreaterThan(0); await wp.run(() => { document.querySelector('#hud .tower').style.cssText = ''; });
   await wp.run(() => wallpaperPropertyListener.applyUserProperties({ labels: { value: false } })); await wp.sim(0.6); expect((await seen()).length).toBe(0);
   await wp.run(() => wallpaperPropertyListener.applyUserProperties({ camera: { value: 'over' } })); await wp.sim(0.6);

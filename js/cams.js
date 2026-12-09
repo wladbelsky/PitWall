@@ -69,10 +69,11 @@ const CAMS = {
     if (N) { S.h = v.a; S.hv = 0; } else { S.hv = (S.hv || 0) + (hw * hw * eh - 2 * hw * (S.hv || 0)) * hd; S.h += S.hv * hd; } return N;
   },
   /* the helicopter's place (`C`), where it looks (`A`, the car `tg`) and its lens (`fv`) for a shot — each shot keeps its own, so two can be flown
-     at once: the passage from one car to the next */
+     at once: the passage from one car to the next. By the pits it keeps behind the car on the track's side of the lane, 0.2–0.8 rad off its way
+     (the user, 2026-12-09: it looked at a car in its stop over the garages' roofs, the car hidden; it was ±0.12 rad either side) */
   hpose(S, dt, N) {
     const T = ACTION.R.T, v = S.v, c = v.c, k = r => N ? 1 : 1 - Math.exp(-dt * r), P = T.pit, pits = c.ss > P.a0 - 60 && c.ss < P.a1 + 40, j = (c.k + 1) % T.N, u = c.s / T.ds - c.k, ta = Math.atan2(lerp(T.tz[c.k], T.tz[j], u), lerp(T.tx[c.k], T.tx[j], u));
-    S.a += S.w * dt; S.q = N ? ta : S.q + angleWrap(ta - S.q) * k(0.8); const a = S.q + Math.PI + (pits ? 0.12 : 1.3) * Math.sin(S.a), x = v.x + Math.cos(a) * S.r, z = v.z + Math.sin(a) * S.r;
+    S.a += S.w * dt; S.q = N ? ta : S.q + angleWrap(ta - S.q) * k(0.8); const a = S.q + Math.PI + (pits ? P.side * (0.5 + 0.3 * Math.sin(S.a)) : 1.3 * Math.sin(S.a)), x = v.x + Math.cos(a) * S.r, z = v.z + Math.sin(a) * S.r;
     const tg = S.tg || (S.tg = new V3()), Q = S.Q || (S.Q = new V3()), O = S.O || (S.O = new V3()), C = S.C || (S.C = new V3()), A = S.A || (S.A = new V3()); tg.set(v.x, S.y + 0.7, v.z);
     const y = Math.max(S.y + S.high, groundH(x, z) + lerp(8, 27, smoothstep(6, -3, MAP.sample(MAP.wallRoom, x, z))), pits ? S.y + 12 : 0) - tg.y; Q.set(N ? x - tg.x : lerp(Q.x, x - tg.x, k(1.6)), N ? y : lerp(Q.y, y, k(0.9)), N ? z - tg.z : lerp(Q.z, z - tg.z, k(1.6))); C.copy(tg).add(Q);
     const m = c.mode === 'race' ? 5 : 0; O.set(N ? Math.cos(S.h) * m : lerp(O.x, Math.cos(S.h) * m, k(3)), 0, N ? Math.sin(S.h) * m : lerp(O.z, Math.sin(S.h) * m, k(3))); A.copy(tg).add(O); S.fv = clamp(2 * Math.atan(S.f / 2 / C.distanceTo(tg)) / DEG, 12, 40);

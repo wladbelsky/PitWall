@@ -15,7 +15,7 @@ function curve(P) {
 }
 /* any function of one number, kept as a table from a to b */
 function table(f, a, b) { const n = 400, T = new Float64Array(n + 2), k = n / (b - a); for (let i = 0; i < n + 2; i++) T[i] = f(a + i / k); return x => { const t = x <= a ? 0 : x >= b ? n : (x - a) * k, i = t | 0; return T[i] + (T[i + 1] - T[i]) * (t - i); }; }
-const sdBox = (x, y, z, b) => { const c = b.c, s = b.s, r = b.r || 0.02, t = b.t || 0, X = x - c[0], Y0 = y - c[1], Z0 = z - c[2], ca = Math.cos(t), sa = Math.sin(t), X1 = X * ca + Y0 * sa, Y = Y0 * ca - X * sa, w = b.w || 0, cw = Math.cos(w), sw = Math.sin(w), Z = Z0 * cw - X1 * sw, X2 = X1 * cw + Z0 * sw + (b.b || 0) * Z * Z, qx = Math.abs(X2) - s[0] + r, qy = Math.abs(Y) - s[1] + r, qz = Math.abs(Z) - s[2] + r; return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - r; };   // t leans it in the side view, w turns it seen from above, b bends it back towards its ends (b · z² m: a lamp along a curved nose)
+const sdBox = (x, y, z, b) => { const c = b.c, s = b.s, r = b.r || 0.02, t = b.t || 0, X = x - c[0], Y0 = y - c[1], Z0 = z - c[2], ca = Math.cos(t), sa = Math.sin(t), X1 = X * ca + Y0 * sa, Y = Y0 * ca - X * sa, w = b.w || 0, cw = Math.cos(w), sw = Math.sin(w), Z = Z0 * cw - X1 * sw, X2 = X1 * cw + Z0 * sw + (b.b || 0) * Z * Z, q = b.q || 0, cq = Math.cos(q), sq = Math.sin(q), Yq = Y * cq + Z * sq, Zq = Z * cq - Y * sq, qx = Math.abs(X2) - s[0] + r, qy = Math.abs(Yq) - s[1] + r, qz = Math.abs(Zq) - s[2] + r; return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - r; };   // t leans it in the side view, w turns it seen from above, b bends it back towards its ends (b · z² m: a lamp along a curved nose), q turns it about its own x (a lamp leaning in on the face it is on)
 
 const BODY = {
   R: 0.352, ARCH: 0.386, Y0: 0.352,   // a wheel, its arch, its middle's height
@@ -122,7 +122,7 @@ const CARS_OF = {
     top: [[-2.4, 0.84], [-2.1, 0.87], [-1.6, 0.87], [-1, 0.85], [0.4, 0.8], [0.9, 0.73], [1.34, 0.64], [1.7, 0.55], [2, 0.47], [2.4, 0.37]], half: [[-2.4, 0.98], [-1.8, 1.02], [-1.36, 1.03], [-0.8, 1.0], [0.2, 0.95], [0.85, 0.97], [1.34, 1.005], [1.8, 0.98], [2.4, 0.92]],
     roof: [[-2.1, 0.7], [-1.7, 0.86], [-1.1, 1.0], [-0.5, 1.1], [0.05, 1.135], [0.3, 1.11], [0.7, 0.97], [1.15, 0.73], [1.4, 0.56]], cab: [[-2, 0.2], [-1.2, 0.4], [-0.4, 0.63], [0.5, 0.71]], rim: 1.08,
     pa: [[0.86, 0.82], [0.24, 1.09]], pc: [[-1.0, 0.9], [-0.6, 1.08]], panel: { door: [0.72, -0.4], hood: [1.96, 1.1], lid: [-1.2, -2.1], fuel: [0.98, 0.7] },
-    head: [{ c: [1.84, 0.55, 0.73], s: [0.1, 0.2, 0.075], r: 0.035, t: 0.48, w: 0.4 }], rear: [{ c: [-2.2, 0.7, 0], s: [0.25, 0.016, 0.9], r: 0.012 }],
+    head: [{ c: [1.84, 0.55, 0.73], s: [0.1, 0.2, 0.075], r: 0.035, t: 0.48, w: 0.4, q: 0.5 }], rear: [{ c: [-2.2, 0.7, 0], s: [0.25, 0.016, 0.9], r: 0.012 }],
     dark: [{ c: [2.25, 0.25, 0.52], s: [0.4, 0.1, 0.34], r: 0.05, w: 0.3 }, { c: [-2.28, 0.46, 0], s: [0.3, 0.18, 0.78], r: 0.03 }, { c: [-0.72, 0.58, 1.02], s: [0.22, 0.15, 0.17], r: 0.05, t: 0.22 }], cuts: [{ c: [2.32, 0.25, 0.52], s: [0.22, 0.07, 0.28], r: 0.04, w: 0.35 }, { c: [-0.8, 0.58, 1.06], s: [0.2, 0.12, 0.14], r: 0.05, t: 0.22, w: 0.3, k: 0.04 }], aero: { y: 1.16, span: 0.97, x: -2.22, legs: 0.3 }, badge: { hood: 1.58, name: 1.93, nose: 0.39, tail: -2, side: [0, -2, 0.01] }
   },
   /* a short saloon-based coupe in wide boxed wings */

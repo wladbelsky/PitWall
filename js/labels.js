@@ -31,8 +31,8 @@ const LABELS = {
     return this.occ = { G, C, key };
   },
   /* is the point hidden from the camera? Along the way from it, in steps of 2.5 m or more (160 at most), the last 4 m left out */
-  hidden(px, py, pz) {
-    const O = this.occ || this.occluders(), c = camera.position, dx = px - c.x, dy = py - c.y, dz = pz - c.z, L = Math.hypot(dx, dy, dz), st = Math.max(2.5, L / 160), n = Math.floor((L - 4) / st); let lastK = NaN, list = null;
+  hidden(px, py, pz, c = camera.position) {   /* from the camera, or from c */
+    const O = this.occ || this.occluders(), dx = px - c.x, dy = py - c.y, dz = pz - c.z, L = Math.hypot(dx, dy, dz), st = Math.max(2.5, L / 160), n = Math.floor((L - 4) / st); let lastK = NaN, list = null;
     for (let i = 1; i <= n; i++) {
       const f = i * st / L, x = c.x + dx * f, y = c.y + dy * f, z = c.z + dz * f; if (groundH(x, z) > y + 0.3) return true;
       const k = O.key(Math.floor(x / O.C), Math.floor(z / O.C)); if (k !== lastK) { lastK = k; list = O.G.get(k); } if (!list) continue;

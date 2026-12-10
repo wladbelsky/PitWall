@@ -24,6 +24,12 @@ const CAMS = {
   },
   /* nothing of the land between two points, no barrier (the view runs along the road), no screen */
   // a stand's camera is behind the barrier and over it: its first metres are not the barrier's
+  /* can post a see a place over the barriers (a camera high on its stand looks over them): the land, the trees' crowns, the buildings between (LABELS.hidden) */
+  sees(a, x, y, z) { return !LABELS.hidden(x, y, z, a); },
+  /* a tree within 45 m of post a in the frame w m wide at P (its crown as wide as a big tree's: the labels' occluders are the crowns' cores) */
+  leafy(a, P, w) { const dx = P.x - a.x, dz = P.z - a.z, D = Math.hypot(dx, dz) || 1, ux = dx / D, uz = dz / D, t = MAP.trees; for (let k = 0; k < t.length; k += 5) { const x = t[k] - a.x, z = t[k + 1] - a.z; if (x * x + z * z > 2025) continue; const al = x * ux + z * uz; if (al < 1) continue; if (Math.abs(x * uz - z * ux) < al * w / 2 / D + 1.5 + 3 * t[k + 3]) return true; } return false; },
+  /* how many of seven places across a frame w m wide at P (its height and a metre over the land) post a cannot see */
+  fan(a, P, w) { const dx = P.x - a.x, dz = P.z - a.z, l = Math.hypot(dx, dz) || 1, rx = -dz / l, rz = dx / l; let n = 0; for (let k = -3; k <= 3; k++) { const x = P.x + rx * k * w / 7, z = P.z + rz * k * w / 7; if (!this.sees(a, x, P.y, z) || !this.sees(a, x, groundH(x, z) + 1, z)) n++; } return n; },
   clear(a, x, y, z) {
     const D = Math.hypot(x - a.x, z - a.z), n = Math.ceil(D / 3), near = a.stand ? 5 : 0; for (let k = 1; k < n; k++) { const t = k / n, X = lerp(a.x, x, t), Z = lerp(a.z, z, t); if (groundH(X, Z) > lerp(a.y, y, t) - 0.3 || t * D > near && MAP.sample(MAP.wallRoom, X, Z) < -1.12) return false; }
     const ux = (x - a.x) / D, uz = (z - a.z) / D; return !MAP.screens.some(q => { const dx = q.x - a.x, dz = q.z - a.z, f = dx * ux + dz * uz; return f > -3 && f < D && Math.abs(dz * ux - dx * uz) < q.w / 2 + 2; });
@@ -56,14 +62,22 @@ const CAMS = {
     }
     if (!R.rolling && (R.flag === 'grid' || R.t < R.go + 1)) { this.shot = { k: 'grid', v: this.only ? v : A[0], T: R.go + 2.6 - R.t, age: 0 }; return; }
     if (c.mode === 'pit' && c.pit === 1) { this.shot = { k: 'pit', v, T: 16, age: 0 }; return; }
+    // now and then a car about to pass under a long crane, from a post near it, the crane in the picture (the user, 2026-12-10: from its own
+    // camera the crane is never seen): a frame 34 m wide held on its boom, the car comes in and passes under it; 70 s apart at the least
+    if (CFG.cam === 'tv' && c.mode === 'race' && R.t > (this.craneT || 0) && this.rng() < 0.4) for (const q of this.posts) {
+      const C = q.stand; if (!C || C.kind !== 2) continue; let g = q.s - c.s; if (g < -L / 2) g += L; if (g > L / 2) g -= L; if (g < 40 || g > 160 + c.v * 1.5) continue;
+      const cr = new V3(lerp(q.x, C.x, 0.35), lerp(q.y, C.g + 5, 0.35) - 2.5, lerp(q.z, C.z, 0.35)), yr = groundH(q.x, q.z) + 1; let pv = null, bq = -9;   // aimed at the boom a third of the way back from its camera: its tip over the road, the road under it
+      for (const p of this.posts) { if (p === q) continue; const d = Math.hypot(p.x - cr.x, p.z - cr.z); if (d < 25 || d > 220 || !this.sees(p, q.x, q.y, q.z) || !this.sees(p, q.x, yr, q.z) || !this.sees(p, cr.x, cr.y, cr.z) || !this.sees(p, C.x, C.g + 5, C.z) || this.fan(p, cr, 34) > 1 || this.leafy(p, cr, 34)) continue;   /* its tip, the road under it, where the picture aims, its column's top; the frame across (a tree by the camera filled half of it) */ const sc = this.rng() * 0.3 - Math.abs(d - 80) / 80; if (sc > bq) { bq = sc; pv = p; } }
+      if (pv) { this.craneT = R.t + 70; this.shot = { k: 'post', v, post: pv, T: clamp(g / Math.max(c.v, 20) + 3.5, 5, 12), age: 0, cr }; return; }
+    }
     const busy = c.mode === 'free' || c.err && c.err.k === 'spin', from = busy ? 15 : 60, to = 130 + c.v * 2.2; let post = null, best = -9; for (const p of this.posts) { let g = p.s - c.s; if (g < -L / 2) g += L; if (g > L / 2) g -= L; if (g < from || g > to || this.shot && this.shot.post === p) continue; const q = g / to + this.rng() * 0.5; if (q > best && this.clear(p, v.x, v.y + 1, v.z)) { best = q; post = p; } }
     if (post && (busy || was === 'heli' || this.rng() < 0.66)) this.shot = { k: 'post', v, post, T: 22, age: 0 }; else this.shot = hover(10 + this.rng() * 7);
   },
   /* is it time for another picture? */
   over(S, dt) {
     const R = ACTION.R, c = S.v.c; S.age += dt; if (S.age > S.T || S.k === 'own' || S.v.gone) return true; if (c.sc && S.age > 1 && !this.scSeen(R, c)) return true;
-    if (S.k === 'post' && S.age > 0.8) { S.lost = this.clear(S.post, S.v.x, S.v.y + 0.9, S.v.z) ? 0 : (S.lost || 0) + dt; if (S.lost > 0.3) return true; }   // it has gone out of sight
-    if (S.k === 'post' && S.age > 3) { const g = RACE.apart(R.T, S.post.s, c.s); if (g > 95 && c.mode !== 'free' || c.mode === 'back' && S.age > 8) return true; }
+    if (S.k === 'post' && S.age > 0.8 && !S.cr) { S.lost = this.clear(S.post, S.v.x, S.v.y + 0.9, S.v.z) ? 0 : (S.lost || 0) + dt; if (S.lost > 0.3) return true; }   // it has gone out of sight
+    if (S.k === 'post' && S.age > 3 && !S.cr) { const g = RACE.apart(R.T, S.post.s, c.s); if (g > 95 && c.mode !== 'free' || c.mode === 'back' && S.age > 8) return true; }
     if (S.k === 'pit' && (c.mode !== 'pit' || c.pit === 2 && S.age > 3 && c.ss > RACE.box(R, c) + 18)) return true;
     if (S.age > 2.5 && S.v.c.mode !== 'free') for (const v of CARS.list) if (v !== S.v && v.c && (!this.only || v.c.mine) && (v.c.err && v.c.err.k === 'spin' || v.c.mode === 'free' && v.c.v > 12) && R.t > this.hot && (CFG.cam !== 'heli' || Math.hypot(v.x - S.v.x, v.z - S.v.z) < 600)) { this.hot = R.t + 15; return true; }
     /* a moment said on the radio about other cars (the user, 2026-12-09: the log said a fight for a place and the picture showed other cars): the
@@ -95,14 +109,14 @@ const CAMS = {
      instead lags behind by speed × time: at every blow, and with every uneven frame, the car then jumps about in the picture.) */
   update(dt) {
     const R = ACTION.R, T = R.T, cam = camera, t = VIEW.tgt, p = cam.position; let S = this.shot;
-    if (R !== this.Rwas) { this.Rwas = R; this.moT = -1; this.want = 0; this.story = null; this.hot = 0; }   // a new race on the same page (a free race again, the base's test): its clock starts again (the review: moments under the last race's time took no camera)
+    if (R !== this.Rwas) { this.Rwas = R; this.moT = -1; this.want = 0; this.story = null; this.hot = 0; this.craneT = 0; }   // a new race on the same page (a free race again, the base's test): its clock starts again (the review: moments under the last race's time took no camera)
     if (CFG.cam === 'car') { const m = ACTION.shown(R), v = m ? CARS.list[m.i] : CARS.list[0]; if (!S || S.k !== 'own') this.shot = { k: 'own', v, age: 0 }; else if (S.v !== v) { if (this.stage) S.v = v; else this.shot = { k: 'own', v, age: 0 }; } } else if (!S || this.over(S, dt)) this.cut();   // the paint's other car: the camera stays where it is (this.stage)
     S = this.shot; const v = S.v, c = v.c, N = this.track(S, dt), k = r => N ? 1 : 1 - Math.exp(-dt * r), O = this.off, heli = CFG.cam === 'heli'; t.set(v.x, S.y + 0.7, v.z); let fov = 34, near = 1;
     // the paint's place, taken from the car the first time it stands there (RACE.show): kept while one car leaves it and the other comes in
     if (S.k === 'own' && !this.stage && GAME.mode === 'base' && typeof PADDOCK !== 'undefined' && PADDOCK.aside && c.call && c.call.show && c.pit === 3) this.stage = { x: v.x, y: v.y, z: v.z, a: v.a, k: c.k, o: c.o };
     const paint = S.k === 'own' && !!this.stage;
     const ahead = m => { O.x = lerp(O.x, Math.cos(S.h) * m, k(3)); O.y = 0; O.z = lerp(O.z, Math.sin(S.h) * m, k(3)); this.aim.copy(t).add(O); };
-    if (S.k === 'post') { p.set(S.post.x, S.post.y, S.post.z); if (S.rec) t.set(S.rec.x, S.rec.y, S.rec.z); ahead(c.mode === 'race' ? 1.6 : 0); const d = p.distanceTo(t); fov = clamp(2 * Math.atan((S.rec ? S.rec.w : lerp(8, 13, smoothstep(40, 200, d))) / 2 / Math.max(d, 4)) / DEG, 4.5, 46); near = 0.8; }
+    if (S.k === 'post') { p.set(S.post.x, S.post.y, S.post.z); if (S.rec) t.set(S.rec.x, S.rec.y, S.rec.z); if (S.cr) t.lerp(S.cr, 0.7); ahead(c.mode === 'race' && !S.cr ? 1.6 : 0); const d = p.distanceTo(t); fov = clamp(2 * Math.atan((S.rec ? S.rec.w : S.cr ? 34 : lerp(8, 13, smoothstep(40, 200, d))) / 2 / Math.max(d, 4)) / DEG, 4.5, 46); near = 0.8; }
     else if (S.k === 'heli') {
       this.hpose(S, dt, N); const F = this.from; p.copy(S.C); this.aim.copy(S.A); t.copy(S.tg); fov = S.fv; near = 2;
       if (F && F.u < 1 && heli) {   // the passage from the car before: both shots flown, the camera between them on a smootherstep, raised and widened midway

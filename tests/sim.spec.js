@@ -276,7 +276,7 @@ test('the lap times survive a reload and time away: the last lap is a lap, and s
   const D = JSON.parse(JSON.stringify(SIM.save(R))), b = SIM.load(race(T, 5, { mins: 60 }), D); expect(b.cars.map(c => [c.last, c.best, c.lapT])).toEqual(R.cars.map(c => [c.last, c.best, c.lapT]));
   SIM.ahead(R, 600); const on = R.cars.filter(c => c.mode === 'race'), last = on.map(c => c.last / T.lap).sort((a, b) => a - b), mid = last[last.length >> 1];
   expect(mid).toBeGreaterThan(0.95); expect(mid).toBeLessThan(1.25); for (const c of on) expect(R.t - c.lapT).toBeLessThan(T.lap * 2);
-  const f = R.first, n = f.lap; while (f.lap === n) RACE.step(R); expect(f.last / T.lap).toBeLessThan(1.3);
+  const f = R.first, n = f.lap, fl = new Set(); while (f.lap === n) { RACE.step(R); fl.add(R.flag); } expect(f.last / T.lap).toBeLessThan(fl.has('sc') || fl.has('fcy') ? 1.9 : 1.3);   // a lap under the yellow or the safety car is a slow one
 });
 
 /* the user, 2026-12-08: the rain over and the track drying, under the safety car cars took wets and came in for slicks a lap or two later. On slicks they

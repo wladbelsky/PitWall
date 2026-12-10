@@ -100,6 +100,14 @@ test('icons', async ({ page }) => {
     await page.waitForFunction(() => document.images[0].complete); await page.screenshot({ path: `icons/icon-${n}.png`, omitBackground: true, clip: { x: 0, y: 0, width: n, height: n } });
   }
 });
+/* a local yellow on the HUD's map (the user, 2026-12-10; … -g "local yellow"): a car made to spin, the lap yellow from the post waving it to past the car */
+test('local yellow', async ({ wp }) => {
+  test.setTimeout(300000); await wp.page.setViewportSize({ width: 1440, height: 810 }); await wp.boot({ query: '?seed=5&mins=20&t=420&cam=tv&hour=13&weather=clear&hud=1&labels=0&q=low' }); fs.mkdirSync('review', { recursive: true });
+  await wp.run(() => { const R = ACTION.R; for (const c of R.cars.filter(c => c.mode === 'race' && c.pos > 6).slice(0, 2)) RACE.trip(R, c, 'spin'); });
+  for (let i = 0; i < 60 && !(await wp.run(() => MARSH.posts.some(q => q.y === 1))); i++) await wp.sim(1);
+  for (const n of [0, 1]) { console.log(n, await wp.run(() => { const R = ACTION.R; return `t ${R.t.toFixed(0)} ${R.flag}; posts waving ${MARSH.posts.filter(q => q.y === 1).map(q => `${q.s.toFixed(0)} m (+${q.at.toFixed(0)})`).join(', ')}; cars off ${R.cars.filter(c => c.mode === 'free' || c.mode === 'back' || c.mode === 'out').map(c => `#${c.no} ${c.mode} at ${c.s.toFixed(0)}`).join(', ')}`; })); await wp.run(() => __t.render()); await wp.page.screenshot({ path: `review/yellow-${n}.jpg`, type: 'jpeg', quality: 88 }); const b = await wp.run(() => { const r = HUD.mapC.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }); await wp.page.screenshot({ path: `review/yellow-map-${n}.png`, clip: b }); await wp.sim(3); }
+});
+
 /* a telephone (… -g phone): the base, its panels and a race, as a page screenshot (the HUD is DOM over the canvas) */
 const page2 = async (wp, file) => { await wp.run(() => __t.render()); await wp.page.screenshot({ path: file, type: 'jpeg', quality: 88 }); };
 for (const [name, w, h] of [['phone upright', 412, 915], ['phone sideways', 915, 412]]) test(name, async ({ wp }) => {

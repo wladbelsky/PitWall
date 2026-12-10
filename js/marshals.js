@@ -94,12 +94,13 @@ const MARSH = {
   /* the post at or before s (an incident's), and the one just after it (a car to be lapped sees it before it gets there); -1: none near */
   before(s) { const P = this.posts, n = P.length, L = this.R.T.L; let k = -1; for (let i = 0; i < n; i++) if (P[i].s <= s) k = i; if (k < 0) k = n - 1; return n && ((s - P[k].s) % L + L) % L < 500 ? k : -1; },
   after(s) { const P = this.posts, n = P.length, L = this.R.T.L; let k = -1; for (let i = n - 1; i >= 0; i--) if (P[i].s > s + 8) k = i; if (k < 0) k = 0; return n && ((P[k].s - s) % L + L) % L < 320 ? k : -1; },
-  yellow(s) { const P = this.posts, n = P.length, k = this.before(s); if (k < 0) return; P[k].y = 1; const q = P[(k - 1 + n) % n]; if (q.y !== 1) q.y = 2; },
+  // `at`: how far past the post waving its yellow the incident is (the HUD's map draws the stretch)
+  yellow(s) { const P = this.posts, n = P.length, k = this.before(s), L = this.R.T.L; if (k < 0) return; P[k].y = 1; P[k].at = Math.max(P[k].at || 0, ((s - P[k].s) % L + L) % L); const q = P[(k - 1 + n) % n]; if (q.y !== 1) q.y = 2; },
   /* what every one of them should show now */
   think(R) {
     const T = R.T, fl = R.flag, P = this.posts; if (R !== this.R) { this.R = R; this.fl = fl; this.greenT = this.lineT = -1; }
     if (fl !== this.fl) { const was = this.fl; this.fl = fl; if (fl === 'green' && (was === 'sc' || was === 'in' || was === 'fcy')) this.greenT = this.lineT = R.t + this.GREEN; else if (fl === 'green' && was === 'grid' && R.rolling) this.lineT = R.t + this.GREEN; }
-    const sc = fl === 'sc' || fl === 'in', all = sc || fl === 'fcy'; for (const q of P) { q.y = all ? 1 : 0; q.bl = q.gr = false; }
+    const sc = fl === 'sc' || fl === 'in', all = sc || fl === 'fcy'; for (const q of P) { q.y = all ? 1 : 0; q.at = 0; q.bl = q.gr = false; }
     if (!all && fl !== 'grid' && fl !== 'end' && P.length) {
       for (const c of R.cars) if ((c.mode === 'free' || c.mode === 'back' || c.mode === 'out' || c.mode === 'esc') && (c.mode === 'esc' || Math.abs(c.o) < T.w[c.k] / 2 + 15)) this.yellow(c.s);   // a car down an escape road too (the review: the radio said it, the post showed nothing)
       for (const d of R.deb) if (Math.abs(d.o) < T.w[d.k] / 2 + 1) this.yellow(d.k * T.ds);

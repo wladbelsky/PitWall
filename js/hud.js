@@ -268,6 +268,10 @@ const HUD = {
       const sx = T.x[0] * M.k + M.ox, sz = T.z[0] * M.k + M.oz; b.translate(sx, sz); b.rotate(Math.atan2(T.tz[0], T.tx[0])); b.fillStyle = '#ef4a3c'; b.fillRect(-1.5 * px, -7 * px, 3 * px, 14 * px);
     }
     g.drawImage(M.bg, 0, 0);
+    // a local yellow (the user, 2026-12-10): the lap's line drawn yellow as under a full-course yellow (the user: it looked another thing), from the post
+    // holding it still, past the one waving it, to past the incident — as long as they show it (MARSH.think)
+    if (!y && MARSH.R === R) { const P = MARSH.posts, n = P.length; g.lineCap = 'butt'; g.lineJoin = 'round'; g.strokeStyle = '#f4c534'; g.lineWidth = 3 * px;
+      P.forEach((q, k) => { if (q.y !== 1) return; const b = P[(k - 1 + n) % n], s0 = b.y === 2 ? b.s : q.s, len = Math.min(900, ((q.s - s0) % T.L + T.L) % T.L + q.at + 40), i0 = Math.round(s0 / T.ds), m = Math.round(len / T.ds); g.beginPath(); for (let j = 0; j <= m; j += 2) { const i = (i0 + j) % T.N; g[j ? 'lineTo' : 'moveTo'](T.x[i] * M.k + M.ox, T.z[i] * M.k + M.oz); } g.stroke(); }); }
     const L = CARS.list; for (let pass = 0; pass < 2; pass++) for (const v of L) { const c = v.c; if (!c || v.gone || v.x === undefined || (c.sc && c.mode === 'pit') || (pass === 1) !== !!c.mine) continue; const r = (c.mine ? 5.5 : 3.6) * px; g.beginPath(); g.arc(v.x * M.k + M.ox, v.z * M.k + M.oz, r, 0, TAU); g.fillStyle = this.hue(c); g.fill(); g.lineWidth = (c.mine ? 2 : 1.2) * px; g.strokeStyle = c.mine ? '#fff' : 'rgba(0,0,0,0.7)'; g.stroke(); }
   },
 

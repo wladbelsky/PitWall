@@ -217,7 +217,7 @@ const RES = {
 };
 /* ---- How fast it runs: for the developer tools (in Wallpaper Engine: Settings → General → CEF devtools port, open it in Chrome) ----
      perfReport(60)   measures 60 s and logs a summary: frame times (average, 95th percentile, the longest), hitches (frames over two
-                      vsyncs), the processor's part in a frame (the race's steps, the drawing's commands), draw calls, triangles, the
+                      vsyncs, and over 1.5 frames of the limit: at 30 every frame is one at 60), the processor's part in a frame (the race's steps, the drawing's commands), draw calls, triangles, the
                       resolution RES settled on, the preset. The card's own time is not measured here: the frame time says it. */
 const PERF = { recs: [], sample(ms, sim, draw) { const I = renderer.info.render; for (const r of this.recs) { if (r.last) r.frame.push(ms - r.last); r.last = ms; r.sim.push(sim); r.draw.push(draw); r.calls.push(I.drawCalls || I.calls || 0); r.tris.push(I.triangles || 0); r.res.push(RES.k); } } };
 function perfReport(sec = 30) {
@@ -225,7 +225,7 @@ function perfReport(sec = 30) {
   return new Promise(done => setTimeout(() => {
     PERF.recs.splice(PERF.recs.indexOf(r), 1); const avg = a => a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2) : null, p95 = a => a.length ? +[...a].sort((x, y) => x - y)[Math.floor(a.length * 0.95)].toFixed(2) : null, top = a => a.length ? +Math.max(...a).toFixed(1) : null;
     const out = { backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2', preset: CFG.low ? 'low' : 'high', samples: CFG.samples, shadowMap: CFG.shadowMap, size: `${renderer.domElement.width}x${renderer.domElement.height}`, resolution: avg(r.res), fpsLimit, cam: CFG.cam, mode: GAME.mode, cars: ACTION.R.cars.length, weather: WEATHER.cur ? WEATHER.cur.kind : '', night: +ENV.night.toFixed(2),
-      frames: r.frame.length, fps: r.frame.length ? +(1000 / avg(r.frame)).toFixed(1) : 0, frameMs: avg(r.frame), frameMsP95: p95(r.frame), frameMsMax: top(r.frame), hitches: r.frame.filter(t => t > 33.4).length,
+      frames: r.frame.length, fps: r.frame.length ? +(1000 / avg(r.frame)).toFixed(1) : 0, frameMs: avg(r.frame), frameMsP95: p95(r.frame), frameMsMax: top(r.frame), hitches: r.frame.filter(t => t > Math.max(33.4, 1500 / (fpsLimit > 0 ? fpsLimit : 60))).length,
       simMs: avg(r.sim), simMsMax: top(r.sim), drawMs: avg(r.draw), drawMsP95: p95(r.draw), drawMsMax: top(r.draw), drawCalls: avg(r.calls), triangles: avg(r.tris), geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures };
     console.log('perfReport ' + JSON.stringify(out)); done(out);
   }, sec * 1000));

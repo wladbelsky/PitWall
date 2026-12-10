@@ -1,6 +1,7 @@
 'use strict';
 /* ===== Scene, camera, light, main loop, Wallpaper Engine properties ===== */
-let scene, camera, renderer, sun, hemi, csm, TRACK, T = 0, paused = false, fpsLimit = QS.has('fps') ? +QS.get('fps') || 0 : 60, lastMs = 0, ready = false, shadersReady = false;
+// the frame limit: Wallpaper Engine's own there (applyGeneralProperties); in a browser 60, on the low preset 30 (the user, 2026-12-10)
+let scene, camera, renderer, sun, hemi, csm, TRACK, T = 0, paused = false, fpsLimit = QS.has('fps') ? +QS.get('fps') || 0 : CFG.low ? 30 : 60, lastMs = 0, ready = false, shadersReady = false;
 const PIPE = { rp: null, scene: null, bloom: null }, ENV = { elev: 30, night: 0 };
 
 window.wallpaperPropertyListener = {

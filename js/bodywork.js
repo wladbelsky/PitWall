@@ -15,7 +15,7 @@ function curve(P) {
 }
 /* any function of one number, kept as a table from a to b */
 function table(f, a, b) { const n = 400, T = new Float64Array(n + 2), k = n / (b - a); for (let i = 0; i < n + 2; i++) T[i] = f(a + i / k); return x => { const t = x <= a ? 0 : x >= b ? n : (x - a) * k, i = t | 0; return T[i] + (T[i + 1] - T[i]) * (t - i); }; }
-const sdBox = (x, y, z, b) => { const c = b.c, s = b.s, r = b.r || 0.02, t = b.t || 0, X = x - c[0], Y0 = y - c[1], Z0 = z - c[2], ca = Math.cos(t), sa = Math.sin(t), X1 = X * ca + Y0 * sa, Y = Y0 * ca - X * sa, w = b.w || 0, cw = Math.cos(w), sw = Math.sin(w), X2 = X1 * cw + Z0 * sw, Z = Z0 * cw - X1 * sw, qx = Math.abs(X2) - s[0] + r, qy = Math.abs(Y) - s[1] + r, qz = Math.abs(Z) - s[2] + r; return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - r; };   // t leans it in the side view, w turns it seen from above
+const sdBox = (x, y, z, b) => { const c = b.c, s = b.s, r = b.r || 0.02, t = b.t || 0, X = x - c[0], Y0 = y - c[1], Z0 = z - c[2], ca = Math.cos(t), sa = Math.sin(t), X1 = X * ca + Y0 * sa, Y = Y0 * ca - X * sa, w = b.w || 0, cw = Math.cos(w), sw = Math.sin(w), Z = Z0 * cw - X1 * sw, X2 = X1 * cw + Z0 * sw + (b.b || 0) * Z * Z, qx = Math.abs(X2) - s[0] + r, qy = Math.abs(Y) - s[1] + r, qz = Math.abs(Z) - s[2] + r; return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - r; };   // t leans it in the side view, w turns it seen from above, b bends it back towards its ends (b · z² m: a lamp along a curved nose)
 
 const BODY = {
   R: 0.352, ARCH: 0.386, Y0: 0.352,   // a wheel, its arch, its middle's height
@@ -143,5 +143,18 @@ const CARS_OF = {
     dark: [{ c: [2.3, 0.2, 0], s: [0.5, 0.115, 0.88], r: 0.01 }, { c: [1.5, 0.72, 0.4], s: [0.2, 0.14, 0.075], r: 0.01, w: -0.3 }, { c: [-2.2, 0.46, 0], s: [0.3, 0.2, 0.84], r: 0.01 }, { c: [-0.75, 0.5, 1.0], s: [0.13, 0.23, 0.22], r: 0.01, t: 0.3 }, { c: [-1.4, 1.0, 0], s: [0.46, 0.12, 0.34], r: 0.01 }],
     cuts: [{ c: [2.42, 0.235, 0], s: [0.2, 0.06, 0.4], r: 0.01 }, { c: [2.2, 0.235, 0.68], s: [0.2, 0.06, 0.17], r: 0.01, w: 0.35 }, { c: [-0.77, 0.5, 1.07], s: [0.11, 0.2, 0.12], r: 0.01, t: 0.3, w: 0.3, k: 0.01 }],
     aero: { y: 1.2, span: 0.96, x: -2.14, legs: 0.36 }, pipe: 0.1, badge: { hood: 1.4, name: 1.84, nose: -2, tail: 0.9, side: [-1.36, 0.86, 0.085] }
+  },
+  /* the engine behind the seats, a GT of the long races (the user, 2026-12-10: in the spirit of his reference, our own lines): a low wide cabin
+     forward, a short nose, a long flat deck; behind the door an upright blade down to the sill, an intake behind it; wide hips, a flat tail all grille */
+  blade: {
+    xf: 1.32, xr: -1.35, nose: 2.24, tail: -2.25, bow: 0.3, rake: 0.4, round: 0.08, wing: [0.12, 0.13, 0.8], ridge: 0.28, waist: 0.09, tumble: 0.5, mid: 0.0, soft: 0.11, lean: 0.09, kamm: 0.4,
+    top: [[-2.4, 0.92], [-2.1, 0.95], [-1.6, 0.94], [-1, 0.91], [0.4, 0.87], [0.9, 0.79], [1.3, 0.71], [1.7, 0.63], [2, 0.57], [2.3, 0.5]], half: [[-2.4, 0.97], [-1.8, 1.035], [-1.35, 1.045], [-0.8, 0.99], [0.2, 0.955], [0.8, 0.975], [1.32, 1.005], [1.7, 0.98], [2.3, 0.92]],
+    roof: [[-2.05, 0.8], [-1.6, 0.93], [-1.0, 1.05], [-0.45, 1.16], [0.0, 1.2], [0.3, 1.18], [0.62, 1.07], [1.0, 0.86], [1.28, 0.68]], cab: [[-2, 0.42], [-1.2, 0.56], [-0.3, 0.71], [0.5, 0.76]], rim: 1.15,
+    pa: [[0.8, 0.88], [0.25, 1.17]], pc: [[-0.72, 0.92], [-0.46, 1.14]], panel: { door: [0.7, -0.22], hood: [1.95, 1.0], lid: [-1.05, -2.1], fuel: [0.95, 0.74] },
+    head: [{ c: [1.995, 0.542, 0.68], s: [0.1, 0.04, 0.18], r: 0.02, w: 0.42, b: 0.6 }], rear: [{ c: [-2.2, 0.83, 0.6], s: [0.25, 0.03, 0.32], r: 0.015 }],
+    dark: [{ c: [2.24, 0.36, 0], s: [0.35, 0.19, 0.42], r: 0.06 }, { c: [2.15, 0.3, 0.76], s: [0.3, 0.1, 0.14], r: 0.04, w: 0.3 }, { c: [-2.24, 0.52, 0], s: [0.3, 0.2, 0.8], r: 0.03 }, { c: [-0.58, 0.55, 1.0], s: [0.2, 0.18, 0.17], r: 0.04, t: 0.18 }, { c: [-1.45, 1.0, 0], s: [0.5, 0.08, 0.32], r: 0.03 }, { c: [-0.3, 0.52, 1.06], s: [0.08, 0.34, 0.05], r: 0.02 }],
+    cuts: [{ c: [2.32, 0.36, 0], s: [0.2, 0.16, 0.39], r: 0.05 }, { c: [-0.62, 0.55, 1.05], s: [0.2, 0.15, 0.13], r: 0.04, t: 0.18, w: 0.28, k: 0.03 }],
+    adds: [{ c: [-0.3, 0.52, 0.965], s: [0.06, 0.32, 0.07], r: 0.02, k: 0.03 }],
+    aero: { y: 1.27, span: 0.96, x: -2.16, legs: 0.36 }, pipe: 0.12, badge: { hood: 1.5, name: 1.84, nose: 0.48, tail: 0.68, side: [0, -2, 0.01] }
   }
 };

@@ -133,7 +133,8 @@ const CARS = {
     const t = this._font = new THREE.DataTexture(d, 185, 7); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; return t; },
   /* what each car's panel shows: three codes and whether it is lit, a texel a car (its layer, CARS.list's i) */
   tagTex() { if (this._tags) return this._tags; const t = this._tags = new THREE.DataTexture(new Uint8Array(64 * 4), 64, 1); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; return t; },
-  tag(i, s) { if (i >= 64) return; const t = this.tagTex(), d = t.image.data, k = i * 4, a = s ? [...(s + '   ').slice(0, 3)].map(this.code).concat(255) : [0, 0, 0, 0]; if (a.every((v, j) => d[k + j] === v)) return; d.set(a, k); t.needsUpdate = true; },
+  // what the car's panel shows, written only when it changes (the review, 2026-12-10: the string and its codes were made anew every frame for every car)
+  tag(i, s) { if (i >= 64) return; const L = this.tagWas || (this.tagWas = []); if (L[i] === s) return; L[i] = s; const t = this.tagTex(), d = t.image.data, k = i * 4, a = s ? [...(s + '   ').slice(0, 3)].map(this.code).concat(255) : [0, 0, 0, 0]; if (a.every((v, j) => d[k + j] === v)) return; d.set(a, k); t.needsUpdate = true; },
   TAG_T: 4,
   /* the dirt of each car's parts (SIM.soil: shell, front, rear, wing, the wheels; each grime, dust, flies): a texel a part, a column a car */
   dirtTex() { if (this._dirt) return this._dirt; const t = this._dirt = new THREE.DataTexture(new Uint8Array(64 * 5 * 4), 64, 5); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; return t; },
@@ -169,7 +170,7 @@ const CARS = {
     const tz = c => TYRE_Z[c && c.c && c.c.tyre] || 2;   // a wheel's z: its tyres' compound, the stripe on its side (the user: red for softs…); a body's z: its brake lamps
     const F = this._f || (this._f = new THREE.Frustum()), S = this._s || (this._s = new THREE.Sphere()), P = this._p || (this._p = new V3()); F.setFromProjectionMatrix(this._v.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     const now = U.T.value; for (const c of this.list) {
-      const r = c.c, on = c.on && r && !r.sc && r.pos && !c.gone; let s = null; if (on) { const n = Math.floor((now + c.i * 0.37) / this.TAG_T) % 2 ? this.who(r) : ''; s = n || String(r.pos).padStart(3, '0'); } this.tag(c.i, s); this.soil(c.i, r && !this.clean ? r.dirt : null);   // the panel: its place, then its driver's name, in turn
+      const r = c.c, on = c.on && r && !r.sc && r.pos && !c.gone; let s = null; if (on) { const ph = Math.floor((now + c.i * 0.37) / this.TAG_T) % 2, key = ph ? (r.dr || 0) * 1e5 + r.i * 100 + r.pos : r.pos; if (c.tk !== key || c.tp !== ph) { c.tk = key; c.tp = ph; c.ts = (ph ? this.who(r) : '') || String(r.pos).padStart(3, '0'); } s = c.ts; } else c.tk = -1; this.tag(c.i, s); this.soil(c.i, r && !this.clean ? r.dirt : null);   // the panel: its place, then its driver's name, in turn
       if (c.gone) continue; const e = c.m.elements, px = F.intersectsSphere(S.set(P.set(e[12], e[13] + 0.6, e[14]), 2.7)) ? k / Math.max(1, Math.hypot(e[12] - cam.x, e[13] - cam.y, e[14] - cam.z)) : 1, q = px > 48 ? 2 : px > 13 ? 1 : 0, D = CARS_OF[c.type]; for (let j = 0; j < 4; j++) if (!(c.off >> j & 1)) put(this.T[c.type][j][q], c.b, c, c.brake, c.lights, j);
       for (let w = 0; w < 4; w++) { if (c.off >> (4 + w) & 1) continue; const f = w < 2, s = w % 2 ? -1 : 1; E.set(0, (s > 0 ? 0 : Math.PI) + (f ? -c.steer : 0), -c.spin * s); R.makeRotationFromEuler(E); R.setPosition(f ? D.xf : D.xr, BODY.Y0, s * (0.845 + (c.pull ? c.pull[w] : 0))); put(this.W[c.rim][q], A.multiplyMatrices(c.m, R), c, tz(c), c.heat ? c.heat[w] : 0); }
     }

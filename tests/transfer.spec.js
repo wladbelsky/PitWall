@@ -68,7 +68,7 @@ test('the properties Wallpaper Engine gave are kept for a page loaded again; at 
   const r = await wp.run(() => { const was = [CFG.cam, GAME.mode]; CFG.cam = 'base'; GAME.mode = 'base'; WECACHE.apply(); const base = CFG.cam; [CFG.cam, GAME.mode] = was;
     return { tb: CFG.tb, css: getComputedStyle(document.documentElement).getPropertyValue('--tb').trim(), cam: CFG.cam, labels: CFG.labels, manager: CFG.manager, fps: fpsLimit, we: CFG.we, code: 'savecode' in JSON.parse(localStorage.getItem('pw.we')), base }; });
   expect(r).toEqual({ tb: 60, css: '60px', cam: 'over', labels: false, manager: 'race', fps: 30, we: true, code: false, base: 'base' });
-  await wp.boot({ query: q.replace('&wecache', '') }); expect(await wp.run(() => [CFG.tb, fpsLimit])).toEqual([0, 60]);   // under automation without ?wecache nothing is given again
+  await wp.boot({ query: q.replace('&wecache', '') }); expect(await wp.run(() => [CFG.tb, fpsLimit === (CFG.low ? 30 : 60)])).toEqual([0, true]);   // under automation without ?wecache nothing is given again
 });
 
 test('in a browser the settings list every property, feed the same listener, keep what is set; the address wins', async ({ wp }) => {

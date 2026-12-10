@@ -12,6 +12,7 @@ const MODEL = {
   tourer: { name: 'Anselo GT', price: 140000, pace: 0.5, tyres: 0.55, fuel: 0.55, tough: 0.55 },
   fastback: { name: 'Kestrin RS', price: 190000, pace: 0.56, tyres: 0.75, fuel: 0.6, tough: 0.45 },
   wedge: { name: 'Virelle M', price: 260000, pace: 0.66, tyres: 0.4, fuel: 0.5, tough: 0.4 },
+  blade: { name: 'Ostrella V', price: 300000, pace: 0.7, tyres: 0.6, fuel: 0.45, tough: 0.5 },
   chisel: { name: 'Halcyra', price: 340000, pace: 0.74, tyres: 0.5, fuel: 0.3, tough: 0.45 },
   arrow: { name: 'Sagivar', price: 480000, pace: 0.84, tyres: 0.45, fuel: 0.45, tough: 0.25 }
 };

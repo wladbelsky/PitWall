@@ -4,10 +4,10 @@ const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue',
 const { STINT, TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS, STAFF, SHIFT, PAINT, MOMENTS, speedProfile } = new Function('Math', src + ';return { STINT, TRACKGEN, MAP, ENTRY, RACE, SIM, SAVE, CAREER, LICENCE, BIOMES, PEOPLE, BASE, HQ, GARAGE, MODEL, UPGRADE, WORLD, SEASON, POINTS, BRANDS, STAFF, SHIFT, PAINT, MOMENTS, speedProfile };')(M);
 const track = seed => { const p = TRACKGEN.roll(seed), T = TRACKGEN.build(p); MAP.build(T, p); return T; }, race = (T, seed, o) => RACE.start(T, ENTRY.roll(seed, 26, [0.4, 0.4]), Object.assign({ seed, mins: 60, weather: 'clear' }, o));
 test('a long race: everybody stops for fuel and tyres, never runs dry, hands the car over to the next driver', () => {
-  /* dry before its flag, never; on the slow lap after it a car may be (the user, 2026-12-09: no stop on the last lap for that lap alone — a
-     stop puts in fuel for it, but a full tank at the last stop can be half a lap short of it, as here the first two) */
+  /* dry, never — not on the slow lap after the flag either (the review, 2026-12-10, and the user: a car short of that lap comes in for it; the fuel
+     put in counts it, so that is rare) */
   test.setTimeout(60000); const T = track(5), R = race(T, 5, { mins: 180 }), dry = new Set(), use = SIM.use;
-  SIM.use = function (R2, c, d, dt) { use.call(this, R2, c, d, dt); if (c.fuel <= 0 && !c.done) dry.add(c.i); };
+  SIM.use = function (R2, c, d, dt) { use.call(this, R2, c, d, dt); if (c.fuel <= 0) dry.add(c.i); };
   try { SIM.ahead(R, 3 * 3600 + 600); } finally { SIM.use = use; }
   expect([...dry]).toEqual([]);
   for (const c of R.cars) { if (c.mode === 'gone' || c.mode === 'out') continue; expect(c.stops).toBeGreaterThanOrEqual(2); expect(c.wear).toBeLessThan(1); expect(c.dr).toBeGreaterThanOrEqual(0); }
@@ -365,14 +365,15 @@ test("our engineer gambles too: the better, the oftener and the righter", () => 
 });
 
 /* the way to the flag (the user, 2026-12-09: half the field, the leader too, came in for fuel on the last lap with half a lap in the tank): a car
-   stops for fuel only if what it has does not reach its own flag; and the fuel put in — at the start, at a stop — reaches the flag and the slow lap
-   after it (the user: so that it comes up less often) */
+   stops for fuel only if what it has does not reach its own flag and the slow lap after it to the garages (the review and the user, 2026-12-10: it
+   counted to the flag alone, and a car ran dry after it); and the fuel put in — at the start, at a stop — reaches both (the user: so that it comes
+   up less often) */
 test('nobody comes in for fuel on the way to the flag it can reach; a sprint needs no fuel stop', () => {
   test.setTimeout(180000);
-  for (const [seed, mins, kgLaps] of [[5, 12, 0.45], [14, 20, 0.3], [21, 20, 0.6]]) {
+  for (const [seed, mins, kgLaps] of [[5, 12, 1.4], [14, 20, 2], [21, 20, 2.6]]) {
     const T = track(seed), R = race(T, seed, { mins }); while (R.t - R.go < R.len - T.lap * 0.3) RACE.step(R); for (const c of R.cars) c.fuel = T.L * SIM.burn(c) * kgLaps;
-    const bad = []; while (!R.over && R.t < mins * 60 + 900) { const was = new Map(R.cars.map(c => [c.i, c.call])); RACE.step(R); for (const c of R.cars) if (c.call && !was.get(c.i) && !c.call.park && c.call.why.includes('fuel') && c.fuel >= SIM.toFlag(R, c) * SIM.burn(c) * 1.02) bad.push(c.no); }   // the plan keeps 2 % (a car with 0.14 of a lap for 0.14 came in)
-    expect(bad, `seed ${seed}`).toEqual([]); expect(R.over).toBe(true);
+    const bad = []; while (!R.over && R.t < mins * 60 + 900) { const was = new Map(R.cars.map(c => [c.i, c.call])); RACE.step(R); for (const c of R.cars) if (c.call && !was.get(c.i) && !c.call.park && c.call.why.includes('fuel') && c.fuel >= (SIM.toFlag(R, c) + T.L + T.pit.s1) * SIM.burn(c) * 1.02) bad.push(c.no); }   // the plan keeps 2 % (a car with 0.14 of a lap for 0.14 came in)
+    expect(bad, `seed ${seed}`).toEqual([]); expect(R.over).toBe(true); expect(R.cars.filter(c => c.done && c.fuel <= 0).map(c => c.no), `seed ${seed}: parked dry`).toEqual([]);
   }
   for (const [seed, mins] of [[5, 12], [14, 20], [11, 15], [9, 25]]) { const T = track(seed), R = race(T, seed, { mins }), why = []; while (!R.over && R.t < mins * 60 + 900) { const was = new Map(R.cars.map(c => [c.i, c.call])); RACE.step(R); for (const c of R.cars) if (c.call && !was.get(c.i) && !c.call.park) why.push(...c.call.why); }
     expect(why.filter(w => w === 'fuel'), `seed ${seed}`).toEqual([]); expect(R.cars.filter(c => c.done && c.fuel <= 0).map(c => c.no), `seed ${seed}: parked dry`).toEqual([]); }   // the slow lap after the flag counted too (the user)

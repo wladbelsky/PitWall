@@ -64,13 +64,12 @@ const PITS = {
     const pal = t && t.paint ? t.paint.pal : [0xc8201c, 0x17191d, 0xf4f4f0], br = t && t.main ? BRANDS.findIndex(q => q.name === t.main) : -1; this.extra = this.furnish(R, c.team, pal, br); this.extra.visible = on;
   },
   /* the same in a race, while the director's pit shot is on a car in its stop (the user): that team's garage worked out in its car's colours (the
-     player's with its board), one group a team, built at the cut that first wants it, then only shown; a handful kept */
+     player's with its board), one group a team, built once and kept (the review, 2026-12-10: six kept and the oldest thrown away, so a long race built
+     them again and again at a cut), and ahead of the shot — a car called in has its team's built then, one a frame, hidden till its shot (2–8 ms each) */
   tv(R, S) {
-    const c = S && S.k === 'pit' && S.v ? S.v.c : null, k = c && !c.sc && this.root && typeof ACTION !== 'undefined' && ACTION.entries ? c.team : -1, G = this.tvG;
-    if (k >= 0 && !G.has(k)) {
-      const e = ACTION.entries[c.i], t = typeof GAME !== 'undefined' && GAME.team, br = c.mine && t && t.main ? BRANDS.findIndex(q => q.name === t.main) : -1;
-      if (G.size >= 6) { const [k0, g0] = G.entries().next().value; this.drop(g0); G.delete(k0); } G.set(k, this.furnish(R, k, (e.livery || LIVERY.roll(e.paint)).pal, br));
-    }
+    const c = S && S.k === 'pit' && S.v ? S.v.c : null, ok = this.root && typeof ACTION !== 'undefined' && ACTION.entries, k = c && !c.sc && ok ? c.team : -1, G = this.tvG;
+    const build = c => { const e = ACTION.entries[c.i], t = typeof GAME !== 'undefined' && GAME.team, br = c.mine && t && t.main ? BRANDS.findIndex(q => q.name === t.main) : -1; const g = this.furnish(R, c.team, (e.livery || LIVERY.roll(e.paint)).pal, br); G.set(c.team, g); return g; };
+    if (k >= 0 && !G.has(k)) build(c); else if (S && ok && R.cars) { const q = R.cars.find(o => o.call && !o.call.park && !o.sc && !G.has(o.team)); if (q) build(q); }
     for (const [j, g] of G) g.visible = j === k;
   },
   drop(g) { this.root.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); },

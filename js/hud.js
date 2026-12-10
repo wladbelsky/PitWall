@@ -108,10 +108,11 @@ const HUD = {
   },
   /* the gear, the revs and the speed of our car behind which the camera rides (the user, 2026-12-09): a strip over our cars, every frame, the revs'
      bar green, then amber, red by the limit; written only where it changed */
+  // the revs' bar by a transform, in whole per cent: no layout of the HUD every frame (the review, 2026-12-10)
   tele() {
     const S = CAMS.shot, v = CFG.cam === 'car' && S && S.k === 'own' ? S.v : null, c = v && v.c, on = !!(c && c.mine && v.gear !== undefined && c.mode !== 'out' && c.mode !== 'gone'), e = this.q('.tele');
-    if (e.hidden === on) e.hidden = !on; if (!on) return; const T = this.tl || (this.tl = { no: e.querySelector('.num'), g: e.querySelector('.g'), u: e.querySelector('.rpm u'), k: e.querySelector('.kmh b'), i: e.querySelector('i') }), w = (v.rpm * 100).toFixed(1), col = v.rpm > 0.9 ? 'rev3' : v.rpm > 0.72 ? 'rev2' : '', kmh = String(Math.round(c.v * 3.6)), g = v.gear ? String(v.gear) : 'N', no = '#' + c.no;
-    if (T.no.textContent !== no) { T.no.textContent = no; T.i.style.background = this.hue(c); } if (T.g.textContent !== g) T.g.textContent = g; if (T.k.textContent !== kmh) T.k.textContent = kmh; if (T.w !== w) { T.w = w; T.u.style.width = w + '%'; } if (T.col !== col) { T.col = col; T.u.className = col; }
+    if (e.hidden === on) e.hidden = !on; if (!on) return; const T = this.tl || (this.tl = { no: e.querySelector('.num'), g: e.querySelector('.g'), u: e.querySelector('.rpm u'), k: e.querySelector('.kmh b'), i: e.querySelector('i') }), w = Math.round(Math.min(1, v.rpm) * 100), col = v.rpm > 0.9 ? 'rev3' : v.rpm > 0.72 ? 'rev2' : '', kmh = String(Math.round(c.v * 3.6)), g = v.gear ? String(v.gear) : 'N', no = '#' + c.no;
+    if (T.no.textContent !== no) { T.no.textContent = no; T.i.style.background = this.hue(c); } if (T.g.textContent !== g) T.g.textContent = g; if (T.k.textContent !== kmh) T.k.textContent = kmh; if (T.w !== w) { T.w = w; T.u.style.transform = 'scaleX(' + w / 100 + ')'; } if (T.col !== col) { T.col = col; T.u.className = col; }
   },
   /* ---- gaps in seconds: when the leader passed each 20 m, the others are timed against it ---- */
   stamp(R) {

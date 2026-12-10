@@ -69,8 +69,9 @@ const CAMS = {
      ~0.6 rad of the car's. True the first time */
   track(S, dt) {
     const N = !S.run, v = S.v, c = v.c, k = r => N ? 1 : 1 - Math.exp(-dt * r); S.run = true; S.y = N ? v.y : lerp(S.y, v.y, k(7)); if (!N && dt > 0) S.yr = lerp(S.yr || 0, Math.abs(angleWrap(v.a - (S.pa === undefined ? v.a : S.pa))) / dt, k(4)); S.pa = v.a;
-    const eh = angleWrap(v.a - S.h), nw = clamp((1.3 - camera.aspect) / 0.7, 0, 1), hw = c.mode === 'free' ? 0.7 : lerp(3.4, lerp(1.5, 3, nw), smoothstep(0.08, 0.45, S.yr || 0)) + lerp(4, 6, nw) * smoothstep(0.35 * (1 - 0.6 * nw), 0.7 * (1 - 0.6 * nw), Math.abs(eh)), hd = Math.min(dt, 0.05);
-    if (N) { S.h = v.a; S.hv = 0; } else { S.hv = (S.hv || 0) + (hw * hw * eh - 2 * hw * (S.hv || 0)) * hd; S.h += S.hv * hd; } return N;
+    const eh = angleWrap(v.a - S.h), nw = clamp((1.3 - camera.aspect) / 0.7, 0, 1), hw = c.mode === 'free' ? 0.7 : lerp(3.4, lerp(1.5, 3, nw), smoothstep(0.08, 0.45, S.yr || 0)) + lerp(4, 6, nw) * smoothstep(0.35 * (1 - 0.6 * nw), 0.7 * (1 - 0.6 * nw), Math.abs(eh));
+    // in steps of 0.05 s at the most, the whole frame's time (the review, 2026-12-10: one step of 0.05 s a frame left a telephone's camera at 4 fps five times slow)
+    if (N) { S.h = v.a; S.hv = 0; } else for (let t = dt, h; t > 1e-6; t -= h) { h = Math.min(t, 0.05); S.hv = (S.hv || 0) + (hw * hw * angleWrap(v.a - S.h) - 2 * hw * (S.hv || 0)) * h; S.h += S.hv * h; } return N;
   },
   /* the helicopter's place (`C`), where it looks (`A`, the car `tg`) and its lens (`fv`) for a shot — each shot keeps its own, so two can be flown
      at once: the passage from one car to the next. By the pits it keeps behind the car on the track's side of the lane, 0.2–0.8 rad off its way
@@ -86,6 +87,7 @@ const CAMS = {
      instead lags behind by speed × time: at every blow, and with every uneven frame, the car then jumps about in the picture.) */
   update(dt) {
     const R = ACTION.R, T = R.T, cam = camera, t = VIEW.tgt, p = cam.position; let S = this.shot;
+    if (R !== this.Rwas) { this.Rwas = R; this.moT = -1; this.want = 0; this.story = null; this.hot = 0; }   // a new race on the same page (a free race again, the base's test): its clock starts again (the review: moments under the last race's time took no camera)
     if (CFG.cam === 'car') { const m = ACTION.shown(R), v = m ? CARS.list[m.i] : CARS.list[0]; if (!S || S.k !== 'own') this.shot = { k: 'own', v, age: 0 }; else if (S.v !== v) { if (this.stage) S.v = v; else this.shot = { k: 'own', v, age: 0 }; } } else if (!S || this.over(S, dt)) this.cut();   // the paint's other car: the camera stays where it is (this.stage)
     S = this.shot; const v = S.v, c = v.c, N = this.track(S, dt), k = r => N ? 1 : 1 - Math.exp(-dt * r), O = this.off, heli = CFG.cam === 'heli'; t.set(v.x, S.y + 0.7, v.z); let fov = 34, near = 1;
     // the paint's place, taken from the car the first time it stands there (RACE.show): kept while one car leaves it and the other comes in

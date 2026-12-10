@@ -62,7 +62,7 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 #hud .tele .num { font-size: 15px; font-style: italic; font-weight: 800; width: 38px; flex: none; }
 #hud .tele .g { font-size: 20px; font-weight: 800; background: #eef1f4; color: #111; width: 26px; text-align: center; line-height: 26px; flex: none; }
 #hud .tele .rpm { flex: 1; height: 12px; position: relative; background: rgba(255,255,255,.1); }
-#hud .tele .rpm u { display: block; height: 100%; background: #2fc566; }
+#hud .tele .rpm u { display: block; height: 100%; width: 100%; transform-origin: 0 0; background: #2fc566; }   /* drawn by scaleX (HUD.tele): no layout each frame */
 #hud .tele .rpm u.rev2 { background: #f4c534; } #hud .tele .rpm u.rev3 { background: var(--acc); }   /* not .y .r: the order's rows are .r, 22 px high */
 #hud .tele .rpm::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 7px, rgba(12,15,20,.85) 7px 9px); }   /* the bar in segments */
 #hud .tele .kmh { width: 86px; flex: none; text-align: right; font-size: 10px; color: var(--dim); letter-spacing: .08em; }

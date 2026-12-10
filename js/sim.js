@@ -97,8 +97,10 @@ const SIM = {
     /* the last lap or two: whatever it takes, if the fuel and the tyres reach its flag (the user, 2026-12-09: half the field, the leader too, came
        in for fuel on the way to the flag with half a lap in the tank — the call is made before the pits' entry, which is before the line, and
        this let a car on only with 0.7 of a lap in it and under 0.6 of a lap of the race's time left, never asking where its flag was) */
-    const go = this.toFlag(R, c), toGo = go / T.L, fuel = c.fuel / (T.L * this.burn(c)), tyre = (1 - c.wear) * TYRE[c.tyre].km * 1000 / T.L / this.rub(R, c), slicks = c.tyre !== 'W', why = [];
-    if (toGo < 1.2 && fuel >= toGo * 1.02 && tyre > toGo + 0.2) return null;
+    // the fuel to the flag and the slow lap after it to the garages (`home`; the review, 2026-12-10: to the flag alone, a car with less than that lap went on
+    // and ran dry after its flag — the user: the fuel put in counts that lap, so such a stop is rare)
+    const go = this.toFlag(R, c), toGo = go / T.L, home = toGo + (T.L + T.pit.s1) / T.L, fuel = c.fuel / (T.L * this.burn(c)), tyre = (1 - c.wear) * TYRE[c.tyre].km * 1000 / T.L / this.rub(R, c), slicks = c.tyre !== 'W', why = [];
+    if (toGo < 1.2 && fuel >= home * 1.02 && tyre > toGo + 0.2) return null;
     // tyres: the lap after the flag and the lap back to the pits are driven too
     // the weather as it will be (the user, 2026-12-08: the rain over and the track drying, half the field took wets under the safety car and came in
     // for slicks a lap or two later). Slicks are slower only while the track is wetter than about 0.35 (`grip`), and drying from 0.7 it is there in
@@ -110,8 +112,8 @@ const SIM = {
     // wait a lap and see (`stay`), or stay out through rain the sky says is over within three laps. Whether it pays is the race's own (MOMENTS says it)
     const b = this.bet(R, c), O = this.outlook(R, lap * 2 * (1 - 0.4 * b), 0.35), wetW = O.rain || O.dry > (slicks ? lap * lerp(6, 4, st) * (1 + 0.5 * b) : lap * 1.5 * (1 - 0.5 * b)), dryAt = clamp(0.12 + 0.2 * b, 0.04, 0.34);
     const sp2 = slicks && b > 0 ? this.spell(R) : null, stay = slicks && b > 0 && (!sp2 && WX[R.w.kind].rain <= 0.05 || !!sp2 && (sp2.since < lap * 1.2 * b && wet < 0.9 || sp2.left < lap * 3 * b));   // and the sky's rain over (only its easing off left): no wets for the wet it left
-    if (fuel < Math.min(1.6, toGo * 1.02 + 0.1)) why.push('fuel'); if (tyre < 1.75 && tyre < left / lap + 2.3) why.push('tyres'); if (slicks ? wet > clamp(lerp(0.42, 0.26, st) + 0.16 * b, 0.12, 0.6) && wetW && !stay : !O.rain && (wet < dryAt || this.outlook(R, 0, dryAt + 0.08).dry < lap * 0.5)) why.push('weather'); if (c.hurt > 0.55) why.push('repair');
-    if (c.crew.length > 1 && c.stint > STINT - lap * 1.2) why.push('driver'); if (R.must > c.stops && R.t - R.go > R.len * 0.62) why.push('rule');
+    if (fuel < Math.min(1.6, home * 1.02 + 0.1)) why.push('fuel'); if (tyre < 1.75 && tyre < left / lap + 2.3) why.push('tyres'); if (slicks ? wet > clamp(lerp(0.42, 0.26, st) + 0.16 * b, 0.12, 0.6) && wetW && !stay : !O.rain && (wet < dryAt || this.outlook(R, 0, dryAt + 0.08).dry < lap * 0.5)) why.push('weather'); if (c.hurt > 0.55) why.push('repair');
+    if (c.crew.length > 1 && c.stint > STINT - lap * 2.2) why.push('driver'); if (R.must > c.stops && R.t - R.go > R.len * 0.62) why.push('rule');
     /* (the user, 2026-12-09: under the safety car, 47 minutes from the end, ours came in twice running on tyres of 95 % — softs that last 18 laps
        of the 18 left and the margin: a stop gave it softs again, as short, and the next yellow brought it in again. Tyres count only worn past
        30 %, and a stop fits the softest that lasts to the flag. So with the rest: a stint past its half, a tank down by 40 %; a stint brought
@@ -125,7 +127,10 @@ const SIM = {
     // the team's other car coming in this lap (the user, 2026-12-09: in long races both came in at once and the lane jammed): one this lap, the
     // other the next — unless this one cannot wait (fuel or tyres for under a lap and a bit, a repair, slicks in a downpour)
     const mate = R.cars.find(e => e !== c && e.team === c.team && !e.sc && !e.done && (e.mode === 'pit' && e.pit !== 3 || e.call && !e.call.park && !e.call.show));
-    if (mate && !why.includes('repair') && fuel > 1.2 && tyre > 1.2 && !(why.includes('weather') && slicks && wet > 0.5)) return null;
+    // nor a driver whose stint would run past its limit a lap on, nor the stop the rules ask for in the last three laps (the review, 2026-12-10: a stop put off
+    // for the team mate could take a stint past STINT, or the rules' stop into the last lap and its early return); the driver is called a lap earlier for it
+    const late = why.includes('driver') && c.stint > STINT - lap * 1.2 || why.includes('rule') && left < lap * 3;
+    if (mate && !late && !why.includes('repair') && fuel > 1.2 && tyre > 1.2 && !(why.includes('weather') && slicks && wet > 0.5)) return null;
     // fuel to its flag, the slow lap after it and a third of a lap more (the user, 2026-12-09; it was the time left and a lap: past the end, none —
     // and the car came again every lap, 2026-12-05)
     const kg = clamp(Math.min(go + T.L * 1.3, STINT * 1.15 / T.lap * T.L) * this.burn(c) * 1.04 + 2 - c.fuel, 0, FUEL.tank - c.fuel), swap = c.crew.length > 1 && (c.stint > STINT * 0.55 || why.includes('driver') || c.stint > STINT * 0.3 && STINT - c.stint < left);   // a stint that will not last to the flag is ended at any stop past its first 30 % (else a stop for the rules, then one for the driver 8 minutes later)
@@ -224,7 +229,13 @@ const SIM = {
   save(R) { const one = c => { const o = {}; for (const k of this.KEEP) if (c[k] !== undefined) o[k] = c[k]; if (o.dirt) o.dirt = o.dirt.map(q => q.map(v => Math.round(v * 1000) / 1000)); if (o.mode === 'free' || o.mode === 'back' || o.mode === 'esc') o.mode = 'race'; return o; }; return { t: R.t, r: R.r, len: R.len, go: R.go, rolling: R.rolling || 0, darkT: R.darkT, flag: R.flag, scT: R.scT || 0, clearT: R.clearT, over: R.over, win: R.win, endT: R.endT, w: R.w, must: R.must, cars: R.cars.map(one), sc: Object.assign(one(R.sc), { out: R.sc.out, on: R.sc.on }) }; },
   /* a rolling start's R.go is only a guess: its formation goes on after a load */
   load(R, D) { for (const k of ['t', 'r', 'len', 'go', 'rolling', 'darkT', 'flag', 'scT', 'clearT', 'over', 'win', 'endT', 'w', 'must']) R[k] = D[k]; D.cars.forEach((d, i) => Object.assign(R.cars[i], d)); Object.assign(R.sc, D.sc); if (R.flag === 'grid' && R.t > R.go && !R.rolling) R.flag = 'green'; for (const c of R.cars) if (c.mode === 'grid' && R.t > R.go) c.mode = 'race'; RACE.order(R); this.settle(R, true); if (R.test || R.sc.mode === 'pit' && !R.sc.out && R.sc.pit === 1) this.home(R); if (R.flag === 'green') RACE.clean(R); return R; },   // a save with a car out under green (SIM.ahead left it on the road): taken away   // a save where the safety car stands in the lane's way out (SIM.home); at the base it stays in
-  valid: S => !!(S && S.v && S.track && S.team && (S.event || S.mode === 'base') && (S.race ? Array.isArray(S.race.cars) : true)),   // at the base before the first race there is no event yet
+  /* a save is a career (at the base before the first race there is no event yet); its cars made whole on the way in — a code from outside with a garage
+     that is no list, or a car of no model, threw in the paddock twice a second (the review, 2026-12-10) */
+  valid: S => {
+    if (S && S.team && typeof S.team === 'object' && typeof MODEL !== 'undefined') { const t = S.team, ok = c => !!c && typeof c === 'object' && !!MODEL[c.type], up = c => Object.assign(c, { up: Object.assign({ engine: 0, aero: 0, chassis: 0 }, c.up && typeof c.up === 'object' ? c.up : {}) });
+      t.garage = (Array.isArray(t.garage) ? t.garage.filter(ok) : []).map(up); if (Array.isArray(t.cars)) t.cars = t.cars.map(c => up(ok(c) ? c : { type: 'box' })); }
+    return !!(S && S.v && S.track && S.team && (S.event || S.mode === 'base') && (S.race ? Array.isArray(S.race.cars) : true));
+  },
   /* 1 → 2: the career — a race of before goes on as the team's first event */
   MIGRATE: {
     /* 8 → 9: the team's garage, the cars it keeps beside the two in its seats (none: every one bought before was traded in) */

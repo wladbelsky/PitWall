@@ -93,14 +93,21 @@ const TRACKMESH = {
       for (let q = 0; q < n - 1; q++) for (let c = 0; c < C - 1; c++) { const a = q * C + c, b = a + 1, d = a + C; idx.push(a, b, d, b, d + 1, d); }   // facing up: across runs to the right
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('esc', new THREE.Float32BufferAttribute(esc, 3)); g.setIndex(idx); g.computeBoundingSphere(); const me = new THREE.Mesh(g, m); me.receiveShadow = true; root.add(me); }
   },
+  /* geometries of position, normal and paint made one (their indices moved on), the parts let go */
+  join(G) {
+    const nv = G.reduce((a, g) => a + g.attributes.position.count, 0), ni = G.reduce((a, g) => a + g.index.count, 0), A = { position: new Float32Array(nv * 3), normal: new Float32Array(nv * 3), paint: new Float32Array(nv * 3) }, idx = new Uint32Array(ni); let v0 = 0, i0 = 0;
+    for (const g of G) { for (const k in A) A[k].set(g.attributes[k].array, v0 * 3); const I = g.index.array; for (let j = 0; j < I.length; j++) idx[i0 + j] = I[j] + v0; v0 += g.attributes.position.count; i0 += I.length; g.dispose(); }
+    const g = new THREE.BufferGeometry(); for (const k in A) g.setAttribute(k, new THREE.BufferAttribute(A[k], 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere(); return g;
+  },
   paint(root, T) {
     this.runs = []; this.boards = []; const { kind, pair, PW, logos, on, r } = this.style(T); if (!on) { this.made = { kind: -1, pair, PW: 0 }; return; }
     const { N, ds } = T, runs = [], ko = this.kout || [new Float32Array(N), new Float32Array(N)];
-    for (const [sg, tar] of [[-1, T.tarL], [1, T.tarR]]) { const K = ko[sg > 0 ? 1 : 0]; let a = -1;
-      for (let n = 0; n <= N; n++) { const i = n % N, B = n < N ? Math.min(PW, tar[i] - Math.max(K[i], 0.3) - 1) : -1; if (B >= 1.2 && a < 0) a = n; if ((B < 1.2 || n === N) && a >= 0) { if ((n - a) * ds > 14) runs.push({ sg, a, b: n }); a = -1; } } }
+    // each side once round from a place with no paint, so a stretch across the line is one run (the review, 2026-12-10: it was two, each narrowed to nothing at the line)
+    for (const [sg, tar] of [[-1, T.tarL], [1, T.tarR]]) { const K = ko[sg > 0 ? 1 : 0], Bw = i => Math.min(PW, tar[i] - Math.max(K[i], 0.3) - 1); let a = -1, g0 = 0; while (g0 < N && Bw(g0) >= 1.2) g0++; if (g0 === N) { runs.push({ sg, a: 0, b: N, loop: true }); continue; }
+      for (let n = g0; n <= g0 + N; n++) { const B = n < g0 + N ? Bw(n % N) : -1; if (B >= 1.2 && a < 0) a = n; if ((B < 1.2 || n === g0 + N) && a >= 0) { if ((n - a) * ds > 14) runs.push({ sg, a, b: n }); a = -1; } } }
     this.runs = runs; this.made = { kind, pair, PW }; if (!runs.length) return;   // (what was made, for the review: `style` works it out)
     const band = (q, i0, i1, d0, w, f) => {   // a grid over samples i0 … i1, across from d0 for w (both may vary): f(j, c) → the attribute
-      const position = [], normal = [], paint = [], C = 4; for (let n = i0; n <= i1; n++) { const i = n % N, K = ko[q.sg > 0 ? 1 : 0], o0 = Math.max(K[i], 0.3) + 0.15, e = Math.min(n - q.a, q.b - n) * ds, B = Math.min(PW, (q.sg > 0 ? T.tarR : T.tarL)[i] - o0 - 1) * smoothstep(0, 5, e), D0 = d0(B), W = w(B);
+      const position = [], normal = [], paint = [], C = 4; for (let n = i0; n <= i1; n++) { const i = n % N, K = ko[q.sg > 0 ? 1 : 0], o0 = Math.max(K[i], 0.3) + 0.15, e = q.loop ? 9 : Math.min(n - q.a, q.b - n) * ds, B = Math.min(PW, (q.sg > 0 ? T.tarR : T.tarL)[i] - o0 - 1) * smoothstep(0, 5, e), D0 = d0(B), W = w(B);
         for (let c = 0; c < C; c++) { const d = D0 + W * c / (C - 1), o = q.sg * (T.w[i] / 2 + o0 + d), x = T.x[i] - T.tz[i] * o, z = T.z[i] + T.tx[i] * o; position.push(x, groundH(x, z) + 0.045, z); normal.push(0, 1, 0); paint.push(...f(n, d, B, W)); } }
       const rows = i1 - i0 + 1, idx = []; for (let j = 0; j < rows - 1; j++) for (let c = 0; c < C - 1; c++) { const a = j * C + c, b = a + 1, d = a + C; if (q.sg > 0) idx.push(a, b, d, b, d + 1, d); else idx.push(a, d, b, b, d, d + 1); }   // facing up: across runs outwards, to the right or the left
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('paint', new THREE.Float32BufferAttribute(paint, 3)); g.setIndex(idx); g.computeBoundingSphere(); return g;
@@ -114,14 +121,15 @@ const TRACKMESH = {
       () => float(1)][kind]();
     const gr = texture(TEX.noise, positionWorld.xz.div(2.3)), wear = gr.b.mul(0.2).add(gr.r.mul(0.18)).add(0.74), wet = mix(float(1), float(0.66), U.wet), m = new THREE.MeshLambertNodeMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     m.colorNode = mix(col3(pair[1]), col3(pair[0]), pat).mul(wear).mul(wet);
-    for (const q of runs) { const g = band(q, q.a, q.b, () => 0, B => B, (n, d, B) => [n * ds, d, B]), me = new THREE.Mesh(g, m); me.receiveShadow = true; root.add(me); }
+    // every run one mesh (the review, 2026-12-10: a draw a run, up to a dozen)
+    const all = this.join(runs.map(q => band(q, q.a, q.b, () => 0, B => B, (n, d, B) => [n * ds, d, B]))), me = new THREE.Mesh(all, m); me.receiveShadow = true; root.add(me);
     // the boards: on the longest runs, the middle of each, as long as its width allows (8 : 1), read from the track
     const lm = new THREE.MeshLambertNodeMaterial({ polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), Lg = attribute('paint', 'vec3'); lm.colorNode = texture(KIT.atlas(), vec2(Lg.x, Lg.y)).rgb.mul(wear).mul(wet);
     for (const q of runs.slice().sort((p, o) => (o.b - o.a) - (p.b - p.a)).slice(0, logos)) {
       const mid = Math.round((q.a + q.b) / 2), K = ko[q.sg > 0 ? 1 : 0], tar = q.sg > 0 ? T.tarR : T.tarL; let minB = 1e9; for (let n = mid - 12; n <= mid + 12; n++) { const i = ((n % N) + N) % N; minB = Math.min(minB, Math.min(PW, tar[i] - Math.max(K[i], 0.3) - 1.15)); }
       const len = Math.min(28, (minB - 0.3) * 8, (q.b - q.a) * ds * 0.6); if (len < 9) continue; const h = Math.round(len / 2 / ds), i0 = mid - h, i1 = mid + h, w = (i1 - i0) * ds / 8, cell = KIT.board(Math.floor(r() * BRANDS.length));
       const g = band(q, i0, i1, B => (B - w) / 2, () => w, (n, d, B) => { const u = (n - i0) / (i1 - i0), v = (d - (B - w) / 2) / w; return [lerp(cell[0], cell[2], q.sg > 0 ? 1 - u : u), lerp(cell[1], cell[3], v), 0]; });
-      const me = new THREE.Mesh(g, lm); me.receiveShadow = true; root.add(me); this.boards.push({ s: mid * ds, sg: q.sg });
+      const me = new THREE.Mesh(g, lm); me.receiveShadow = true; root.add(me); this.boards.push({ s: (mid % N) * ds, sg: q.sg });
     }
   }
 };

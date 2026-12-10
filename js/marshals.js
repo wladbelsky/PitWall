@@ -101,7 +101,7 @@ const MARSH = {
     if (fl !== this.fl) { const was = this.fl; this.fl = fl; if (fl === 'green' && (was === 'sc' || was === 'in' || was === 'fcy')) this.greenT = this.lineT = R.t + this.GREEN; else if (fl === 'green' && was === 'grid' && R.rolling) this.lineT = R.t + this.GREEN; }
     const sc = fl === 'sc' || fl === 'in', all = sc || fl === 'fcy'; for (const q of P) { q.y = all ? 1 : 0; q.bl = q.gr = false; }
     if (!all && fl !== 'grid' && fl !== 'end' && P.length) {
-      for (const c of R.cars) if ((c.mode === 'free' || c.mode === 'back' || c.mode === 'out') && Math.abs(c.o) < T.w[c.k] / 2 + 15) this.yellow(c.s);
+      for (const c of R.cars) if ((c.mode === 'free' || c.mode === 'back' || c.mode === 'out' || c.mode === 'esc') && (c.mode === 'esc' || Math.abs(c.o) < T.w[c.k] / 2 + 15)) this.yellow(c.s);   // a car down an escape road too (the review: the radio said it, the post showed nothing)
       for (const d of R.deb) if (Math.abs(d.o) < T.w[d.k] / 2 + 1) this.yellow(d.k * T.ds);
       for (const c of R.cars) if (c.mode === 'race' && c.blue !== undefined && R.t - c.blue < 1.5 && R.t >= c.blue) { const k = this.after(c.s); if (k >= 0) P[k].bl = true; }
       if (R.t < this.greenT) for (const q of P) q.gr = !q.y;

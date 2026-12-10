@@ -151,3 +151,23 @@ test('the service roads run behind the barriers, their gates in the armco with a
   }
   expect(got).toBe(n); expect(gates / n).toBeGreaterThan(3);
 });
+
+/* a figure of eight (the user, 2026-12-10: rare, kept if it comes out well): one circuit in twenty or fewer; it crosses itself once, at 55° and
+   more, on straight road both ways, away from the start and the pits; the higher way goes over on a bridge 7.4 m above the other, the land
+   under it the lower road's; no barrier across the upper road there, nothing standing on the bridge nor under it; every other seed as it was */
+test('a figure of eight now and then: over a bridge, the land and the barriers under it the lower road’s', () => {
+  let e = 0; for (let s = 1; s <= 2000; s++) if (G.TRACKGEN.roll(s).eight) e++; expect(e / 2000).toBeGreaterThan(0.02); expect(e / 2000).toBeLessThan(0.05);
+  const seeds = []; for (let s = 1; seeds.length < 6; s++) if (G.TRACKGEN.roll(s).eight) seeds.push(s);
+  for (const seed of seeds) {
+    const p = G.TRACKGEN.roll(seed), T = G.TRACKGEN.build(p), M = G.MAP; M.build(T, p); const X = T.cross, at = `seed ${seed}`; expect(X, at).toBeTruthy();
+    expect(X.ang * 180 / Math.PI, at).toBeGreaterThan(55); expect(T.y[X.up] - T.y[X.lo], at).toBeGreaterThan(7.3);
+    for (const c of X.i) { let km = 0; for (let k = -50; k <= 50; k++) km = Math.max(km, Math.abs(T.k[(c + k + T.N) % T.N])); expect(km, at).toBeLessThan(1 / 350); expect(Math.min(c, T.N - c) * T.ds, at).toBeGreaterThan(250); }
+    expect(Math.abs(G.groundH(X.x, X.z) - T.y[X.lo]), at).toBeLessThan(0.6);
+    // no barrier across the upper road along the bridge; nothing standing on it
+    const up = X.up, near = (x, z) => { for (let k = -Math.ceil((X.half + 8) / T.ds); k <= Math.ceil((X.half + 8) / T.ds); k++) { const i = ((up + k) % T.N + T.N) % T.N, o = (z - T.z[i]) * T.tx[i] - (x - T.x[i]) * T.tz[i], al = (x - T.x[i]) * T.tx[i] + (z - T.z[i]) * T.tz[i]; if (Math.abs(al) < T.ds && Math.abs(o) < T.w[i] / 2 + 1) return true; } return false; };
+    let across = 0, on = 0, trees = 0; for (const W of M.walls) for (let m = 0; m < W.n; m++) if (!W.cut[m] && Math.hypot(W.x[m] - X.x, W.z[m] - X.z) < X.half + 30 && near(W.x[m], W.z[m])) across++;
+    for (const q of [...M.posts, ...M.marks, ...M.screens]) if (Math.hypot(q.x - X.x, q.z - X.z) < X.half && near(q.x, q.z)) on++;
+    for (let k = 0; k < M.trees.length; k += 5) if (Math.hypot(M.trees[k] - X.x, M.trees[k + 1] - X.z) < X.half * 0.8) trees++;
+    expect([across, on, trees], `${at}: barriers across the bridge, things on it, trees under it`).toEqual([0, 0, 0]);
+  }
+});

@@ -4,7 +4,7 @@
 const FENCES = {
   build(scene, T) {
     const g = new THREE.Group(), rng = mulberry32(T.seed ^ 0xfe2ce), look = KERB_LOOKS[Math.floor(mulberry32(T.seed ^ 0x3b)() * KERB_LOOKS.length)]; scene.add(g);
-    for (const W of MAP.walls) this.wall(g, W, look, rng); KIT.open(); for (const p of MAP.posts) this.post(p); for (const m of MAP.marks) this.mark(m); for (const e of T.esc || []) for (const b of e.bol) this.block(b); KIT.mesh(g); KIT.open(); for (const s of MAP.spans) s.foot ? this.bridge(s, T, rng) : this.arch(s, T, rng); for (const s of MAP.screens) this.screen(s, rng); KIT.mesh(g); this.parks(g, rng);
+    for (const W of MAP.walls) this.wall(g, W, look, rng); this.flyover(g, T); KIT.open(); for (const p of MAP.posts) this.post(p); for (const m of MAP.marks) this.mark(m); for (const e of T.esc || []) for (const b of e.bol) this.block(b); KIT.mesh(g); KIT.open(); for (const s of MAP.spans) s.foot ? this.bridge(s, T, rng) : this.arch(s, T, rng); for (const s of MAP.screens) this.screen(s, rng); KIT.mesh(g); this.parks(g, rng);
   },
   /* a block across an escape road (TRACKGEN.escapes), from its edge to past its middle, red and white: three of them gone round in turn */
   block(b) { const K = KIT, [x, z, a] = b, y = groundH(x, z); K.turn(x, y - 0.05, z, a); for (let i = 0; i < 4; i++) K.box(0, 0, (i - 1.5) * 0.85, 1.3, 1.15, 0.84, i % 2 ? 0xf1efe8 : 0xd3271e); },
@@ -15,16 +15,53 @@ const FENCES = {
     const at = KIT.at, K = KIT, steel = 0xb4babd; for (let s = 0; s < n; s += 40) {
       const e = Math.min(n, s + 40); K.open(); K.at = at;
       for (let m = s; m < e; m++) {
-        const k = W.kind[m], d = WALL_DS; if (W.gate && W.gate[m]) { if (W.gate[m] === 1) for (const u of [m, m + 2]) { K.beam([u, -0.4, -0.1], [u, 1.32, -0.1], 0.17, 0x9aa0a4); K.beam([u, 1.06, -0.1], [u, 1.33, -0.1], 0.18, 0xc8302a); } continue; }   /* a gate (MAP.service): its two posts; the panels are RECOV's, they open */
+        const k = W.kind[m], d = WALL_DS; if (W.cut && W.cut[m]) continue; if (W.gate && W.gate[m]) { if (W.gate[m] === 1) for (const u of [m, m + 2]) { K.beam([u, -0.4, -0.1], [u, 1.32, -0.1], 0.17, 0x9aa0a4); K.beam([u, 1.06, -0.1], [u, 1.33, -0.1], 0.18, 0xc8302a); } continue; }   /* a gate (MAP.service): its two posts; the panels are RECOV's, they open */
         if (k === WALL.armco || k === WALL.tyres) { for (const h of [0.22, 0.54, 0.86]) { K.face([[m, h, 0], [m + 1, h, 0], [m + 1, h + 0.14, 0.09], [m, h + 0.14, 0.09]], steel, KIND.steel); K.face([[m, h + 0.14, 0.09], [m + 1, h + 0.14, 0.09], [m + 1, h + 0.28, 0], [m, h + 0.28, 0]], steel, KIND.steel); } K.beam([m, -0.4, -0.06], [m, 1.2, -0.06], 0.12, 0x8c9296); }
         if (k === WALL.tyres) for (let j = 0; j < 5; j++) { const a = m + j / 5, b = m + (j + 0.5) / 5, c = m + (j + 1) / 5, v = [0.86, 1.02], col = look[(m >> 1) % 2]; for (const [p, r, x, y] of [[a, b, v[0], v[1]], [b, c, v[1], v[0]]]) { K.face([[p, -0.2, x], [r, -0.2, y], [r, 0.62, y], [p, 0.62, x]], 0x1b1c1f, KIND.tyre); K.face([[p, 0.62, x], [r, 0.62, y], [r, 1.1, y], [p, 1.1, x]], col, KIND.tyre); } if (!j) K.face([[m, 1.1, 0.1], [m + 1, 1.1, 0.1], [m + 1, 1.1, 0.95], [m, 1.1, 0.95]], 0x1b1c1f, KIND.tyre); }
         if (k === WALL.block) { const P = [[0.3, -0.5], [0.3, 0.09], [0.13, 0.36], [0.07, 1.05], [-0.1, 1.05], [-0.1, -0.5]], c = (m >> 1) % 2 ? 0xdad8d2 : 0xcfcdc6; for (let j = 0; j < 5; j++) K.face([[m, P[j][1], P[j][0]], [m + 1, P[j][1], P[j][0]], [m + 1, P[j + 1][1], P[j + 1][0]], [m, P[j + 1][1], P[j + 1][0]]], j === 3 ? look[(m >> 1) % 2] : c, KIND.concrete); }
         if (W.net[m] && m % 2 === 0) { K.beam([m, 0, -0.3], [m, 3.3, -0.3], 0.09, 0x7c8488); K.beam([m, 3.3, -0.3], [m, 3.95, 0.15], 0.08, 0x7c8488); } if (k === WALL.fence) K.beam([m, -0.3, 0], [m, 2.2, 0], 0.06, 0x8c9296);
         if (ad[m] >= 0 && m + 2 <= e) this.board(m, k === WALL.block ? 0.17 : 0.12, ad[m], W);
       }
-      const near = K.mesh(root); K.open(); for (let m = s; m < e; m += 2) { if (W.gate && (W.gate[m] || W.gate[q(m + 1)])) continue; const k = W.kind[m], b = Math.min(e, m + 2), c = k === WALL.tyres ? 0x4a4040 : k === WALL.block ? 0xd0cec8 : k === WALL.fence ? null : steel; if (c !== null) K.face([[m, 0, 0.2], [b, 0, 0.2], [b, 1.1, 0.05], [m, 1.1, 0.05]], ad[m] >= 0 ? BRANDS[ad[m]].bg : c); } const far = K.mesh(root, { shadow: false }); if (near) K.lod(near, far, 3.2, 0.5);
-      K.open(); for (let m = s; m < e; m++) { if (W.net[m]) { const f = [[0, 1.05, -0.3], [1, 1.05, -0.3], [1, 3.3, -0.3], [0, 3.3, -0.3]].map(p => [p[0] + m, p[1], p[2]]), c = [[0, 3.3, -0.3], [1, 3.3, -0.3], [1, 3.95, 0.15], [0, 3.95, 0.15]].map(p => [p[0] + m, p[1], p[2]]); K.face(f, 0xffffff); K.face(c, 0xffffff); } else if (W.kind[m] === WALL.fence) K.face([[m, 0, 0], [m + 1, 0, 0], [m + 1, 2.2, 0], [m, 2.2, 0]], 0xffffff); } const net = K.mesh(root, { mat: K.net(), shadow: false }); if (net) K.lod(net, null, 2.4, 2.4);
+      const near = K.mesh(root); K.open(); for (let m = s; m < e; m += 2) { if (W.gate && (W.gate[m] || W.gate[q(m + 1)]) || W.cut && W.cut[m]) continue; const k = W.kind[m], b = Math.min(e, m + 2), c = k === WALL.tyres ? 0x4a4040 : k === WALL.block ? 0xd0cec8 : k === WALL.fence ? null : steel; if (c !== null) K.face([[m, 0, 0.2], [b, 0, 0.2], [b, 1.1, 0.05], [m, 1.1, 0.05]], ad[m] >= 0 ? BRANDS[ad[m]].bg : c); } const far = K.mesh(root, { shadow: false }); if (near) K.lod(near, far, 3.2, 0.5);
+      K.open(); for (let m = s; m < e; m++) { if (W.cut && W.cut[m]) continue; if (W.net[m]) { const f = [[0, 1.05, -0.3], [1, 1.05, -0.3], [1, 3.3, -0.3], [0, 3.3, -0.3]].map(p => [p[0] + m, p[1], p[2]]), c = [[0, 3.3, -0.3], [1, 3.3, -0.3], [1, 3.95, 0.15], [0, 3.95, 0.15]].map(p => [p[0] + m, p[1], p[2]]); K.face(f, 0xffffff); K.face(c, 0xffffff); } else if (W.kind[m] === WALL.fence) K.face([[m, 0, 0], [m + 1, 0, 0], [m + 1, 2.2, 0], [m, 2.2, 0]], 0xffffff); } const net = K.mesh(root, { mat: K.net(), shadow: false }); if (net) K.lod(net, null, 2.4, 2.4);
     }
+  },
+  /* an eight's bridge (MAP.overpass): a deck of concrete under the road from end to end, 1.6 m deep; its edges a parapet (a wall with a rail on
+     it) where the race's barrier is (the run-off 1.3 m: the shoulders' top concrete); at each end an abutment into the embankment, its face down
+     to the ground the other road runs on */
+  flyover(root, T) {
+    const X = T.cross; if (!X || X.up === undefined) return; const K = KIT, { N, ds } = T, m = Math.ceil(X.half / ds), C = 0xc2beb5, D = 0xa9a59c, at = k => ((X.up + k) % N + N) % N;
+    const P = (i, o, dy) => [T.x[i] - T.tz[i] * o, MAP.road(T, i, clamp(o, -T.w[i] / 2, T.w[i] / 2)) + dy, T.z[i] + T.tx[i] * o];
+    K.open(); K.at = (u, h, v) => [u, h, v];
+    for (let k = -m; k < m; k++) {
+      const i = at(k), j = at(k + 1);
+      for (const sg of [-1, 1]) {
+        const ri = T.w[i] / 2 + (sg > 0 ? T.runR[i] : T.runL[i]), rj = T.w[j] / 2 + (sg > 0 ? T.runR[j] : T.runL[j]), hi = T.w[i] / 2, hj = T.w[j] / 2, f = (A, c, k2 = KIND.concrete) => K.face(sg > 0 ? A : A.slice().reverse(), c, k2);
+        f([P(i, sg * hi, -0.03), P(j, sg * hj, -0.03), P(j, sg * rj, -0.03), P(i, sg * ri, -0.03)], C);   // the shoulder
+        f([P(i, sg * ri, -0.03), P(j, sg * rj, -0.03), P(j, sg * rj, 1.05), P(i, sg * ri, 1.05)], C);   // the parapet's inner face
+        f([P(i, sg * ri, 1.05), P(j, sg * rj, 1.05), P(j, sg * (rj + 0.32), 1.05), P(i, sg * (ri + 0.32), 1.05)], C);   // its top
+        f([P(i, sg * (ri + 0.32), 1.05), P(j, sg * (rj + 0.32), 1.05), P(j, sg * (rj + 0.32), -1.6), P(i, sg * (ri + 0.32), -1.6)], D);   // the deck's side, outside
+        K.beam(P(i, sg * (ri + 0.16), 1.32), P(j, sg * (rj + 0.16), 1.32), 0.07, 0x9aa0a4);
+        if (k % 2 === 0) K.beam(P(i, sg * (ri + 0.16), 1.05), P(i, sg * (ri + 0.16), 1.32), 0.05, 0x9aa0a4);
+      }
+      const ri = T.w[i] / 2 + T.runR[i] + 0.32, li = T.w[i] / 2 + T.runL[i] + 0.32, rj = T.w[j] / 2 + T.runR[j] + 0.32, lj = T.w[j] / 2 + T.runL[j] + 0.32;
+      K.face([P(i, ri, -1.6), P(j, rj, -1.6), P(j, -lj, -1.6), P(i, -li, -1.6)], D);   // under it
+    }
+    // the underpass's walls (the user, 2026-12-10: the earth was seen under the bridge): on both sides of the lower road, half a metre behind its
+    // barrier, up to the deck under it and as high as the embankment behind them past its edges; none where the land is under a metre
+    const lo = X.lo, Lw = Math.ceil(((T.w[X.up] / 2 + 1.6 + 8) / Math.max(0.6, Math.sin(X.ang))) / ds), ui = Math.ceil((X.half + 4) / ds), W = [];
+    const deckAt = (x, z) => { let bi = -1, bd = 1e9; for (let k = -ui; k <= ui; k++) { const i = at(k), d = (T.x[i] - x) ** 2 + (T.z[i] - z) ** 2; if (d < bd) { bd = d; bi = i; } } const o = (z - T.z[bi]) * T.tx[bi] - (x - T.x[bi]) * T.tz[bi]; return Math.abs(o) < T.w[bi] / 2 + Math.max(T.runL[bi], T.runR[bi]) + 0.4 ? MAP.road(T, bi, clamp(o, -T.w[bi] / 2, T.w[bi] / 2)) - 1.62 : null; };
+    for (const sg of [-1, 1]) { const row = []; for (let k = -Lw; k <= Lw; k++) { const j = ((lo + k) % N + N) % N, o = sg * (T.w[j] / 2 + (sg > 0 ? T.runR[j] : T.runL[j]) + WALL_OUT + 0.5), x = T.x[j] - T.tz[j] * o, z = T.z[j] + T.tx[j] * o, nx = -T.tz[j] * sg, nz = T.tx[j] * sg, foot = groundH(x - nx * 0.4, z - nz * 0.4) - 0.4, dk = deckAt(x, z), top = dk !== null ? dk : groundH(x + nx * 2.5, z + nz * 2.5) + 0.3; row.push([x, z, nx, nz, foot, Math.max(top, foot), dk !== null]); } W.push(row); }
+    for (const row of W) for (let k = 0; k < row.length - 1; k++) {
+      const a = row[k], b = row[k + 1]; if (a[5] - a[4] < 1.4 && b[5] - b[4] < 1.4 && !a[6] && !b[6]) continue; const t = 0.4, F = (p, h, o) => [p[0] + p[2] * o, h, p[1] + p[3] * o];
+      K.face([F(a, a[4], 0), F(b, b[4], 0), F(b, b[5], 0), F(a, a[5], 0)], 0xb3afa6, KIND.concrete); K.face([F(a, a[5], 0), F(b, b[5], 0), F(b, b[5], t), F(a, a[5], t)], 0xa29e95, KIND.concrete); K.face([F(b, b[4], t), F(a, a[4], t), F(a, a[5], t), F(b, b[5], t)], 0xa29e95, KIND.concrete);
+    }
+    for (const e of [-1, 1]) {   // the abutments: 4 m under the deck's end, 6 m into the embankment, down into the ground
+      const i = at(e * m), tx = T.tx[i] * e, tz = T.tz[i] * e, hw = T.w[i] / 2 + Math.max(T.runL[i], T.runR[i]) + 0.5; let top = 1e9; for (let u = -4; u <= 6; u += T.ds) { const j = at(e * m + Math.round(u / T.ds) * e); top = Math.min(top, MAP.road(T, j, -T.w[j] / 2), MAP.road(T, j, T.w[j] / 2)); } top -= 0.1; let lo = top;   // its top under the road all along it (flat at the end's height it stood through the road climbing to the bridge)
+      for (const u of [-4, 0, 6]) for (const v of [-hw, 0, hw]) lo = Math.min(lo, groundH(T.x[i] + tx * u - tz * v, T.z[i] + tz * u + tx * v));
+      K.frame(T.x[i], 0, T.z[i], tx, tz, -tz, tx); K.box(1, lo - 1.5, 0, 10, top - lo + 1.5, 2 * hw + 0.6, D, KIND.concrete); K.at = (u, h, v) => [u, h, v];
+    }
+    K.mesh(root);
   },
   /* a company's board over two panels of a barrier, read from the track */
   board(m, v, cell, W) {

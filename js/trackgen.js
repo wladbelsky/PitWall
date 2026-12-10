@@ -68,8 +68,34 @@ function simplifyLoop(P, eps) {
 }
 const segHit = (a, b, c, d) => { const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
 function simplePoly(P) { const n = P.length; for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) if ((j + 1) % n !== i && segHit(P[i], P[(i + 1) % n], P[j], P[(j + 1) % n])) return false; return true; }
+/* ---- a figure of eight (the user, 2026-12-10: to be tried, kept if it comes out well, and rare) ---- */
+const segX = (a, b, c, d) => { const r0 = b[0] - a[0], r1 = b[1] - a[1], s0 = d[0] - c[0], s1 = d[1] - c[1], den = r0 * s1 - r1 * s0; if (Math.abs(den) < 1e-9) return null; const t = ((c[0] - a[0]) * s1 - (c[1] - a[1]) * s0) / den, u = ((c[0] - a[0]) * r1 - (c[1] - a[1]) * r0) / den; return t > 0 && t < 1 && u > 0 && u < 1 ? [t, u] : null; };
+/* every pair of a polygon's edges that cross: [i, j, where along i, where along j] */
+function crossings(P) { const n = P.length, out = []; for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) { if ((j + 1) % n === i) continue; const h = segX(P[i], P[(i + 1) % n], P[j], P[(j + 1) % n]); if (h) out.push([i, j, h[0], h[1]]); } return out; }
+/* the outline twisted into an eight: two of its edges across it (a→b … c→d) joined across instead (a→c, b→d), the way between them run
+   backwards — the two new edges cross once, in their middle third, at 60–120°, and nothing else crosses; the two loops alike within 30/70, the
+   new edges long. One of the few best, by the draw */
+function twist(B, rng) {
+  const n = B.length, E = (P, i) => Math.hypot(P[(i + 1) % P.length][0] - P[i][0], P[(i + 1) % P.length][1] - P[i][1]), cand = [];
+  for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+    if ((j + 1) % n === i || j - i < 2 || n - (j - i) < 2) continue; const P = B.slice(0, i + 1).concat(B.slice(i + 1, j + 1).reverse(), B.slice(j + 1)), X = crossings(P); if (X.length !== 1 || X[0][0] !== i || X[0][1] !== j) continue;
+    const [, , t, u] = X[0]; if (t < 0.3 || t > 0.7 || u < 0.3 || u > 0.7) continue;
+    const a1 = Math.atan2(P[i + 1][1] - P[i][1], P[i + 1][0] - P[i][0]), a2 = Math.atan2(P[(j + 1) % n][1] - P[j][1], P[(j + 1) % n][0] - P[j][0]), x = Math.abs(angleWrap(a1 - a2)), ang = Math.min(x, Math.PI - x); if (ang < 60 * DEG) continue;
+    let all = 0, one = 0; for (let k = 0; k < n; k++) { const e = E(P, k); all += e; if (k > i && k < j) one += e; } const ei = E(P, i), ej = E(P, j), lobe = (one + t * ei + (1 - u) * ej) / all; if (lobe < 0.3 || lobe > 0.7 || Math.min(ei, ej) < all * 0.11) continue;
+    cand.push([Math.abs(ang - Math.PI / 2) + Math.abs(lobe - 0.5) * 2 + Math.abs(t - 0.5) + Math.abs(u - 0.5), P]);
+  }
+  if (!cand.length) return null; cand.sort((a, b) => a[0] - b[0]); return cand[Math.floor(rng() * Math.min(3, cand.length))][1];
+}
+/* where a closed line of samples crosses itself: { i: [the two samples], x, z, ang (rad between the two ways, 0 … π/2) } — the first found */
+function crossAt(T, step = 4) {
+  const { x, z, N } = T, G = new Map(), cs = 30, c = v => Math.floor(v / cs) + 8192, P = k => [x[k % N], z[k % N]];   // the segments in a grid of 30 m: only those in one cell are tried
+  for (let i = 0; i < N; i += step) { const j = (i + step) % N; for (let a = c(Math.min(x[i], x[j])); a <= c(Math.max(x[i], x[j])); a++) for (let b = c(Math.min(z[i], z[j])); b <= c(Math.max(z[i], z[j])); b++) { const k = a * 16384 + b; if (!G.has(k)) G.set(k, []); G.get(k).push(i); } }
+  for (const L of G.values()) for (let p = 0; p < L.length; p++) for (let q = p + 1; q < L.length; q++) { const i = Math.min(L[p], L[q]), j = Math.max(L[p], L[q]); if (j - i < 2 * step || N - (j - i) < 2 * step) continue; const h = segX(P(i), P(i + step), P(j), P(j + step)); if (!h) continue;
+    const a = Math.round(i + h[0] * step) % N, b = Math.round(j + h[1] * step) % N, d = Math.abs(T.tx[a] * T.tx[b] + T.tz[a] * T.tz[b]); return { i: [a, b], x: x[a], z: z[a], ang: Math.acos(Math.min(1, d)) }; }
+  return null;
+}
 /* the polygon of one try, in metres at `scale` m a cell. A vertex: [x, z, radius wanted (0: drawn by its angle), kind] */
-function planPoly(base, scale, seed, cx, main) {
+function planPoly(base, scale, seed, cx, main, keep) {
   const rng = mulberry32(seed), n = base.length, P = base.map(p => [p[0] * scale, p[1] * scale]), out = [];
   const E = i => Math.hypot(P[(i + 1) % n][0] - P[i][0], P[(i + 1) % n][1] - P[i][1]);
   const order = P.map((_, i) => i).sort((a, b) => E(b) - E(a)), chic = new Set(); let folds = 0;
@@ -80,7 +106,7 @@ function planPoly(base, scale, seed, cx, main) {
     const at = (s, o, R, k) => out.push([a[0] + tx * s + rx * o, a[1] + tz * s + rz * o, R || 0, k || '']);
     at(0, 0, base[i][2] || 0);
     const r0 = rng(), r1 = rng(), r2 = rng(), r3 = rng(), r4 = rng(), sg = r4 < 0.5 ? -1 : 1;   // the same draws whatever the branch: a change of scale keeps the character
-    if (i === main) continue;
+    if (i === main || keep && keep.has(i)) continue;   /* the main straight, an eight's two crossing straights: as they are */
     if (chic.has(i)) {                                           // a chicane: a quick left-right, the straight goes on beside itself — or a bus stop, back onto its line
       // two kinds (the user): a quick one, a step about the road's width, cut over the kerbs; and a tight one as at the old fast circuits — a
       // big step in a few metres, braked for hard (~230 km/h to ~90), cut from apex to apex but no way through. Which, from a draw already made
@@ -154,8 +180,8 @@ function ease(T) {
 }
 /* the nearest other part of the track for every sample (parts closer than `skip` m along it do not count) */
 function clearance(T, skip = 150, step = 5) {
-  const { x, z, N, ds } = T, out = new Float64Array(N).fill(1e9), sk = skip / ds; let min = 1e9;
-  for (let i = 0; i < N; i += step) { for (let j = i + step; j < N; j += step) { const a = j - i; if (Math.min(a, N - a) < sk) continue; const d = Math.hypot(x[i] - x[j], z[i] - z[j]); if (d < out[i]) out[i] = d; if (d < out[j]) out[j] = d; if (d < min) min = d; } }
+  const { x, z, N, ds } = T, out = new Float64Array(N).fill(1e9), sk = skip / ds, X = T.cross, w = 130 / ds, nr = (i, c) => { const d = Math.abs(i - c); return Math.min(d, N - d) < w; }, ex = (i, j) => X && (nr(i, X.i[0]) && nr(j, X.i[1]) || nr(i, X.i[1]) && nr(j, X.i[0])); let min = 1e9;   // an eight's two ways where they cross are not each other's neighbours
+  for (let i = 0; i < N; i += step) { for (let j = i + step; j < N; j += step) { const a = j - i; if (Math.min(a, N - a) < sk || ex(i, j)) continue; const d = Math.hypot(x[i] - x[j], z[i] - z[j]); if (d < out[i]) out[i] = d; if (d < out[j]) out[j] = d; if (d < min) min = d; } }
   for (let i = 0; i < N; i++) if (i % step) { const a = i - i % step, b = (a + step) % N < step && a + step >= N ? 0 : a + step; out[i] = Math.min(out[a], out[b]); }
   T.clear = out; return min;
 }
@@ -225,9 +251,9 @@ function speedProfile(T, G = 1) {   // G: less grip in the rain
 const TRACKGEN = {
   /* the dials a seed rolls by itself (a race calendar's random track) */
   vary(seed) { const r = mulberry32(seed ^ 0x3a1e); return r() < 0.25 ? 0 : +lerp(0.4, 1, r()).toFixed(2); },   // one circuit in four keeps one width
-  roll(seed) { const r = mulberry32(seed ^ 0x5eed); return { seed, biome: BIOME_KEYS[Math.floor(mulberry32(seed ^ 0xb10e)() * BIOME_KEYS.length)], len: +(r() < 0.1 ? lerp(7, 10, r()) : lerp(2.2, 6.8, (r() + r()) / 2)).toFixed(2), elev: +(r() ** 1.2).toFixed(2), cx: +r().toFixed(2), vary: this.vary(seed) }; },
+  roll(seed) { const r = mulberry32(seed ^ 0x5eed), o = { seed, biome: BIOME_KEYS[Math.floor(mulberry32(seed ^ 0xb10e)() * BIOME_KEYS.length)], len: +(r() < 0.1 ? lerp(7, 10, r()) : lerp(2.2, 6.8, (r() + r()) / 2)).toFixed(2), elev: +(r() ** 1.2).toFixed(2), cx: +r().toFixed(2), vary: this.vary(seed) }; o.eight = !BIOMES[o.biome].street && mulberry32(seed ^ 0x8e1f)() < 0.05; return o; },   // one circuit in twenty but the street ones an eight (a stream of its own: every other seed as it was)
   /* the plan of one try, or null */
-  attempt(seed, len, cx) {
+  attempt(seed, len, cx, eight) {
     const rng = mulberry32(seed), L = len * 1000, lf = clamp((len - 2) / 6, 0, 1.3);
     const K = Math.max(2, Math.round(lerp(2.4, 6.2, cx) * lerp(0.62, 1.4, lf) + rng() * 2)), spread = clamp(lerp(0.1, 0.85, cx) + (rng() - 0.5) * 0.4, 0, 1);
     const jit = rng() * 0.12 + 0.2; let B = hexCluster(rng, K, spread).map(p => [p[0] + (rng() - 0.5) * 2 * jit, p[1] + (rng() - 0.5) * 2 * jit]);
@@ -235,19 +261,20 @@ const TRACKGEN = {
     const sx = lerp(1, 1.75, rng() ** 1.4), rot = rng() * TAU, c = Math.cos(rot), s = Math.sin(rot), mir = rng() < 0.3 ? -1 : 1;
     B = B.map(([x, y]) => { x *= sx * mir; return [x * c - y * s, x * s + y * c]; }); if (mir < 0) B.reverse();   // seven circuits in ten run clockwise… the outline does, and a mirrored one stays so
     if (rng() < 0.3) B.reverse();
-    if (B.length < 4 || !simplePoly(B)) return null;
-    B = this.sweep(B, rng, lerp(0.72, 0.42, cx));
-    const n = B.length, E = B.map((p, i) => Math.hypot(B[(i + 1) % n][0] - p[0], B[(i + 1) % n][1] - p[1])), main = E.indexOf(Math.max(...E)), per = E.reduce((a, b) => a + b, 0);
+    if (B.length < 4 || !simplePoly(B)) return null; if (eight && !(B = twist(B, rng))) return null;
+    B = this.sweep(B, rng, lerp(0.72, 0.42, cx)); let keep = null; if (eight) { const X = crossings(B); if (X.length !== 1) return null; keep = new Set([X[0][0], X[0][1]]); }   // an eight's crossing straights keep their features out
+    const n = B.length, E = B.map((p, i) => Math.hypot(B[(i + 1) % n][0] - p[0], B[(i + 1) % n][1] - p[1])), main = E.indexOf(Math.max(...E.map((e, i) => keep && keep.has(i) ? 0 : e))), per = E.reduce((a, b) => a + b, 0);
     // the scale that gives the length (the features are in metres, so it is found by steps)
     const sub = (seed ^ 0x9e3779b9) >>> 0; let k = L / per, P, C;
-    for (let it = 0; it < 14; it++) { P = planPoly(B, k, sub, cx, main); C = roundPoly(P, sub, cx); if (!C) { k *= 1.03; continue; } const r = L / roundLen(P, C); if (Math.abs(r - 1) < 0.004) break; k *= lerp(1, r, 0.8); }
-    if (!C || !simplePoly(P)) return null;
+    for (let it = 0; it < 14; it++) { P = planPoly(B, k, sub, cx, main, keep); C = roundPoly(P, sub, cx); if (!C) { k *= 1.03; continue; } const r = L / roundLen(P, C); if (Math.abs(r - 1) < 0.004) break; k *= lerp(1, r, 0.8); }
+    if (!C || (eight ? crossings(P).length !== 1 : !simplePoly(P))) return null;
     const fit = L / roundLen(P, C); if (Math.abs(fit - 1) > 0.06) return null;
     let T = resampleLoop(roundPts(C, TRACK_DS), TRACK_DS); measure(T); ease(T);
     const f = L / measure(T).L; let cxm = 0, czm = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.x[i]); x1 = Math.max(x1, T.x[i]); z0 = Math.min(z0, T.z[i]); z1 = Math.max(z1, T.z[i]); }
     cxm = (x0 + x1) / 2; czm = (z0 + z1) / 2; const pts = []; for (let i = 0; i < T.N; i++) pts.push([(T.x[i] - cxm) * f, (T.z[i] - czm) * f]);
     T = measure(resampleLoop(pts, TRACK_DS)); T.hx = (x1 - x0) / 2 * f; T.hz = (z1 - z0) / 2 * f;
     let km = 0; for (let i = 0; i < T.N; i++) km = Math.max(km, Math.abs(T.k[i])); if (km > 1 / TG.minR) return null;
+    if (eight && !this.eightOk(T)) return null;
     if (clearance(T) < TG.clear) return null;
     T.minR = 1 / km; T.corners = findCorners(T); return T;
   },
@@ -269,21 +296,30 @@ const TRACKGEN = {
     const want = clamp(T.L * 0.13, 380, 1050), hard = T.corners.some(c => c.R < SLOW_R && Math.abs(c.ang) > 50 * DEG) ? 0 : 1.2;
     return Math.abs(n - TG.wantCorners(cx)) / 0.8 + Math.abs(slow - TG.wantSlow(cx)) * 3 + Math.max(0, want - st) / 200 + Math.max(0, st - 1250) / 260 + hard + Math.max(0, Math.max(T.hx, T.hz) / Math.sqrt(T.L * 130) - 1.25) * 2;
   },
-  /* the plan: the best of the first good ones */
-  plan(seed, len, cx) {
+  /* an eight's crossing, on the circuit as it came out: once, at 55° and more, on straight road for 110 m every way (the start keeps
+     250 m off it: `away`) */
+  eightOk(T) {
+    const X = T.cross = crossAt(T), { N, ds } = T; if (!X || X.ang < 55 * DEG) return false;
+    for (const c of X.i) for (let k = -Math.round(110 / ds); k <= Math.round(110 / ds); k++) if (Math.abs(T.k[(c + k + N) % N]) > 1 / 350) return false;
+    return true;
+  },
+  /* the plan: the best of the first good ones (an eight that does not come out in 400 tries is a plain circuit) */
+  plan(seed, len, cx, eight) {
     let best = null, bs = 1e9, good = 0;
-    for (let t = 0; t < TG.tries * 4 && (good < TG.good || !best); t++) {
-      const s = Math.imul(seed + 1, 2654435761) + Math.imul(t, 40503) >>> 0, T = this.attempt(s, len, cx); if (!T) continue;
+    for (let t = 0; t < (eight ? 400 : TG.tries * 4) && (good < TG.good || !best); t++) {
+      const s = Math.imul(seed + 1, 2654435761) + Math.imul(t, 40503) >>> 0, T = this.attempt(s, len, cx, eight); if (!T) continue;
       const q = this.score(T, len, cx); good++; if (q < bs) { bs = q; best = T; } if (t > TG.tries && best) break;
     }
-    if (!best) throw new Error(`no track for seed ${seed}`);
+    if (!best && eight) return this.plan(seed, len, cx, false); if (!best) throw new Error(`no track for seed ${seed}`);
     best.score = bs; return best;
   },
   /* the start line on the longest straight; sample 0 is the line */
+  /* the samples a start may use: all, but 250 m each way of an eight's crossing (its pits never reach it) */
+  away(T) { const { N, ds } = T, f = new Uint8Array(N).fill(1), m = Math.round(250 / ds); if (T.cross) for (const c of T.cross.i) for (let k = -m; k <= m; k++) f[((c + k) % N + N) % N] = 0; return Array.from(f); },
   start(T) {
-    const { N, ds } = T, S = smoothLoop(T.k, 3); let best = 0, end = 0, run = 0; for (let n = 0; n < 2 * N; n++) { run = Math.abs(S[n % N]) < 1 / 650 ? run + 1 : 0; if (run > best && run <= N) { best = run; end = n; } }
+    const { N, ds } = T, S = smoothLoop(T.k, 3), A = this.away(T); let best = 0, end = 0, run = 0; for (let n = 0; n < 2 * N; n++) { run = Math.abs(S[n % N]) < 1 / 650 && A[n % N] ? run + 1 : 0; if (run > best && run <= N) { best = run; end = n; } }
     const L = best * ds, back = clamp(L * 0.58, Math.min(L * 0.5, 200), Math.max(L * 0.5, L - 170)), z = Math.round(end - best + back / ds); const i0 = ((z % N) + N) % N;
-    for (const k of ['x', 'z', 'tx', 'tz', 'k', 'clear']) { const a = T[k], b = new Float64Array(N); for (let i = 0; i < N; i++) b[i] = a[(i + i0) % N]; T[k] = b; }
+    for (const k of ['x', 'z', 'tx', 'tz', 'k', 'clear']) { const a = T[k], b = new Float64Array(N); for (let i = 0; i < N; i++) b[i] = a[(i + i0) % N]; T[k] = b; } if (T.cross) T.cross.i = T.cross.i.map(i => ((i - i0) % N + N) % N);
     T.straight = { i0: -Math.round(back / ds), i1: Math.round((L - back) / ds), L }; T.corners = findCorners(T).sort((a, b) => a.ia - b.ia);
   },
   /* widths, the racing line, the speeds, the kerbs, the run-off: everything that follows from the plan */
@@ -420,7 +456,7 @@ const TRACKGEN = {
     for (const k of ['trapL', 'trapR', 'tarL', 'tarR']) { const a = smoothLoop(T[k], 7 / ds); for (let i = 0; i < N; i++) a[i] = a[i] < 5 ? a[i] * 2 - 5 : a[i]; T[k] = a; }   // a strip too thin to stop anything is none
   },
   /* the circuit's outline alone, its start line at sample 0 and its corners — no widths, line or speeds (the paddock's small maps) */
-  outline(p) { const T = this.plan(p.seed, p.len, p.cx); this.start(T); return T; },
+  outline(p) { const T = this.plan(p.seed, p.len, p.cx, !!p.eight && !p.base && !(p.biome && BIOMES[p.biome].street)); this.start(T); return T; },
   build(p) {
     const T = this.outline(p), vary = p.vary === undefined ? this.vary(p.seed) : p.vary; this.dress(T, p.seed, !!(p.biome && BIOMES[p.biome].street), vary);
     T.seed = p.seed; T.params = { seed: p.seed, len: p.len, elev: p.elev, cx: p.cx, vary }; T.light = this.lit(p); this.lights(T);

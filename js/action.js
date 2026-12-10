@@ -17,7 +17,7 @@ const GAME = {
   /* what this start shows: the base, the saved race, the event picked, or a first start → { S, p (the track's parameters), ev, base } */
   boot() {
     const S = this.load(); if (S) { Object.assign(this, { team: S.team, event: S.event, offer: S.offer || null, sum: S.sum || null, waitT: S.waitT === undefined ? this.T() : S.waitT, homeT: S.homeT === undefined ? HOME_T : S.homeT, mode: S.mode || 'race', p: S.track }); return { S, p: S.track, ev: this.mode === 'base' ? this.test() : S.event, base: this.mode === 'base' }; }
-    const seed = CFG.seed || 1 + Math.floor(Math.random() * 99999), p = TRACKGEN.roll(seed); if (BIOMES[CFG.biome]) p.biome = CFG.biome; if (CFG.len) p.len = CFG.len; if (CFG.elev >= 0) p.elev = CFG.elev; if (CFG.cx >= 0) p.cx = CFG.cx; if (CFG.vary >= 0) p.vary = CFG.vary;
+    const seed = CFG.seed || 1 + Math.floor(Math.random() * 99999), p = TRACKGEN.roll(seed); if (BIOMES[CFG.biome]) p.biome = CFG.biome; if (QS.has('eight')) p.eight = QS.get('eight') !== '0'; if (CFG.len) p.len = CFG.len; if (CFG.elev >= 0) p.elev = CFG.elev; if (CFG.cx >= 0) p.cx = CFG.cx; if (CFG.vary >= 0) p.vary = CFG.vary;
     this.p = p; const mins = parseFloat(QS.get('mins') || '30');
     if (this.free) return { p, ev: { seed, es: seed, n: CFG.cars, drivers: [CFG.rating, CFG.rating], mins } };
     if (!QS.has('race')) { Object.assign(this, this.fresh(seed)); return { p: this.p, ev: this.test(), base: true }; }   // the game starts at the base
@@ -137,7 +137,7 @@ const ACTION = {
   dark(len) { const t0 = getNow().getTime(), out = []; for (let s = 0; s <= len + 1800; s += 600) out.push(+smoothstep(3, -6, sunPosition(new Date(t0 + s * 1000), CFG.lat, CFG.lon).elev).toFixed(2)); return out; },
   /* how high the surface is s along and o across; x z the same place in the world */
   high(T, s, o, x, z) {
-    const i = MAP.si(T, s), f = s / T.ds, a = Math.floor(f), u = f - a, n = T.N, i0 = ((a % n) + n) % n, i1 = (i0 + 1) % n, y = lerp(MAP.road(T, i0, o), MAP.road(T, i1, o), u), e = Math.abs(o) - T.w[i] / 2, kw = T.kerbW ? T.kerbW[o > 0 ? 1 : 0][i] : 0; if (e < kw) return y + 0.03 + 0.05 * smoothstep(0, kw * 0.75, e); if (e < 0.3 + kw) return y; const P = T.pit, ss = s > T.L / 2 ? s - T.L : s; if (Math.sign(o) === P.side && ss > P.a0 && ss < P.a1 && e < TRACKGEN.pitOut(T, ss)) return y + 0.014; return lerp(y, groundH(x, z), smoothstep(0.3 + kw, 1.5 + kw, e));   // (a wheel on a kerb stands on it: the cars run over them now)
+    const i = MAP.si(T, s), f = s / T.ds, a = Math.floor(f), u = f - a, n = T.N, i0 = ((a % n) + n) % n, i1 = (i0 + 1) % n, y = lerp(MAP.road(T, i0, o), MAP.road(T, i1, o), u), e = Math.abs(o) - T.w[i] / 2, kw = T.kerbW ? T.kerbW[o > 0 ? 1 : 0][i] : 0; if (e < kw) return y + 0.03 + 0.05 * smoothstep(0, kw * 0.75, e); if (e < 0.3 + kw || e < 2 && MAP.deck(T, i)) return y; const P = T.pit, ss = s > T.L / 2 ? s - T.L : s; if (Math.sign(o) === P.side && ss > P.a0 && ss < P.a1 && e < TRACKGEN.pitOut(T, ss)) return y + 0.014; return lerp(y, groundH(x, z), smoothstep(0.3 + kw, 1.5 + kw, e));   // (a wheel on a kerb stands on it: the cars run over them now)
   },
   /* where a point of the world lies on the track (out: s along, o across), from a guess s near it. A wheel's place is not the car's s plus its
      distance along the car: on the inside of a tight corner a metre of the car is two or three metres of the middle line (the user, 2026-12-08:

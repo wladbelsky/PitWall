@@ -13,7 +13,7 @@ const LIGHTS = {
   place(T) {
     const N = T.N, rng = mulberry32(T.seed ^ 0x119), step = Math.round(lerp(46, 58, rng()) / T.ds); this.masts = []; this.lamps = [];
     for (let i = 0, k = 0; i < N - step / 2; i += step, k++) for (const sg of k % 2 ? [1, -1] : [-1, 1]) {   // from side to side; where there is no room on one, the other
-      if (T.lit && !T.lit[i]) break;   // a stretch the track has no lights on (TRACKGEN.lights)
+      if (T.lit && !T.lit[i] || MAP.xnear(T, i, 40)) break;   // a stretch the track has no lights on (TRACKGEN.lights), an eight's crossing
       const o = sg * (T.w[i] / 2 + (sg > 0 ? T.runR[i] : T.runL[i]) + 4.4), x = T.x[i] - T.tz[i] * o, z = T.z[i] + T.tx[i] * o, r = MAP.sample(MAP.room, x, z); if (r > -0.8 || MAP.posts.some(q => Math.hypot(q.x - x, q.z - z) < 4.5) || MAP.spans.some(q => [q.a, q.b].some(e => Math.hypot(e[0] - x, e[1] - z) < 7)) || MAP.wet(x, z, 0.4) || MAP.sample(MAP.trap, x, z) > -1 || MAP.sample(MAP.tar, x, z) > -1) continue;
       const e = sg * (T.w[i] / 2 - 2); this.masts.push({ i, x, z, y: groundH(x, z), a: Math.atan2(T.tx[i] * -sg, -T.tz[i] * -sg), h: lerp(13, 20, clamp((Math.abs(o) - 14) / 30, 0, 1)), px: T.x[i] - T.tz[i] * e, pz: T.z[i] + T.tx[i] * e }); break;
     }

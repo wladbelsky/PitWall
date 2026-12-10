@@ -29,7 +29,7 @@ for (let [name, query] of Object.entries(SHOTS)) test(name, async ({ wp }) => {
   wp.page.on('console', m => { if (m.type() === 'log' || m.type() === 'warning') console.log(m.text().slice(0, 500)); });
   if (!query.includes('cam=')) query += '&cam=over'; await wp.boot({ query }); await wp.sim(0.5); fs.mkdirSync('review', { recursive: true }); await wp.shot(`review/${name.replace(/ /g, '-')}.jpg`);
 });
-for (const [name, q] of [['sheet dials', ''], ['sheet seeds', '?set=seeds&from=200&n=16']]) test(name, async ({ page }) => {
+for (const [name, q] of [['sheet dials', ''], ['sheet seeds', '?set=seeds&from=200&n=16'], ['sheet eights', '?set=eights&from=1&n=16']]) test(name, async ({ page }) => {
   await page.setViewportSize({ width: 1800, height: 1000 }); await page.goto('/tracks.html' + q); await page.waitForFunction(() => document.title === 'ready', null, { timeout: 120000 });
   fs.mkdirSync('review', { recursive: true }); await page.screenshot({ path: `review/${name.replace(/ /g, '-')}.jpg`, type: 'jpeg', quality: 90, fullPage: true });
 });

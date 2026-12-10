@@ -263,11 +263,12 @@ const HUD = {
     if (!this.lap || this.lap.T !== T || C.width !== Math.round(W * px)) {
       C.width = Math.round(W * px); C.height = Math.round(H * px); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.x[i]); x1 = Math.max(x1, T.x[i]); z0 = Math.min(z0, T.z[i]); z1 = Math.max(z1, T.z[i]); }
       const k = Math.min((W - 24) / (x1 - x0), (H - 24) / (z1 - z0)) * px, ox = (W * px - (x1 - x0) * k) / 2 - x0 * k, oz = (H * px - (z1 - z0) * k) / 2 - z0 * k, P = new Path2D(); for (let i = 0; i <= T.N; i += 2) { const j = i % T.N; P[i ? 'lineTo' : 'moveTo'](T.x[j] * k + ox, T.z[j] * k + oz); } P.closePath();
-      this.lap = { T, k, ox, oz, P, bg: document.createElement('canvas'), y: null };
+      let O = null; const X = T.cross; if (X && X.up !== undefined) { O = new Path2D(); const m = Math.round(Math.max(40, X.half + 12) / T.ds); for (let q = -m; q <= m; q++) { const j = ((X.up + q) % T.N + T.N) % T.N; O[q > -m ? 'lineTo' : 'moveTo'](T.x[j] * k + ox, T.z[j] * k + oz); } }   // an eight's bridge, drawn again over the road under it
+      this.lap = { T, k, ox, oz, P, O, bg: document.createElement('canvas'), y: null };
     }
     const g = C.getContext('2d'), M = this.lap, y = R.flag === 'fcy' || R.flag === 'sc' || R.flag === 'in'; g.clearRect(0, 0, C.width, C.height);
     if (M.y !== y || M.bg.width !== C.width) {   // the lap itself: drawn again only when the flag or the size changes
-      const B = M.bg, b = B.getContext('2d'); B.width = C.width; B.height = C.height; M.y = y; b.lineJoin = 'round'; b.strokeStyle = 'rgba(8,10,14,0.85)'; b.lineWidth = 9 * px; b.stroke(M.P); b.strokeStyle = y ? '#f4c534' : 'rgba(236,240,244,0.9)'; b.lineWidth = 3 * px; b.stroke(M.P);
+      const B = M.bg, b = B.getContext('2d'); B.width = C.width; B.height = C.height; M.y = y; b.lineJoin = 'round'; b.strokeStyle = 'rgba(8,10,14,0.85)'; b.lineWidth = 9 * px; b.stroke(M.P); b.strokeStyle = y ? '#f4c534' : 'rgba(236,240,244,0.9)'; b.lineWidth = 3 * px; b.stroke(M.P); if (M.O) { b.lineCap = 'butt'; b.strokeStyle = 'rgba(8,10,14,1)'; b.lineWidth = 9 * px; b.stroke(M.O); b.strokeStyle = y ? '#f4c534' : 'rgba(236,240,244,0.9)'; b.lineWidth = 3 * px; b.stroke(M.O); b.lineCap = 'butt'; }
       const sx = T.x[0] * M.k + M.ox, sz = T.z[0] * M.k + M.oz; b.translate(sx, sz); b.rotate(Math.atan2(T.tz[0], T.tx[0])); b.fillStyle = '#ef4a3c'; b.fillRect(-1.5 * px, -7 * px, 3 * px, 14 * px);
     }
     g.drawImage(M.bg, 0, 0);

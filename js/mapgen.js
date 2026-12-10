@@ -57,7 +57,33 @@ const MAP = {
     }
     this.lowY = Array.from(T.y).sort((a, b) => a - b)[Math.floor(N * 0.2)]; this.rough = lerp(1.2, 34, el ** 1.1) * B.rough; this.hills = (lerp(40, 260, el) + (B.ridge > 0.9 ? 60 : 0)) * lerp(0.8, 1.25, rng()) * B.hills;
     const b = new Float64Array(N), bk = lerp(0.6, 1.2, rng()); for (let i = 0; i < N; i++) b[i] = clamp(T.k[i] * 5.2 * bk, -0.085, 0.085) + (T.steep ? T.steep[i] : 0); T.bank = smoothLoop(b, 14 / ds);   // the road leans into its corners: the inside edge lower
+    if (T.cross) this.overpass(T);
   },
+  /* an eight (TRACKGEN.twist): where its two ways cross the higher goes over on a bridge, the other under it. Their heights pulled 7.4 m apart
+     there — the upper raised, the lower let down, each by a raised cosine long enough to keep what it adds to the grade under 4.5 % —; the
+     bridge (`half`, m each way along the upper road) as long as the lower road and 4 m of run-off and 9 m of land each side of it ask at that
+     angle, its run-off a parapet's and no gravel; the lower one walled in 4 m off its edges for a while each way (`hl`); neither leans */
+  overpass(T) {
+    const X = T.cross, { N, ds } = T, [a, b] = X.i, up = T.y[a] >= T.y[b] ? a : b, lo = up === a ? b : a, need = 7.4 - (T.y[up] - T.y[lo]), at = (c, k) => ((c + k) % N + N) % N;
+    const bump = (c, A) => { const W = Math.max(130, Math.abs(A) * Math.PI / 2 / 0.045), m = Math.ceil(W / ds); for (let k = -m; k <= m; k++) T.y[at(c, k)] += A * 0.5 * (1 + Math.cos(Math.PI * Math.min(1, Math.abs(k * ds) / W))); };
+    if (need > 0) { bump(up, need * 0.6); bump(lo, -need * 0.4); }
+    const sn = Math.max(0.6, Math.sin(X.ang)), half = (T.w[lo] / 2 + 4 + 9) / sn + 2, hl = (T.w[up] / 2 + 3) / sn + 22; Object.assign(X, { up, lo, half, hl });
+    const calm = (c, len, run) => { const m = Math.ceil((len + 30) / ds); for (let k = -m; k <= m; k++) { const i = at(c, k), f = smoothstep(len + 30, len, Math.abs(k * ds)); for (const R of [T.runL, T.runR]) R[i] = lerp(R[i], Math.min(R[i], run), f); for (const R of [T.trapL, T.trapR, T.tarL, T.tarR]) R[i] = lerp(R[i], -5, f); T.bank[i] *= 1 - f; } };
+    calm(up, half, 1.3); calm(lo, hl, 4);
+  },
+  /* under an eight's bridge the land is the lower road's out to 4.5 m behind its walls (a cell of 4 m) (FENCES.flyover: half a metre behind its barrier), so
+     the embankment rises behind them, never before them (the user, 2026-12-10: earth was seen under the bridge) */
+  underpass(T) {
+    const X = T.cross; if (!X || X.lo === undefined) return; const { N, ds } = T, V = this.v, H = this.half, Lw = Math.ceil(((T.w[X.up] / 2 + 1.6 + 8) / Math.max(0.6, Math.sin(X.ang)) + 6) / ds);
+    for (let k = -Lw; k <= Lw; k++) {
+      const i = ((X.lo + k) % N + N) % N, out = T.w[i] / 2 + Math.max(T.runL[i], T.runR[i]) + WALL_OUT + 5, ci = Math.round((T.x[i] + H) / MAP_CELL), cj = Math.round((T.z[i] + H) / MAP_CELL), rc = Math.ceil(out / MAP_CELL) + 1;
+      for (let j = Math.max(0, cj - rc); j <= Math.min(V - 1, cj + rc); j++) for (let q = Math.max(0, ci - rc); q <= Math.min(V - 1, ci + rc); q++) {
+        const dx = -H + q * MAP_CELL - T.x[i], dz = -H + j * MAP_CELL - T.z[i], o = dz * T.tx[i] - dx * T.tz[i]; if (Math.abs(dx * T.tx[i] + dz * T.tz[i]) > ds || Math.abs(o) > out) continue; const y = this.road(T, i, clamp(o, -T.w[i] / 2, T.w[i] / 2)) - BED - 0.05, c = j * V + q; this.h[c] = Math.min(this.h[c], y);
+      }
+    }
+  },
+  /* is sample i on an eight's bridge (the land is not shaped by it: under it lies the other road) */
+  deck(T, i, more = 0) { const X = T.cross; if (!X || X.up === undefined) return false; const d = Math.abs(i - X.up); return Math.min(d, T.N - d) * T.ds < X.half + more; },
   /* the height of the asphalt o m to the right of sample i */
   road: (T, i, o) => { const r = T.w[i] / 2 + 2 + (T.steep ? Math.abs(T.steep[i]) * 25 : 0); return T.y[i] - T.bank[i] * clamp(o, -r, r) - Math.abs(o) * 0.006; },   // past a steeply banked corner's edge the land goes on in its plane (its paint lies flat on it: a crease beside the edge showed through as teeth)
   /* o: what the event adds to the land — camp: the fans' campsites of a long race */
@@ -82,6 +108,7 @@ const MAP = {
     const R = 96, rc = Math.ceil(R / MAP_CELL), d1 = new Float32Array(M).fill(1e9), n1 = new Int32Array(M).fill(-1), sy = new Float64Array(M), sw = new Float64Array(M), SLAB = 8;
     let room = new Float32Array(M).fill(-60), gO = new Float32Array(M).fill(-12), tO = new Float32Array(M).fill(-12);   // run-off, gravel and asphalt: a union of slabs across the track, one a sample
     for (let i = 0; i < N; i++) {
+      if (this.deck(T, i)) continue;   /* an eight's bridge: the land under it is the other road's */
       const X = T.x[i], Z = T.z[i], tx = T.tx[i], tz = T.tz[i], hw = T.w[i] / 2, bk = T.bank[i], Y = T.y[i], ci = Math.round((X + H) / MAP_CELL), cj = Math.round((Z + H) / MAP_CELL);
       for (let j = Math.max(0, cj - rc); j <= Math.min(V - 1, cj + rc); j++) for (let q = Math.max(0, ci - rc); q <= Math.min(V - 1, ci + rc); q++) {
         const k = j * V + q, dx = -H + q * MAP_CELL - X, dz = -H + j * MAP_CELL - Z, d = dx * dx + dz * dz; if (d > R * R) continue;
@@ -106,6 +133,7 @@ const MAP = {
       h[k] = lerp(h[k], y, e < 2.5 ? 1 : smoothstep(-fall, 0, room[k])); E[k] = Math.min(60, e);
       trap[k] = Math.max(-6, Math.min(e - 4.5, gO[k] + 2.6)); tar[k] = Math.max(-6, Math.min(e + 2, gO[k] > tO[k] ? -6 : tO[k]));
     }
+    this.underpass(T);
     this.venue(T, p); this.relief(); this.masks(p); this.fair(T, p); this.camping(T, p, o); this.parking(T, p); this.service(T, p); this.city = null; this.cd = null; this.piers = this.boats = this.mole = []; this.blocks = this.farBlocks = new Float32Array(0);
     if (this.B.city) this.plan(T, p); else { this.settle(T, p, this.B); this.clearings(); this.fields(p, this.B); }
     this.plant(p);

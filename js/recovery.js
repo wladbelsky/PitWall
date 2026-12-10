@@ -12,7 +12,7 @@
    one. When the race takes the car away (`gone`) all of it goes as soon as it is out of the picture. `?rec=truck2` (or crane1…3): the car
    nearest `?s=` put out there and held in that scene, for a look at it. ===== */
 const RECOV = {
-  MAX: 3, HOLD: [5, 10], WAIT: [6, 14], TH: 0.205, BED: 6.6, OPEN: 1.75,   // sets at once; s a scene is kept; s before the first; the bed's tilt (rad) and length; a gate's panels open (rad)
+  MAX: 3, HOLD: [5, 10], WAIT: [6, 14], LATE: 30, TH: 0.205, BED: 6.6, OPEN: 1.75,   // sets at once; s a scene is kept; s before the first; the bed's tilt (rad) and length; a gate's panels open (rad)
   sets: [], pool: [], R: null, none: new WeakSet(), shotT: -99, gates: [], leaves: null, men: null, ropes: null, dbg: false,
   F: new THREE.Frustum(), M: new THREE.Matrix4(), S: new THREE.Sphere(), X: new V3(), Y: new V3(), Z: new V3(), P: new V3(), Q: new V3(), up: new V3(0, 1, 0),
   /* ---- the models, in their own frame: x forward, y up, z to the right ---- */
@@ -184,7 +184,7 @@ const RECOV = {
     let ch = false; for (const S of this.sets.slice()) {
       S.t += dt; if (S.debug) continue; const seen = this.seen(S.mid, S.r);
       if (S.c.mode !== 'out') { if (!seen) { this.drop(S); ch = true; } continue; }
-      if ((S.st === 0 ? S.t > S.wait : S.st < 3 && S.t > S.hold) && !seen) { this.stage(S, S.st + 1); ch = true; }
+      if ((S.st === 0 ? S.t > S.wait : S.st < 3 && S.t > S.hold && (S.shot || S.t > this.LATE)) && !seen) { this.stage(S, S.st + 1); ch = true; }   // the next only once this one was shown (the user, 2026-12-10: the first look found the car already on the truck), or after LATE s nobody looked
     }
     for (let i = 0; i < this.gates.length; i++) if (this.gOpen[i] !== this.gWant[i] && !this.seen(this.P.set(this.gates[i].x, this.gates[i].y + 1, this.gates[i].z), 5)) this.swing(i, this.gWant[i]);
     if (ch) this.draw();

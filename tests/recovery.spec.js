@@ -11,13 +11,14 @@ test('a car out is fetched in scenes changed out of the picture, and goes with t
     run(0.5); const S = RECOV.sets.find(q => q.c === c); out.planned = !!S && S.kind; out.wait = S ? S.st : -1;
     // seen, nothing changes; out of the picture, the scenes go on: 1, 2, 3
     const seen = RECOV.seen; RECOV.seen = () => true; run(S.wait + 12); out.held = S.st; RECOV.seen = seen;
-    const st = []; for (let t = 0; t < 40 && S.st < 3; t += 0.5) { run(0.5); if (st[st.length - 1] !== S.st) st.push(S.st); } out.stages = st.join();
+    // the next scene only once this one was shown (the user, 2026-12-10: the first look found the car on the truck already): not shown, it holds
+    const st = []; for (let t = 0; t < 20 && S.st < 1; t += 0.5) run(0.5); st.push(S.st); run(15); out.unshown = S.st; for (let n = 0; n < 2; n++) { RECOV.took(S.v, R); for (let t = 0; t < 14 && S.st === st[st.length - 1]; t += 0.5) run(0.5); st.push(S.st); } out.stages = st.join();
     const v = CARS.list[n], g = groundH(v.x, v.z); out.onBed = +(v.y - g).toFixed(2); out.men = RECOV.men.count; out.ropes = RECOV.ropes[1].count; out.gate = S.gate >= 0 ? RECOV.gWant[S.gate] : -1;
     // the race takes it away: gone, and the scene with it
     c.mode = 'gone'; run(0.5); out.after = [RECOV.sets.length, v.gone, RECOV.men.count, S.slot.truck.visible, S.gate >= 0 ? RECOV.gWant[S.gate] : 0];
     return out;
   });
-  expect(errs).toEqual([]); expect(r.planned).toBe('truck'); expect(r.wait).toBe(0); expect(r.held).toBe(0); expect(r.stages).toBe('1,2,3');
+  expect(errs).toEqual([]); expect(r.planned).toBe('truck'); expect(r.wait).toBe(0); expect(r.held).toBe(0); expect(r.unshown).toBe(1); expect(r.stages).toBe('1,2,3');
   expect(r.onBed).toBeGreaterThan(0.9); expect(r.men).toBe(3); expect(r.ropes).toBe(4); expect(r.after).toEqual([0, true, 0, false, 0]);
 });
 

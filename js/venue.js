@@ -8,8 +8,12 @@ const STAND = { tread: 0.82, rise: 0.44, front: 1.5, back: 2.2 };
 Object.assign(MAP, {
   stands: [], walls: [], posts: [], spans: [], screens: [], marks: [], parks: [], svc: [], gates: [], wallRoom: null,
   venue(T, p) {
-    const rng = mulberry32(p.seed ^ 0x57a4d); this.wallRoom = Float32Array.from(this.room); this.stands = []; this.parks = []; this.pitPad(T); this.screens = []; this.spans = []; if (!p.base) this.seats(T, mulberry32(p.seed ^ 0x5ea75)); this.trace(T); if (!p.base) this.bridges(T, rng); this.posted(T, rng); if (!p.base) this.boards(T, rng); this.cams = []; if (!p.base) this.cameras(T); this.hq = []; if (p.base) this.plots(T, p);   // the team's base: its buildings instead of stands
+    const rng = mulberry32(p.seed ^ 0x57a4d); this.wallRoom = Float32Array.from(this.room); this.flyTake(T); this.stands = []; this.parks = []; this.pitPad(T); this.screens = []; this.spans = []; if (!p.base) this.seats(T, mulberry32(p.seed ^ 0x5ea75)); this.trace(T); if (!p.base) this.bridges(T, rng); this.posted(T, rng); if (!p.base) this.boards(T, rng); this.cams = []; if (!p.base) this.cameras(T); this.hq = []; if (p.base) this.plots(T, p);   // the team's base: its buildings instead of stands
   },
+  /* an eight's bridge and the ground under it taken (nothing stands there; the barriers, from the room before it, still run under it) */
+  flyTake(T) { const X = T.cross; if (!X || X.up === undefined) return; const i = X.up, tx = T.tx[i], tz = T.tz[i], e = T.w[i] / 2 + 3; this.take(T.x[i] + tz * e, T.z[i] - tx * e, tx, tz, -tz, tx, 2 * X.half + 16, 2 * e, 0, false); },
+  /* is sample i within m metres along the lap of an eight's crossing, on either way */
+  xnear(T, i, m) { const X = T.cross; if (!X) return false; for (const c of X.i) { const d = Math.abs(i - c); if (Math.min(d, T.N - d) * T.ds < m) return true; } return false; },
   si: (T, s) => ((Math.round(s / T.ds) % T.N) + T.N) % T.N,
   run: (T, i, sg) => sg > 0 ? T.runR[i] : T.runL[i],
   /* m along the lap from the start line, the stretch before it negative */
@@ -81,6 +85,10 @@ Object.assign(MAP, {
         const s = this.sAt(T, i), trap = sg > 0 ? Math.max(T.trapR[i], T.tarR[i]) : Math.max(T.trapL[i], T.tarL[i]), back = sg === P.side && s > P.a0 + P.t * 0.6 && s < P.a1 - P.t * 0.6; W.kind[m] = back ? WALL.fence : trap > 8 ? WALL.tyres : street ? WALL.block : WALL.armco;
         W.net[m] = !back && (street || this.stands.some(S => { const u = Math.abs((x - S.x) * S.ux + (z - S.z) * S.uz) - S.L / 2, v = (x - S.x) * S.vx + (z - S.z) * S.vz; return u < 14 && v < 3 && v > -34; })) ? 1 : 0;
       }
+      W.cut = new Uint8Array(n); const X = T.cross; if (X && X.up !== undefined) for (let m = 0; m < n; m++) {   // an eight: the room ends at the bridge, and its outline closes across the upper road there — no barrier there (the bridge's parapets go on)
+        const x = W.x[m], z = W.z[m]; if (Math.hypot(x - X.x, z - X.z) > X.half + 40) continue; let bi = -1, bd = 1e9; for (let k = -Math.ceil((X.half + 20) / T.ds); k <= Math.ceil((X.half + 20) / T.ds); k++) { const i = ((X.up + k) % T.N + T.N) % T.N, d = (T.x[i] - x) ** 2 + (T.z[i] - z) ** 2; if (d < bd) { bd = d; bi = i; } }
+        const o = (z - T.z[bi]) * T.tx[bi] - (x - T.x[bi]) * T.tz[bi], al = Math.abs((x - T.x[bi]) * T.tx[bi] + (z - T.z[bi]) * T.tz[bi]); if (Math.abs(o) < T.w[bi] / 2 + 1.2 && al < 4) W.cut[m] = 1;
+      }
       for (const a of [W.kind, W.net]) { const c = Uint8Array.from(a); for (let m = 0; m < n; m++) { const N = {}; for (let t = -4; t <= 4; t++) { const v = c[(m + t + n) % n]; N[v] = (N[v] || 0) + 1; } a[m] = +Object.keys(N).sort((p, q) => N[q] - N[p])[0]; } }   // no scraps
       this.walls.push(W);
     }
@@ -98,7 +106,7 @@ Object.assign(MAP, {
     const near = [...this.posts, ...this.marks, ...this.screens].map(q => [q.x, q.z]).concat(this.cams.map(q => [q.x === undefined ? q.cx : q.x, q.z === undefined ? q.cz : q.z]), this.spans.flatMap(q => [q.a, q.b]));
     this.walls.forEach((W, w) => {
       const n = W.n, D = new Float32Array(n).fill(-1), E = new Float32Array(n), Y = new Float32Array(n), at = (m, d) => [W.x[m] - W.nx[m] * d, W.z[m] - W.nz[m] * d], q = m => ((m % n) + n) % n;
-      for (let m = 0; m < n; m++) if (W.kind[m] !== WALL.fence) for (let d = 6.5; d <= 14; d += 0.75) if (ok(...at(m, d))) { D[m] = d; break; }
+      for (let m = 0; m < n; m++) if (W.kind[m] !== WALL.fence && !W.cut[m]) for (let d = 6.5; d <= 14; d += 0.75) if (ok(...at(m, d))) { D[m] = d; break; }
       // eased along the barrier: the furthest out over ±3 points, then their mean; what then fails, leans, climbs, or meets another barrier's road is none
       for (let m = 0; m < n; m++) { E[m] = -1; if (D[m] < 0) continue; for (let t = -3; t <= 3; t++) E[m] = Math.max(E[m], D[q(m + t)]); }
       for (let m = 0; m < n; m++) { if (E[m] < 0) { D[m] = -1; continue; } let a = 0, k = 0; for (let t = -3; t <= 3; t++) if (E[q(m + t)] >= 0) { a += E[q(m + t)]; k++; } D[m] = a / k; }
@@ -136,7 +144,7 @@ Object.assign(MAP, {
   bridges(T, rng) {
     const { N, ds } = T, P = T.pit, cand = []; this.spans = [];
     for (let i = 0; i < N; i += 4) {
-      const s = this.sAt(T, i); if (s > P.a0 - 60 && s < P.a1 + 60) continue; const l = T.w[i] / 2 + T.runL[i], r = T.w[i] / 2 + T.runR[i]; let k = 0; for (let t = -8; t <= 8; t += 2) k = Math.max(k, Math.abs(T.k[(i + t + N) % N])); if (l + r > 46 || k > 1 / 160) continue;
+      const s = this.sAt(T, i); if (s > P.a0 - 60 && s < P.a1 + 60 || this.xnear(T, i, 160)) continue; const l = T.w[i] / 2 + T.runL[i], r = T.w[i] / 2 + T.runR[i]; let k = 0; for (let t = -8; t <= 8; t += 2) k = Math.max(k, Math.abs(T.k[(i + t + N) % N])); if (l + r > 46 || k > 1 / 160) continue;
       const L = this.wallBy(T, i, -1), R = this.wallBy(T, i, 1); if (!L || !R) continue; const w = Math.hypot(L[0] - R[0], L[1] - R[1]); if (w > 52 || w < 14) continue; cand.push([w / 30 + k * 60 + rng() * 0.9, i, L, R, w]);
     }
     cand.sort((a, b) => a[0] - b[0]); const want = Math.round(clamp(T.L / 2400 + rng(), 1, 4));
@@ -215,7 +223,7 @@ Object.assign(MAP, {
       if ([200, 150, 100, 50].filter(m => (m !== 200 || c.va >= 62) && onStraight(((i0 + Math.round((60 - m) / ds)) % N + N) % N)).length < 2) continue;
       // each board's place: where one would stand, the barrier (b), a fence on it, a stand behind it, where one would hang and on how long an arm
       const P = []; for (const m of [200, 150, 100, 50]) {
-        const i = ((i0 + Math.round((60 - m) / ds)) % N + N) % N; if (m === 200 && c.va < 62 || !onStraight(i)) continue; const at = q => [T.x[i] - T.tz[i] * sg * q, T.z[i] + T.tx[i] * sg * q], h = T.w[i] / 2, run = this.run(T, i, sg), q0 = h + Math.min(4.6, run - 1);
+        const i = ((i0 + Math.round((60 - m) / ds)) % N + N) % N; if (m === 200 && c.va < 62 || !onStraight(i) || this.xnear(T, i, 45)) continue; const at = q => [T.x[i] - T.tz[i] * sg * q, T.z[i] + T.tx[i] * sg * q], h = T.w[i] / 2, run = this.run(T, i, sg), q0 = h + Math.min(4.6, run - 1);
         let w = h; while (w < h + 40 && this.sample(this.wallRoom, ...at(w)) > -WALL_OUT) w += 0.5; const qs = Math.max(h - 0.8, Math.min(h + (T.kerbW ? T.kerbW[sg > 0 ? 1 : 0][i] : 0) + 1, w - 1));
         P.push({ m, i, at, h, run, q0, w, qs, L: w + 0.9 - qs, fence: this.fenceAt(...at(w)), stand: this.standBehind(...at(w + 0.9)), esc: this.onEsc(T, ...at(q0)) });
       }

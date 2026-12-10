@@ -18,7 +18,7 @@ const BASE = {
   start(t) { t.hq = {}; for (const k of HQ_KEYS) t.hq[k] = HQ[k].start; t.build = null; t.home = 1 + (t.seed * 2654435761 >>> 0) % 99991; t.col = [0xd0312a, 0x1f6fd0, 0x1d9a5b, 0xf29a1f, 0x7a3fd0, 0x0f8f9a][t.seed % 6]; },
   lv(t, k) { return t.hq ? t.hq[k] || 0 : 0; },
   /* the test track: short, gentle, in the country (never a street circuit) */
-  track(t) { const p = TRACKGEN.roll(t.home); if (BIOMES[p.biome].city || BIOMES[p.biome].sea) p.biome = 'woods'; return Object.assign(p, { len: 2.3, elev: Math.min(p.elev, 0.35), cx: 0.3, vary: 0, base: true }); },
+  track(t) { const p = TRACKGEN.roll(t.home); if (BIOMES[p.biome].city || BIOMES[p.biome].sea) p.biome = 'woods'; return Object.assign(p, { eight: false, len: 2.3, elev: Math.min(p.elev, 0.35), cx: 0.3, vary: 0, base: true }); },
 
   /* ---- building ---- */
   next(t, k) { const l = this.lv(t, k); return l < 3 ? { lv: l + 1, cost: HQ[k].cost[l + 1], hours: HQ[k].hours[l + 1] } : null; },

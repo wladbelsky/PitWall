@@ -28,6 +28,7 @@ function integratedGPU() { try { const g = document.createElement('canvas').getC
 CFG.low = CFG.quality === 'low' || CFG.quality === 'auto' && (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900 || integratedGPU());
 // one thing off for a measurement (perfFlags, js/main.js: Wallpaper Engine passes no address): the shadows, the bloom, the lens's blur
 CFG.perf = {}; try { const f = CFG.perf = JSON.parse(localStorage.getItem('pw.perf') || '{}') || {}; for (const k of ['shadows', 'bloom', 'dof']) if (f[k] === false) CFG[k] = false; } catch (e) { /* no storage */ }   // and in the shadows: far, treesh
+if (QS.get('marks') === '0') CFG.perf.marks = false;   // ?marks=0 (or perfFlags({ marks: false })): no tyre marks, to measure what they cost
 if (CFG.low) Object.assign(CFG, { samples: 0, shadowMap: 1024, dpr: 1.25 }); if (QS.has('aa')) CFG.samples = +QS.get('aa') || 0;
 
 function sunPosition(date, lat, lon) {   // simplified, ~0.5° (from the sibling wallpapers)
@@ -95,7 +96,7 @@ const TEX = { noise: noiseTex(), leaf: leafTex(), card: cardTex(false), branch: 
 
 /* ---- uniforms the shaders share ---- */
 const U = (() => { const { uniform } = THREE.TSL, c = () => uniform(new THREE.Color()), v = () => uniform(new V3()); return { sun: c(), sunDir: uniform(new V3(0, 1, 0)), hor: c(), zen: c(), hs: c(), T: uniform(0), haze: uniform(1), cloud: uniform(0.5), night: uniform(0), skyK: uniform(1.35),
-  over: uniform(0), mist: uniform(0), low: uniform(0), wet: uniform(0), line: uniform(0), flash: uniform(0), wind: uniform(1), veil: uniform(0), lamp: uniform(0), ppm: uniform(1000), px: uniform(1), rainOff: v(), rainDir: v(), rainAt: v(), rainK: uniform(1), road: uniform(0) }; })();
+  over: uniform(0), mist: uniform(0), low: uniform(0), wet: uniform(0), line: uniform(0), flash: uniform(0), wind: uniform(1), veil: uniform(0), lamp: uniform(0), marks: uniform(0.35), mkT: uniform(0), ppm: uniform(1000), px: uniform(1), rainOff: v(), rainDir: v(), rainAt: v(), rainK: uniform(1), road: uniform(0) }; })();
 const col3 = h => THREE.TSL.color(h);
 /* how much of a pixel a line w wide covers, d from its middle: a thin line far away fades, it does not flicker */
 const aaLine = (d, w) => { const { fwidth, abs, float, clamp: c, min } = THREE.TSL, f = fwidth(d).max(1e-4); return c(float(w / 2).add(f.mul(0.5)).sub(abs(d)).div(f), 0, min(float(1), float(w).div(f))); };

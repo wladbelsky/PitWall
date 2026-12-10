@@ -440,3 +440,13 @@ test('the money follows the length of a race: the purse as long as it, the spons
   const ev = { name: 'x', mins: 360, n: 24, str: 0.48, purse: CAREER.purse(360, 0.48), fee: 9000, seed: 5 }, out = CAREER.settle(t, ev, [{ pos: 1, done: true }, { pos: 8, done: true }]);
   expect(out.prize + out.pay - out.wages - ev.fee).toBeGreaterThan(50000);
 });
+
+/* the user, 2026-12-10: back after twenty hours of a 24-hour race the track should show what happened — a car let go is noted (RACE.mark) for its marks
+   (js/marks.js draws them again), time away notes its own, the last RACE.MK are kept, a save keeps them */
+test('the marks of a long race: a car let go is noted, time away notes its own, the last of them kept by a save', () => {
+  const T = track(5), R = race(T, 5, { mins: 1440 }); while (R.t < R.go + 30) RACE.step(R); const c = R.cars[3]; RACE.loose(R, c, 2, 'spin');
+  expect(R.mk.length).toBe(1); expect(R.mk[0][0]).toBe(1); expect(R.mk[0][7]).toBe(0); expect(Math.abs(R.mk[0][1] - c.s)).toBeLessThan(0.1);
+  // ~7.5 an hour away: RACE.MK keeps a whole day's
+  SIM.ahead(R, 20 * 3600); expect(R.mk.length).toBeGreaterThan(100); expect(R.mk.length).toBeLessThanOrEqual(RACE.MK); expect(R.mk.every((q, k) => q[7] === (k ? 1 : 0) && Number.isFinite(q[1] + q[2] + q[3] + q[4] + q[5] + q[8]))).toBe(true);   /* the first, the screen's */
+  const D = JSON.parse(JSON.stringify(SIM.save(R))), R2 = SIM.load(race(T, 5, { mins: 1440 }), D); expect(R2.mk).toEqual(R.mk); expect(R2.mkN).toBe(R.mkN);
+});

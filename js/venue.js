@@ -122,29 +122,40 @@ Object.assign(MAP, {
      the kind and the place from a stream of their own. Where nothing can stand (a stand, a building, water, a post, a board, a bridge) the camera is in
      the air before the barrier as before. kind: 0 a tower, 2 a long crane over a corner (1, a small one, is not by the track), -1 none; cx cy cz the camera */
   cameras(T) {
-    const { N, ds } = T, P = T.pit, st = Math.round(N / Math.round(T.L / 150)), r = mulberry32(T.seed ^ 0xca35), rc = mulberry32(T.seed ^ 0xca3e);
+    const { N, ds } = T, P = T.pit, st = Math.round(N / Math.round(T.L / 150)), r = mulberry32(T.seed ^ 0xca35), rc = mulberry32(T.seed ^ 0xca3e), rk = mulberry32(T.seed ^ 0xc4a2), cranes = rk() < 0.2 ? 0 : rk() < 0.5 ? 1 : 2;   // long cranes on a circuit: none on one in five, one or two
     const busy = (x, z) => this.sample(this.room, x, z) > -2.4 || this.wet(x, z, 0.6) || this.onEsc(T, x, z) || this.posts.some(q => Math.hypot(q.x - x, q.z - z) < 9) || this.marks.some(q => Math.hypot(q.x - x, q.z - z) < 5) || this.screens.some(q => Math.hypot(q.x - x, q.z - z) < 12) || this.cams.some(q => q.kind >= 0 && Math.hypot(q.x - x, q.z - z) < 12);
     for (let i = 0, n = 0; i < N - st / 2; i += st, n++) {
       let k = 0; for (let t = -8; t < 30; t++) k += T.k[(i + t + N) % N]; const s = i > N / 2 ? (i - N) * ds : i * ds; let sg = Math.abs(k * ds) > 0.25 ? -Math.sign(k) : n % 2 ? 1 : -1; if (s > P.a0 - 50 && s < P.a1 + 50) sg = -P.side;
       const hy = lerp(2.6, 6.5, r() ** 1.5), u = rc(), w0 = this.wallBy(T, i, sg), h = T.w[i] / 2, wd = w0 ? Math.hypot(w0[0] - T.x[i], w0[1] - T.z[i]) : 1e9, o = sg * Math.min(wd - 0.5, h + 24);
       const q = { i, s: i * ds, sg, kind: -1, cx: T.x[i] - T.tz[i] * o, cz: T.z[i] + T.tx[i] * o, cy: 0 }; q.cy = Math.max(this.sample(this.h, q.cx, q.cz), T.y[i] - 1) + hy; this.cams.push(q);
       if (!w0 || wd - h > 45) continue;
+      const bend = T.corners.find(c0 => Math.abs(c0.ang) > 0.5 && Math.abs(((c0.ia - i + N * 1.5) % N) - N / 2) * ds < 45);
+      if (bend && u < 0.5 && this.cams.filter(c => c.kind === 2).length < cranes && this.crane(T, q, i, Math.sign(bend.ang), busy)) continue;
       for (const d of [0, 5, -5, 10, -10]) {
         const j = (i + d + N) % N, w = this.wallBy(T, j, sg); if (!w || this.spans.some(b => Math.abs(((b.i - j + N * 1.5) % N) - N / 2) * ds < 25)) continue; const [wx, wz, nx, nz] = w, run = Math.hypot(wx - T.x[j], wz - T.z[j]) - T.w[j] / 2, net = this.fenceAt(wx, wz);
-        // a long crane over a corner (the user, 2026-12-10: where the barrier is near enough): its camera over the road's middle at the bend's outside, the
-        // base 3–9 m behind the barrier, so the run-off under ~7 m; half of those, two a circuit at the most
-        const LL = 17, LP = 0.26, bl = LL * Math.cos(LP) - run - T.w[j] / 2, bend = T.corners.some(c0 => Math.abs(((c0.ia - j + N * 1.5) % N) - N / 2) * ds < 45 && -Math.sign(c0.ang) === sg);
-        const long = bend && bl >= 3 && bl <= 9 && u < 0.5 && this.cams.filter(c => c.kind === 2).length < 2;
-        // no small crane by the track (the user, 2026-12-10: those stand in the pit lane, on the grid; by the track towers, over a corner the long one)
-        const b = long ? bl : 2.6, x = wx - nx * b, z = wz - nz * b, tx = -nz, tz = nx;
-        if ([[0, 0], [0.9, 0.9], [0.9, -0.9], [-0.9, 0.9], [-0.9, -0.9]].concat(long ? [[1.5, 1.5], [1.5, -1.5], [-4.6, 0], [-4.6, 1.6], [-4.6, -1.6], [-2.5, 0]] : []).some(([a, c]) => busy(x + nx * a + tx * c, z + nz * a + tz * c))) continue;
+        // no small crane by the track (the user, 2026-12-10: those stand in the pit lane, on the grid; by the track towers, over a corner the long one: `crane`)
+        const b = 2.6, x = wx - nx * b, z = wz - nz * b, tx = -nz, tz = nx;
+        if ([[0, 0], [0.9, 0.9], [0.9, -0.9], [-0.9, 0.9], [-0.9, -0.9]].some(([a, c]) => busy(x + nx * a + tx * c, z + nz * a + tz * c))) continue;
         const g = this.sample(this.h, x, z); let cy = Math.max(g, T.y[j] - 1) + hy; if (net) cy = Math.max(cy, g + 5.3);
-        Object.assign(q, { kind: long ? 2 : 0, x, z, g, a: Math.atan2(nz, nx) });
-        if (long) Object.assign(q, { hc: 5, p: LP, cx: x + nx * LL * Math.cos(LP), cz: z + nz * LL * Math.cos(LP), cy: g + 5 + LL * Math.sin(LP) - 0.5 });
-        if (q.kind === 0) { const deck = Math.max(1, cy - 1.55 - g); Object.assign(q, { deck, canopy: rc() < 0.5, cx: x + nx * 0.3, cz: z + nz * 0.3, cy: g + deck + 1.55 }); }
-        this.take(wx - nx * 0.6, wz - nz * 0.6, tx, tz, -nx, -nz, long ? 5 : 2.6, long ? b + 5 : 3, g, false); break;
+        Object.assign(q, { kind: 0, x, z, g, a: Math.atan2(nz, nx) });
+        { const deck = Math.max(1, cy - 1.55 - g); Object.assign(q, { deck, canopy: rc() < 0.5, cx: x + nx * 0.3, cz: z + nz * 0.3, cy: g + deck + 1.55 }); }
+        this.take(wx - nx * 0.6, wz - nz * 0.6, tx, tz, -nx, -nz, 2.6, 3, g, false); break;
       }
     }
+  },
+  /* a long crane over a corner (the user, 2026-12-10: where the barrier is near enough; then: they were only on the seaside street circuits — the
+     outside's run-off ~30 m, its inside's ~14 — so inside first, then outside, its boom 17–26 m as the place asks): the base 3–9 m behind the barrier,
+     the camera over the road, over its middle where the boom reaches, else nearer the edge (a metre in at the least); in: the turn's side */
+  crane(T, q, i, inside, busy) {
+    const N = T.N, LP = 0.26, cl = Math.cos(LP);
+    for (const side of [inside, -inside]) for (const d of [0, 5, -5, 10, -10]) {
+      const j = (i + d + N) % N, w = this.wallBy(T, j, side); if (!w || this.spans.some(b => Math.abs(((b.i - j + N * 1.5) % N) - N / 2) * T.ds < 25)) continue; const [wx, wz, nx, nz] = w, h = T.w[j] / 2, run = Math.hypot(wx - T.x[j], wz - T.z[j]) - h;
+      const LL = clamp((run + h + 5) / cl, 17, 26), x = Math.min(h + 2, LL * cl - run - 3), bl = LL * cl - run - x; if (x < 1 || bl > 9) continue;
+      const bx = wx - nx * bl, bz = wz - nz * bl, tx = -nz, tz = nx; if ([[0, 0], [0.9, 0.9], [0.9, -0.9], [-0.9, 0.9], [-0.9, -0.9], [1.5, 1.5], [1.5, -1.5], [-4.6, 0], [-4.6, 1.6], [-4.6, -1.6], [-2.5, 0]].some(([a, c]) => busy(bx + nx * a + tx * c, bz + nz * a + tz * c))) continue;
+      const g = this.sample(this.h, bx, bz); Object.assign(q, { kind: 2, sg: side, x: bx, z: bz, g, a: Math.atan2(nz, nx), hc: 5, p: LP, LL: +LL.toFixed(1), cx: bx + nx * LL * cl, cz: bz + nz * LL * cl, cy: g + 5 + LL * Math.sin(LP) - 0.5 });
+      this.take(wx - nx * 0.6, wz - nz * 0.6, tx, tz, -nx, -nz, 5, bl + 5, g, false); return true;
+    }
+    return false;
   },
   /* within an escape road's asphalt (and a metre and a half by it) */
   onEsc(T, x, z) { for (const E of T.esc || []) for (let q = 0; q < E.x.length; q++) if (Math.hypot(E.x[q] - x, E.z[q] - z) < E.w / 2 + 1.5) return true; return false; },

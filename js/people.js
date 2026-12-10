@@ -56,8 +56,11 @@ const PEOPLE = {
   seats(t, keep = null) {
     const D = this.of(t, 'driver'); for (const k of [0, 1]) if (!D.some(p => p.seat === k)) { const ok = p => p.seat < 0 || p.seat === 1 - k && D.filter(q => q.seat === 1 - k).length > 1, A = D.filter(ok).sort((a, b) => (b.seat < 0) - (a.seat < 0) || a.fat - b.fat), f = A.find(p => p !== keep) || A[0]; if (f) f.seat = k; }
   },
+  /* what a driver brings to a race: the pace less what tiredness takes off it there (SIM.pace) — who drives a car first, and who at all when it takes
+     fewer than are in it (the user, 2026-12-10: the freshest went, the fastest sat out the sprints) */
+  form(p) { return p.s.pace - p.fat * 0.15; },
   lineup(t, k) {
-    this.seats(t); const D = this.of(t, 'driver').filter(p => p.seat === k).sort((a, b) => a.fat - b.fat), CR = this.crews(t), C = CR[0], E = this.of(t, 'eng'), e = E[k] || E[0], sk = (p, x) => p ? p.s[x] : NONE[x];
+    this.seats(t); const D = this.of(t, 'driver').filter(p => p.seat === k).sort((a, b) => this.form(b) - this.form(a)), CR = this.crews(t), C = CR[0], E = this.of(t, 'eng'), e = E[k] || E[0], sk = (p, x) => p ? p.s[x] : NONE[x];
     const dv = D.map(p => ({ id: p.id, n: p.n, pace: p.s.pace, cons: p.s.cons, rain: p.s.rain, night: p.s.night, stam: p.s.stam, fat: +p.fat.toFixed(3) }));
     return { rating: dv.length ? dv[0].pace : 0.1, dv, kit: GARAGE.kit(t, k, BASE.kit(t, { speed: sk(C, 'speed'), care: sk(C, 'care'), crews: (CR.length ? CR : [null]).map(p => ({ speed: sk(p, 'speed'), care: sk(p, 'care'), fat: p ? +p.fat.toFixed(3) : 0 })), setup: sk(e, 'setup'), tyres: sk(e, 'tyres'), strat: sk(e, 'strat') })) };
   },
@@ -95,7 +98,7 @@ const PEOPLE = {
      manager's logistics (it worked the other way round) and the motorhome: in the race for those who rest, then for all to the next one ---- */
   after(t, ev) {
     const m = ev.mins + 10, h = ev.mins / 60, H = BASE.rest(t), X = BASE.train(t), T = STAFF.rest / ((0.8 + 0.8 * this.best(t, 'mgr', 'logis')) * H.rest), rest = Math.exp(-m * Math.LN2 / T), gap = Math.exp(-(STAFF.gap[0] + STAFF.gap[1] * ev.mins) * Math.LN2 / T), wages = Math.round(this.wages(t) * m / 1440);
-    const n = ev.mins > 360 ? 3 : ev.mins > 120 ? 2 : 1, drove = new Set(); for (const k of [0, 1]) this.of(t, 'driver').filter(p => p.seat === k).sort((a, b) => a.fat - b.fat).slice(0, n).forEach(p => drove.add(p.id));   // the freshest of a car drive (PEOPLE.lineup), the others rest
+    const n = ev.mins > 360 ? 3 : ev.mins > 120 ? 2 : 1, drove = new Set(); for (const k of [0, 1]) this.of(t, 'driver').filter(p => p.seat === k).sort((a, b) => this.form(b) - this.form(a)).slice(0, n).forEach(p => drove.add(p.id));   // those of a car who drive (PEOPLE.lineup), the others rest
     const C = this.crews(t), worked = C.slice(0, n), cs = worked.length;   // the pit crews in shifts as SIM.setup takes them; the hours shared
     for (const p of t.staff) {
       p.tr = Math.max(0, p.tr - 1); p.races++; const R = ROLE[p.role], on = p.role !== 'driver' || p.seat >= 0;

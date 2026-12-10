@@ -92,6 +92,13 @@ test('preview gif', async ({ wp }) => {
 });
 /* the app's icons from favicon.svg (… -g icons): 32 px for the tab as it is, 192 and 512 with square corners (an installed app's icon is
    cut to the platform's own shape; everything that matters lies well inside the middle 80 %) */
+/* every company of this world (js/brands.js) on one sheet: its logo on its colour, its name, its trade; the series' sponsors marked (… -g sponsors → review/sponsors.png) */
+test('sponsors', async ({ wp }) => {
+  await wp.boot({ query: '?hour=12&cam=over&hud=0' }); fs.mkdirSync('review', { recursive: true }); const n = await wp.run(() => BRANDS.length), C = 6; await wp.page.setViewportSize({ width: 1500, height: 56 + Math.ceil(n / C) * 122 });
+  await wp.run(C => { const d = document.createElement('div'); d.style.cssText = `position:fixed;inset:0;z-index:99999;background:#101216;padding:22px;display:grid;grid-template-columns:repeat(${C},1fr);gap:14px;align-content:start;font:600 14px Bahnschrift,Arial,sans-serif;color:#e8eaee`;
+    d.innerHTML = BRANDS.map((b, i) => `<div><div style="background:${LOGO.css(b.bg)};height:64px;border-radius:4px;display:flex;align-items:center;justify-content:center"><img src="${LOGO.url(i)}" style="height:54px"></div><div style="margin-top:6px">${i + 1}. ${b.name}${SERIES.by.includes(i) ? ' <span style="color:#e0301e">· SERIES</span>' : ''}</div><div style="opacity:.6;font-weight:400">${b.what}</div></div>`).join(''); document.body.appendChild(d); }, C);
+  await wp.page.waitForTimeout(400); await wp.page.screenshot({ path: 'review/sponsors.png' });
+});
 test('icons', async ({ page }) => {
   const svg = fs.readFileSync('favicon.svg', 'utf8'); fs.mkdirSync('icons', { recursive: true });
   for (const [n, square] of [[32, false], [192, true], [512, true]]) {

@@ -280,9 +280,11 @@ const HUD = {
 
   /* markup put in by changing what differs (Motherbase's UI.morph) */
   /* the series' name on top, now and then sliding away to a sponsor of the series and back (the user, 2026-12-08): every BRAND[0] s of the race's
-     clock the last BRAND[1] s show the sponsor, the series' sponsors in turn (the slide is the stylesheet's: morph keeps the element, a class changes) */
+     clock the last BRAND[1] s show the sponsor, the series' sponsors in turn (the slide is the stylesheet's: morph keeps the element, a class changes).
+     The next sponsor is taken halfway through the name's time, out of sight (the user, 2026-12-10: it was taken as the slide back began, and the next
+     one's logo flashed in as it went) */
   BRAND: [50, 7],
-  brand(R) { const [T, on] = this.BRAND, k = Math.floor(R.t / T), alt = R.t - k * T > T - on, i = SERIES.by[((k % SERIES.by.length) + SERIES.by.length) % SERIES.by.length]; return `<span class="brand"><span class="bw${alt ? ' alt' : ''}"><i>${SERIES.name}</i><i class="sp" style="background:${LOGO.css(BRANDS[i].bg)}"><img src="${LOGO.url(i)}" alt="${BRANDS[i].name}"></i></span></span>`; },
+  brand(R) { const [T, on] = this.BRAND, k = Math.floor(R.t / T), alt = R.t - k * T > T - on, n = SERIES.by.length, j = Math.floor(R.t / T - 0.5), i = SERIES.by[((j % n) + n) % n]; return `<span class="brand"><span class="bw${alt ? ' alt' : ''}"><i>${SERIES.name}</i><i class="sp" style="background:${LOGO.css(BRANDS[i].bg)}"><img src="${LOGO.url(i)}" alt="${BRANDS[i].name}"></i></span></span>`; },
   morph(root, html) { if (root._h === html) return; root._h = html; const t = document.createElement('template'); t.innerHTML = html; this.alike(root, t.content); },
   alike(a, b) {
     let x = a.firstChild, y = b.firstChild;

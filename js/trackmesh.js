@@ -33,18 +33,23 @@ const TRACKMESH = {
     }
   },
   asphaltMat(T) {
-    const { Fn, attribute, texture, vec2, vec3, float, mix, abs, exp, smoothstep: ss, positionWorld, floor, mod, clamp: c, step, cameraPosition, normalize, reflect, dot, pow, normalWorld } = THREE.TSL, one = x => float(1).sub(x), r = attribute('road', 'vec3'), a = attribute('aux', 'vec3'), nz = v => texture(TEX.noise, v), m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+    const { Fn, attribute, texture, vec2, vec3, float, mix, abs, exp, smoothstep: ss, positionWorld, floor, mod, clamp: c, step, cameraPosition, normalize, reflect, dot, pow, normalWorld, hash, sin } = THREE.TSL, one = x => float(1).sub(x), r = attribute('road', 'vec3'), a = attribute('aux', 'vec3'), nz = v => texture(TEX.noise, v), m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
     // rubber laid down along the racing line, thicker where they brake and turn: one dark band ~3 m wide, its edges soft and wandering along the lap, streaked
     // by the many passes, in a fainter stain (the user, 2026-12-10: the two wheels' tracks looked odd — no car keeps to the line that exactly)
     const rub = Fn(() => { const d = r.x.sub(a.x), edge = nz(vec2(r.y.mul(0.011), 0.37)).r.sub(0.5).mul(0.9), band = ss(2.0, 0.8, abs(d).add(edge)), wide = exp(d.mul(d).mul(-0.09)), st = nz(vec2(r.x.mul(0.21), r.y.mul(0.0035))).r, streak = nz(vec2(r.x.mul(1.1), r.y.mul(0.0021))).g;
       return wide.mul(0.2).add(band.mul(a.y.mul(0.42).add(a.z.mul(0.24)).add(0.2)).mul(st.mul(0.6).add(0.62)).mul(streak.mul(0.4).add(0.72))).min(0.9); })();
+    // the marks every circuit has (the user, 2026-12-10), more of them as the race goes on (U.marks): where they brake hard, a cell of 24 m has up to three
+    // pairs of black lines — locked wheels, a car's track apart, on the line or beside it, 6–22 m long, faint where they begin and gone at once; the marbles:
+    // rubber thrown off the line in the corners, dark specks past the band. CFG.perf.marks false: neither (to measure what they cost)
+    const marks = CFG.perf.marks !== false, skid = marks ? Fn(() => { let m = float(0); const cell = floor(r.y.div(24)); for (let k = 0; k < 3; k++) { const h = hash(cell.mul(7).add(k)), h2 = hash(cell.mul(13).add(k * 5 + 1)), h3 = hash(cell.mul(17).add(k * 3 + 2)), t = r.y.sub(cell.mul(24).add(h2.mul(10))).div(h3.mul(16).add(6)), o = a.x.add(h.sub(0.5).mul(2.6)).add(sin(t.mul(2.3).add(h.mul(9))).mul(0.12)), on = ss(0, 0.2, t).mul(step(t, 1)).mul(step(h2.mul(0.5).add(0.2), a.y)).mul(h3.mul(0.5).add(0.5)); const w = hash(cell.mul(19).add(k * 7 + 3)); m = m.add(aaLine(r.x.sub(o).sub(0.79), 0.2).mul(step(0.15, w)).add(aaLine(r.x.sub(o).add(0.79), 0.2).mul(step(w, 0.85))).mul(on)); } return m.min(1).mul(step(abs(r.x), r.z.sub(0.35))).mul(U.marks); })() : float(0);   // now and then one wheel's alone
+    const marb = marks ? Fn(() => ss(2.4, 4, abs(r.x.sub(a.x))).mul(a.z).mul(ss(0.74, 0.8, nz(positionWorld.xz.mul(0.09)).b)).mul(step(abs(r.x), r.z.sub(0.3))).mul(U.marks))() : float(0);
     // water: the whole surface in rain, then pools where it is slow to run off; the racing line dries first
     const wet = Fn(() => { const d = r.x.sub(a.x), dry = exp(d.mul(d).mul(-0.11)).mul(U.line), pool = nz(positionWorld.xz.div(27)).g.mul(0.6).add(nz(vec2(r.x.mul(0.05), r.y.mul(0.006))).r.mul(0.4)); return U.wet.mul(one(dry)).mul(ss(0.0, 0.5, pool.add(U.wet).sub(0.55)).mul(0.75).add(0.25)); })(), pool = Fn(() => ss(0.5, 0.62, nz(positionWorld.xz.div(27)).g.add(nz(positionWorld.xz.div(6)).r.mul(0.12))).mul(wet))();
     m.colorNode = Fn(() => {
       const p = positionWorld.xz, g0 = nz(p.div(3.1)), g1 = nz(p.div(61)), g2 = nz(vec2(r.x.mul(0.06), r.y.mul(0.0016)));
       const col = mix(col3(0x5c5d60), col3(0x6d6c6a), ss(0.35, 0.65, g1.g)).mul(g0.b.mul(0.22).add(g0.r.mul(0.12)).add(g2.r.mul(0.2)).add(0.74)).toVar();
       col.mulAssign(float(1).sub(aaLine(r.x.add(0.15), 0.07).mul(0.28)));   // the joint between two passes of the paver
-      col.mulAssign(float(1).sub(rub.mul(0.62)));
+      col.mulAssign(float(1).sub(rub.mul(0.62))); col.mulAssign(one(skid.mul(0.72))); col.mulAssign(one(marb.mul(0.5)));
       // the white lines at the edges; the start line and the grid behind it
       const edge = aaLine(abs(r.x).sub(r.z.sub(0.22)), 0.2), S = r.y, back = float(T.L).sub(S), k = floor(back.sub(6).div(8)), l = back.sub(6).sub(k.mul(8)), side = mod(k, 2).mul(2).sub(1), gx = r.x.sub(side.mul(2.9)), on = step(6, back).mul(step(back, 6 + 8 * 30));
       const slot = on.mul(aaLine(l.sub(1), 0.16).mul(step(abs(gx), 1.3)).add(aaLine(abs(gx).sub(1.25), 0.14).mul(step(1, l)).mul(step(l, 2.6)))).min(1), line = aaLine(S.sub(0.6), 1).mul(step(abs(r.x), r.z.sub(0.3)));

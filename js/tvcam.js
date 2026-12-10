@@ -10,7 +10,7 @@ const TVCAM = {
     this.list = (MAP.cams || []).filter(c => c.kind >= 0).map(c => ({ c, yaw: c.a, pitch: -0.05, by: c.a, tg: null, post: null })); this.linked = false; if (!this.list.length) return;
     const g = new THREE.Group(); scene.add(g); KIT.open(); for (const s of this.list) [this.tower, this.crane, this.crane2][s.c.kind].call(this, s.c); KIT.mesh(g);
     const mk = (geo, n) => { const im = new THREE.InstancedMesh(geo, KIT.mat(), n); im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.add(im); return im; };
-    this.heads = mk(this.headGeo(), this.list.length); const nb = this.list.filter(s => s.c.kind === 1).length, nl = this.list.filter(s => s.c.kind === 2).length; this.booms = nb ? mk(this.boomGeo(), nb) : null; this.longs = nl ? mk(this.longGeo(), nl) : null; this.update(0);
+    this.heads = mk(this.headGeo(), this.list.length); const nb = this.list.filter(s => s.c.kind === 1).length, nl = this.list.filter(s => s.c.kind === 2).length; this.booms = nb ? mk(this.boomGeo(), nb) : null; for (const s of this.list) if (s.c.kind === 2) s.boom = mk(this.longGeo(s.c.LL || this.LL), 1); this.update(0);   // each long crane its own boom, as long as its place asks
   },
   /* a camera on its pan head, +x forward, the pivot at the origin */
   head(K) {
@@ -21,13 +21,13 @@ const TVCAM = {
   /* a crane's boom from its pivot (on the column) to its tip at x = LB, the counterweight 2 m behind */
   boom(K) { K.truss([-2.1, -0.16, 0], [this.LB, -0.16, 0], 0.3, 0.3, 0.55, 0.03, 0x3c4146); K.box(-2.0, -0.55, 0, 0.5, 0.7, 0.42, 0x2c2f33); K.box(-1.5, -0.5, 0, 0.3, 0.6, 0.36, 0x2c2f33); K.box(this.LB + 0.02, -0.4, 0, 0.12, 0.42, 0.12, 0x3c4146); K.box(0, -0.25, 0, 0.36, 0.5, 0.36, 0x3c4146); },
   boomGeo() { KIT.open(); KIT.frame(0, 0, 0, 1, 0, 0, 1); this.boom(KIT); return KIT.geo(); },
-  /* the long crane's boom (17 m): a deeper truss, a king post over the pivot and its stays to the tip and the tail, the counterweight 4 m behind */
-  long(K) {
-    const L = this.LL, S = 0x3c4146; K.truss([-4.3, -0.22, 0], [L, -0.22, 0], 0.44, 0.44, 0.7, 0.04, S); K.box(-4.1, -0.8, 0, 0.8, 1.0, 0.62, 0x2c2f33); K.box(-3.4, -0.72, 0, 0.5, 0.9, 0.56, 0x2c2f33);
+  /* the long crane's boom (L, 17–26 m: MAP.crane): a deeper truss, a king post over the pivot and its stays to the tip and the tail, the counterweight 4 m behind */
+  long(K, L = this.LL) {
+    const S = 0x3c4146; K.truss([-4.3, -0.22, 0], [L, -0.22, 0], 0.44, 0.44, 0.7, 0.04, S); K.box(-4.1, -0.8, 0, 0.8, 1.0, 0.62, 0x2c2f33); K.box(-3.4, -0.72, 0, 0.5, 0.9, 0.56, 0x2c2f33);
     K.box(0, -0.4, 0, 0.6, 0.7, 0.6, S); K.rod([0, 0.2, 0], [0, 2.8, 0], 0.07, 0.05, 6, S); for (const z of [-0.12, 0.12]) { K.rod([0, 2.8, z], [L - 0.3, 0.2, z * 0.3], 0.014, 0.014, 4, 0x8a9096); K.rod([0, 2.8, z], [-4.2, 0.2, z * 0.3], 0.014, 0.014, 4, 0x8a9096); }
     K.box(L + 0.02, -0.55, 0, 0.14, 0.6, 0.14, S);
   },
-  longGeo() { KIT.open(); KIT.frame(0, 0, 0, 1, 0, 0, 1); this.long(KIT); return KIT.geo(); },
+  longGeo(L) { KIT.open(); KIT.frame(0, 0, 0, 1, 0, 0, 1); this.long(KIT, L); return KIT.geo(); },
   /* a scaffold tower: four standards, ledgers every two metres, braces on its sides, a deck with a rail and toe boards, a ladder behind; on the deck the
      camera's tripod and the cameraman behind it; half of them a canopy. Its frame: u towards the track (c.a), v along it */
   tower(c, rest) {
@@ -63,13 +63,13 @@ const TVCAM = {
     if (rest) this.restBoom(c, true);
   },
   /* the showroom's boom, laid in the crane's own frame at its pitch */
-  restBoom(c, long) { const K = KIT, keep = K.at, cp = Math.cos(c.p), sp = Math.sin(c.p), ca = Math.cos(c.a), sa = Math.sin(c.a), LB = long ? this.LL : this.LB; K.at = (u, h, v) => { const x = u * cp - h * sp, y = u * sp + h * cp; return [c.x + ca * x - sa * v, c.g + c.hc + y, c.z + sa * x + ca * v]; }; (long ? this.long : this.boom).call(this, K); const tx = LB * cp, ty = LB * sp; K.at = keep; K.turn(c.x + ca * tx, c.g + c.hc + ty - (long ? 0.5 : 0.35), c.z + sa * tx, c.a); this.head(K); },
+  restBoom(c, long) { const K = KIT, keep = K.at, cp = Math.cos(c.p), sp = Math.sin(c.p), ca = Math.cos(c.a), sa = Math.sin(c.a), LB = long ? c.LL || this.LL : this.LB; K.at = (u, h, v) => { const x = u * cp - h * sp, y = u * sp + h * cp; return [c.x + ca * x - sa * v, c.g + c.hc + y, c.z + sa * x + ca * v]; }; (long ? this.long : this.boom).call(this, K, LB); const tx = LB * cp, ty = LB * sp; K.at = keep; K.turn(c.x + ca * tx, c.g + c.hc + ty - (long ? 0.5 : 0.35), c.z + sa * tx, c.a); this.head(K); },
   /* the stand's camera, where its post is (a crane's at the end of its boom) */
-  where(s, P) { const c = s.c; if (!c.kind) return P.set(c.x + Math.cos(c.a) * 0.25, c.g + c.deck + 1.3, c.z + Math.sin(c.a) * 0.25); const LB = c.kind === 2 ? this.LL : this.LB, r = LB * Math.cos(c.p); return P.set(c.x + Math.cos(s.by) * r, c.g + c.hc + LB * Math.sin(c.p) - (c.kind === 2 ? 0.5 : 0.35), c.z + Math.sin(s.by) * r); },
+  where(s, P) { const c = s.c; if (!c.kind) return P.set(c.x + Math.cos(c.a) * 0.25, c.g + c.deck + 1.3, c.z + Math.sin(c.a) * 0.25); const LB = c.kind === 2 ? c.LL || this.LL : this.LB, r = LB * Math.cos(c.p); return P.set(c.x + Math.cos(s.by) * r, c.g + c.hc + LB * Math.sin(c.p) - (c.kind === 2 ? 0.5 : 0.35), c.z + Math.sin(s.by) * r); },
   update(dt) {
     if (!this.list.length || !this.heads) return; const R = typeof ACTION !== 'undefined' && ACTION.R, S = typeof CAMS !== 'undefined' && CFG.cam === 'tv' ? CAMS.shot : null, L = typeof CARS !== 'undefined' ? CARS.list : [], P = this.p;
     if (!this.linked && typeof CAMS !== 'undefined' && CAMS.posts.length) { this.linked = true; for (const p of CAMS.posts) if (p.stand) { const s = this.list.find(q => q.c === p.stand); if (s) s.post = p; } }
-    const pick = (this.t -= dt) <= 0; if (pick) this.t = 0.3; let b = 0, l = 0;
+    const pick = (this.t -= dt) <= 0; if (pick) this.t = 0.3; let b = 0;
     this.list.forEach((s, k) => {
       const c = s.c, live = S && S.k === 'post' && s.post && S.post === s.post, cam = this.where(s, P); let tg = live ? S.v : null;
       if (!live && pick) { let best = 260 * 260; s.tg = null; for (const v of L) { if (!v.c || v.gone || v.x === undefined) continue; const d = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2; if (d < best) { best = d; s.tg = v; } } }
@@ -78,13 +78,13 @@ const TVCAM = {
       if (c.kind) { const lim = c.kind === 2 ? 0.45 : 0.75, w = c.kind === 2 ? 0.3 : 0.6, want = c.a + clamp(angleWrap(yd - c.a), -lim, lim); s.by += clamp(angleWrap(want - s.by) * Math.min(1, dt * 1.5), -w * dt, w * dt); this.where(s, cam); if (s.post) { s.post.x = cam.x; s.post.y = cam.y; s.post.z = cam.z; } }
       s.yaw += clamp(angleWrap(yd - s.yaw) * f, -3 * dt, 3 * dt); s.pitch += (pd - s.pitch) * f;
       this.e.set(0, -s.yaw, s.pitch, 'YZX'); this.heads.setMatrixAt(k, this.m.compose(cam, this.q.setFromEuler(this.e), live ? this.nil : this.one));
-      if (c.kind) { this.e.set(0, -s.by, c.p, 'YZX'); P.set(c.x, c.g + c.hc, c.z); (c.kind === 2 ? this.longs : this.booms).setMatrixAt(c.kind === 2 ? l++ : b++, this.m.compose(P, this.q.setFromEuler(this.e), this.one)); }
+      if (c.kind) { this.e.set(0, -s.by, c.p, 'YZX'); P.set(c.x, c.g + c.hc, c.z); this.m.compose(P, this.q.setFromEuler(this.e), this.one); if (s.boom) { s.boom.setMatrixAt(0, this.m); s.boom.instanceMatrix.needsUpdate = true; } else this.booms.setMatrixAt(b++, this.m); }
     });
-    this.heads.instanceMatrix.needsUpdate = true; if (this.booms) this.booms.instanceMatrix.needsUpdate = true; if (this.longs) this.longs.instanceMatrix.needsUpdate = true;
+    this.heads.instanceMatrix.needsUpdate = true; if (this.booms) this.booms.instanceMatrix.needsUpdate = true;
   },
   /* the showroom: a tower or a crane alone */
   show(g, kind) {
-    const c = [{ kind: 0, x: 0, g: 0, z: 0, a: 0, s: SSEED, deck: 2.5 + (SSEED % 4), canopy: SSEED % 2 === 1 }, { kind: 1, x: 0, g: 0, z: 0, a: 0, s: SSEED, hc: 2.8, p: 0.25 }, { kind: 2, x: 0, g: 0, z: 0, a: 0, s: SSEED, hc: 5, p: 0.26 }][kind];
+    const c = [{ kind: 0, x: 0, g: 0, z: 0, a: 0, s: SSEED, deck: 2.5 + (SSEED % 4), canopy: SSEED % 2 === 1 }, { kind: 1, x: 0, g: 0, z: 0, a: 0, s: SSEED, hc: 2.8, p: 0.25 }, { kind: 2, x: 0, g: 0, z: 0, a: 0, s: SSEED, hc: 5, p: 0.26, LL: 17 + SSEED % 4 * 3 }][kind];
     KIT.open(); [this.tower, this.crane, this.crane2][kind].call(this, c, true); KIT.mesh(g);
   }
 };

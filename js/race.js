@@ -10,6 +10,7 @@
 const TIE_W = 8;   // rad/s: how fast a car's tie to the line's movement follows what it should be (RACE.race)
 const RACE = {
   dt: 0.04, GRIP: 32, PARTS: { front: 1, rear: 2, wing: 3, wheel: 4 },   // parts are the bits of `off` (CARS.PART); wheels 4 … 7: front right, front left, rear right, rear left
+  MK: 200,   // notes of a car let go kept for its marks (R.mk: js/marks.js draws them again after a load or time away): ~10–13 hours of a race
   K: { slip: 1, spin: 0.55, hit: 0.5 },                             // how often drivers make mistakes: ×1 a lively race
   rnd(R) { let s = R.r = (R.r + 0x6D2B79F5) | 0, t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; },
   say(R, k, a, b, s) { R.ev.push({ t: R.t, k, a: a ? a.i : -1, b: b ? b.i : -1, s: s === undefined ? a ? a.s : 0 : s }); if (R.ev.length > 120) R.ev.shift(); },
@@ -204,7 +205,9 @@ const RACE = {
 
   /* ---- sliding: a free body in the world ---- */
   /* it loses its grip and goes on as it went; w: the spin it gets into, rad/s */
-  loose(R, c, w, k) { this.pose(R, c); c.vx = Math.cos(c.a) * c.v; c.vz = Math.sin(c.a) * c.v; c.w = 0; c.ws = w; c.wt = 0.6; c.mode = 'free'; c.att = -1; c.err = null; c.D = 0; c.wait = 0; this.say(R, k, c); },
+  /* a note of a car let go, for the marks it leaves: [its number, s, o, speed, its heading off the road's, its turning, 1 if gone off, 1 if made while away, the race's clock] */
+  mark(R, s, o, v, h, w, off, away) { const M = R.mk || (R.mk = []); R.mkN = (R.mkN || 0) + 1; M.push([R.mkN, Math.round(s * 10) / 10, Math.round(o * 10) / 10, Math.round(v * 10) / 10, Math.round(h * 100) / 100, Math.round(w * 100) / 100, off, away, Math.round(R.t)]); if (M.length > this.MK) M.shift(); },
+  loose(R, c, w, k) { this.pose(R, c); this.mark(R, c.s, c.o, c.v, angleWrap(c.a - Math.atan2(R.T.tz[c.k], R.T.tx[c.k])), w, k === 'off' ? 1 : 0, 0); c.vx = Math.cos(c.a) * c.v; c.vz = Math.sin(c.a) * c.v; c.w = 0; c.ws = w; c.wt = 0.6; c.mode = 'free'; c.att = -1; c.err = null; c.D = 0; c.wait = 0; this.say(R, k, c); },
   /* makes a driver err at the next corner: spin off lock wide (for trying things out) */
   trip(R, c, k) { const T = R.T, C = T.corners[T.race.corner[c.k]], out = -Math.sign(C.ang); c.seen = T.race.corner[c.k]; c.err = { k, ia: k === 'off' ? C.i0 : C.ia, i1: (C.i0 + C.n + 20) % T.N, t: R.t + 30, out, q: 0.6, far: Math.min(T.w[C.ia] / 2 + 2.5, 9) }; },
   ground(T, c) { const i = c.k, h = T.w[i] / 2, e = Math.abs(c.o) - h, P = T.pit; if (e < 0.6 + (T.kerbW ? T.kerbW[c.o > 0 ? 1 : 0][i] : 0)) return 0; if (Math.sign(c.o) === P.side && c.ss > P.a0 && c.ss < P.a1 && e < TRACKGEN.pitOut(T, c.ss)) return 0; const trap = c.o > 0 ? T.trapR[i] : T.trapL[i], tar = c.o > 0 ? T.tarR[i] : T.tarL[i]; return e < tar || T.esc && T.esc.length && MAP.tar && MAP.sample(MAP.tar, c.x, c.z) > 0 ? 0 : e < trap + 2 && trap > 3 ? 2 : 1; },   // 0 asphalt (an escape road's too), 1 grass, 2 gravel

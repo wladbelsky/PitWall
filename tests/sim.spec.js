@@ -182,11 +182,12 @@ test('pit crews work in shifts; a tired crew is slower and errs', () => {
   expect(one.n).toBeGreaterThan(60); expect(one.slips).toBeGreaterThan(three.slips * 1.4);   // (the time in the box as a whole is the fuel and the drivers too: two races, two mixes of stops)
 });
 /* a soak: sixty days of a career with nobody at the wheel, and a day-long race */
+/* races: ~234 (over 300 before 2026-12-10 — the purse as long as the race, the team manager takes the long ones oftener) */
 test('sixty days of the team manager: nothing breaks, nothing grows without end', () => {
   test.setTimeout(120000); const t = CAREER.team(21); CAREER.pitches(t); let now = 0, O = CAREER.offers(t), size = 0;
   for (let day = 0; day < 60; day++) { for (let n = 0; n < 40 && now < (day + 1) * 86400e3; n++) { BASE.tick(t, now); CAREER.manage(t, now); const e = CAREER.pick(t, O); CAREER.enter(t, e); const q = CAREER.quick(t, e); O = CAREER.offers(t); now += (e.mins + 7) * 60e3; expect(Number.isFinite(t.money + t.rep)).toBe(true); expect(q.out.res.length).toBe(2); }
     if (day === 9) size = JSON.stringify(t).length; }
-  expect(t.races).toBeGreaterThan(300); expect(t.lic).toBeGreaterThanOrEqual(3); expect(t.staff.length).toBeLessThanOrEqual(12); expect(PEOPLE.of(t, 'driver').length).toBeLessThanOrEqual(6); expect(t.hist.length).toBeLessThanOrEqual(30); expect(t.world.season).toBeGreaterThan(20);
+  expect(t.races).toBeGreaterThan(200); expect(t.lic).toBeGreaterThanOrEqual(3); expect(t.staff.length).toBeLessThanOrEqual(12); expect(PEOPLE.of(t, 'driver').length).toBeLessThanOrEqual(6); expect(t.hist.length).toBeLessThanOrEqual(30); expect(t.world.season).toBeGreaterThan(20);
   expect(JSON.stringify(t).length).toBeLessThan(size * 1.5 + 4000);   // the save does not swell
   expect(t.world.teams.every(q => q.str > 0 && q.str < 1)).toBe(true); expect(PEOPLE.strength(t)).toBeGreaterThan(0.3);
 });
@@ -423,4 +424,19 @@ test('hards in the heat, mediums at night', () => {
   test.setTimeout(120000); const T = track(21), km = o => { const R = race(T, 21, Object.assign({ mins: 240 }, o)), K = { S: 0, M: 0, H: 0, W: 0 }, use = SIM.use; SIM.use = function (R2, c, d, dt) { use.call(this, R2, c, d, dt); if (!c.done) K[c.tyre] += d; }; try { SIM.ahead(R, 240 * 60 + 600); } finally { SIM.use = use; } const t = K.S + K.M + K.H + K.W; return { S: +(K.S / t).toFixed(2), M: +(K.M / t).toFixed(2), H: +(K.H / t).toFixed(2) }; };
   const day = km({ heat: 1 }), night = km({ heat: 0.45, dark: Array(40).fill(1) });
   expect(day.H, JSON.stringify({ day, night })).toBeGreaterThan(0.6); expect(night.H).toBeLessThan(0.1); expect(night.M).toBeGreaterThan(0.7);
+});
+
+/* the user, 2026-12-10: a 6-hour race's best laps 31–60 s on a lap of 83 — SIM.ahead brought the field up behind the safety car in a moment, and the lap
+   that jump was in was timed */
+test('time away times only real laps: a car brought up to the queue in a moment has no lap of 30 s', () => {
+  for (const seed of [7956, 5]) { const T = track(seed), R = race(T, seed, { mins: 360 }); while (R.t < R.go + 60) RACE.step(R); SIM.ahead(R, 6 * 3600); for (const c of R.cars) if (c.best) expect(c.best, `seed ${seed}`).toBeGreaterThan(T.lap * 0.9); }
+});
+
+/* the user, 2026-12-10: a team of good drivers lost $39k in a 6-hour race it won — the wages are by the hour, the sponsors paid by the race */
+test('the money follows the length of a race: the purse as long as it, the sponsors more past 30 minutes, a long race worth running', () => {
+  expect(CAREER.purse(360, 0.5) / CAREER.purse(30, 0.5)).toBeCloseTo(12, 1); const t = CAREER.team(22); t.sponsors = [9800, 10800, 13700].map((per, i) => ({ name: BRANDS[i].name, what: '', left: 5, races: 5, per, goal: { k: 'win', need: 9 }, bonus: 0, have: 0, got: false }));
+  const s = t.sponsors[0]; expect(CAREER.pays(t, s, 20)).toBe(CAREER.pays(t, s, 30)); expect(CAREER.pays(t, s, 360) / CAREER.pays(t, s, 30)).toBeCloseTo(12 ** 0.6, 1);
+  for (const p of t.staff) p.wage = 442600 / t.staff.length;   // the user's: $442,600 a day
+  const ev = { name: 'x', mins: 360, n: 24, str: 0.48, purse: CAREER.purse(360, 0.48), fee: 9000, seed: 5 }, out = CAREER.settle(t, ev, [{ pos: 1, done: true }, { pos: 8, done: true }]);
+  expect(out.prize + out.pay - out.wages - ev.fee).toBeGreaterThan(50000);
 });

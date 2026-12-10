@@ -125,3 +125,16 @@ test('floodlights: less of a long twisty track lit, the pits and the line always
   }
   expect([...named].sort()).toEqual(['Full', 'Partial', 'Pits only']);   // the six above meet all three
 });
+
+/* the fans' campsites (MAP.camping): only for a long race, never in a city, well off the road, no tree in them */
+test('the campsites of a long race: off the run-off, no tree in them, none in a short race', () => {
+  let n = 0, got = 0;
+  for (let seed = 1; seed <= 8; seed++) {
+    const p = G.TRACKGEN.roll(seed); G.MAP.build(G.TRACKGEN.build(p), p, { camp: true }); if (G.MAP.B.city) { expect(G.MAP.camps.length).toBe(0); continue; } n++; if (G.MAP.camps.length) got++;
+    for (const C of G.MAP.camps) {
+      for (let u = -C.L / 2; u <= C.L / 2; u += 5) for (let v = 0; v <= C.D; v += 5) expect(G.MAP.sample(G.MAP.edge, C.x + C.ux * u + C.vx * v, C.z + C.uz * u + C.vz * v), `seed ${seed}`).toBeGreaterThan(15);
+      const t = G.MAP.trees; for (let k = 0; k < t.length; k += 5) { const dx = t[k] - C.x, dz = t[k + 1] - C.z, u = dx * C.ux + dz * C.uz, v = dx * C.vx + dz * C.vz; if (Math.abs(u) < C.L / 2 && v > 0 && v < C.D) throw new Error(`seed ${seed}: a tree in a campsite`); }
+    }
+  }
+  expect(got / n).toBeGreaterThan(0.8); const p = G.TRACKGEN.roll(2); G.MAP.build(G.TRACKGEN.build(p), p); expect(G.MAP.camps.length).toBe(0);
+});

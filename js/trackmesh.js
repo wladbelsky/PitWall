@@ -34,8 +34,10 @@ const TRACKMESH = {
   },
   asphaltMat(T) {
     const { Fn, attribute, texture, vec2, vec3, float, mix, abs, exp, smoothstep: ss, positionWorld, floor, mod, clamp: c, step, cameraPosition, normalize, reflect, dot, pow, normalWorld } = THREE.TSL, one = x => float(1).sub(x), r = attribute('road', 'vec3'), a = attribute('aux', 'vec3'), nz = v => texture(TEX.noise, v), m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
-    // rubber laid down along the racing line, thicker where they brake and turn: a wide stain and the two wheel tracks in it
-    const rub = Fn(() => { const d = r.x.sub(a.x), tr = abs(d).sub(0.78), tracks = exp(tr.mul(tr).mul(-7)), wide = exp(d.mul(d).mul(-0.16)), st = nz(vec2(r.x.mul(0.21), r.y.mul(0.0035))).r; return wide.mul(0.3).add(tracks.mul(a.y.mul(0.5).add(a.z.mul(0.28)).add(0.1)).mul(st.mul(0.9).add(0.5))).min(0.9); })();
+    // rubber laid down along the racing line, thicker where they brake and turn: one dark band ~3 m wide, its edges soft and wandering along the lap, streaked
+    // by the many passes, in a fainter stain (the user, 2026-12-10: the two wheels' tracks looked odd — no car keeps to the line that exactly)
+    const rub = Fn(() => { const d = r.x.sub(a.x), edge = nz(vec2(r.y.mul(0.011), 0.37)).r.sub(0.5).mul(0.9), band = ss(2.0, 0.8, abs(d).add(edge)), wide = exp(d.mul(d).mul(-0.09)), st = nz(vec2(r.x.mul(0.21), r.y.mul(0.0035))).r, streak = nz(vec2(r.x.mul(1.1), r.y.mul(0.0021))).g;
+      return wide.mul(0.2).add(band.mul(a.y.mul(0.42).add(a.z.mul(0.24)).add(0.2)).mul(st.mul(0.6).add(0.62)).mul(streak.mul(0.4).add(0.72))).min(0.9); })();
     // water: the whole surface in rain, then pools where it is slow to run off; the racing line dries first
     const wet = Fn(() => { const d = r.x.sub(a.x), dry = exp(d.mul(d).mul(-0.11)).mul(U.line), pool = nz(positionWorld.xz.div(27)).g.mul(0.6).add(nz(vec2(r.x.mul(0.05), r.y.mul(0.006))).r.mul(0.4)); return U.wet.mul(one(dry)).mul(ss(0.0, 0.5, pool.add(U.wet).sub(0.55)).mul(0.75).add(0.25)); })(), pool = Fn(() => ss(0.5, 0.62, nz(positionWorld.xz.div(27)).g.add(nz(positionWorld.xz.div(6)).r.mul(0.12))).mul(wet))();
     m.colorNode = Fn(() => {
@@ -46,8 +48,12 @@ const TRACKMESH = {
       // the white lines at the edges; the start line and the grid behind it
       const edge = aaLine(abs(r.x).sub(r.z.sub(0.22)), 0.2), S = r.y, back = float(T.L).sub(S), k = floor(back.sub(6).div(8)), l = back.sub(6).sub(k.mul(8)), side = mod(k, 2).mul(2).sub(1), gx = r.x.sub(side.mul(2.9)), on = step(6, back).mul(step(back, 6 + 8 * 30));
       const slot = on.mul(aaLine(l.sub(1), 0.16).mul(step(abs(gx), 1.3)).add(aaLine(abs(gx).sub(1.25), 0.14).mul(step(1, l)).mul(step(l, 2.6)))).min(1), line = aaLine(S.sub(0.6), 1).mul(step(abs(r.x), r.z.sub(0.3)));
+      // the pit lane's lines on the track (the user, 2026-12-10): along the lane's inner edge while it is on the track, and on past its ends 3.6 m inside the
+      // edge — 80 m before the entry, 150 m past the exit, a car's lane by the edge for those going in and coming out
+      const P = T.pit, sS = mix(S, S.sub(T.L), step(T.L / 2, S)), pin = ss(P.a0, P.a0 + P.t, sS).mul(one(ss(P.a1 - P.t, P.a1, sS))), inner = c(mix(float(-PIT.half - 0.4), float(PIT.lane), pin).sub(PIT.half), -3.6, 0);
+      const pitLine = aaLine(r.x.sub(r.z.add(inner).mul(P.side)), 0.2).mul(ss(P.a0 - 80, P.a0 - 74, sS)).mul(one(ss(P.a1 + 144, P.a1 + 150, sS))).mul(step(inner, -0.3)).mul(one(on));   // never over the grid (the user, seed 7956: a short straight, the entry within it)
       col.mulAssign(mix(float(1), float(0.42), wet));
-      return mix(col, vec3(0.78), c(edge.add(slot).add(line), 0, 1).mul(g0.r.mul(0.25).add(0.72)));
+      return mix(col, vec3(0.78), c(edge.add(slot).add(line).add(pitLine), 0, 1).mul(g0.r.mul(0.25).add(0.72)));
     })();
     m.roughnessNode = mix(float(0.93).sub(rub.mul(0.28)), mix(float(0.36), float(0.1), pool), wet);
     m.emissiveNode = Fn(() => {   // what a wet road mirrors: the sky, and by night the lamps, drawn out towards us

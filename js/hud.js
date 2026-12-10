@@ -11,7 +11,10 @@ const HUD = {
   res: null, resT: 0, away: null, awayT: 0, best: 0, kind: '', bit: 20, col: null, mapC: null, five: false,
   TC: { S: '#ef4a3c', M: '#f4c534', H: '#eceef0', W: '#3d93ee' }, TN: { S: 'soft', M: 'medium', H: 'hard', W: 'wet' },
   WX: { clear: 'CLEAR', fair: 'FAIR', overcast: 'OVERCAST', rain: 'RAIN', storm: 'STORM', fog: 'FOG', drying: 'DRYING' },
-  WHY: { fuel: 'fuel', tyres: 'tyres', weather: 'the weather', repair: 'repairs', driver: 'driver change', rule: 'the mandatory stop', cheap: 'a cheap stop under yellow' },
+  WHY: { fuel: 'fuel', tyres: 'tyres', weather: 'the weather', repair: 'repairs', driver: 'driver change', rule: 'the mandatory stop', cheap: 'a free stop under the yellow' },
+  // why a stop, said (the user, 2026-12-10: 'a cheap stop under yellow' read oddly): a stop the yellow makes cheap is a free one, behind the safety car or
+  // under the yellow; the car's panel the short way
+  why(R, c, short) { const sc = R.flag === 'sc' || R.flag === 'in'; return c.call.why.map(w => w !== 'cheap' ? this.WHY[w] : short ? (sc ? 'stop under the SC' : 'stop under yellow') : sc ? 'a free stop behind the safety car' : this.WHY.cheap).join(', '); },
   PART: ['front bumper', 'rear bumper', 'rear wing'],
   /* the pit wall's lines, each in several ways (the user: the radio read like a log, always the same) — race control keeps its one.
      {d} the driver it talks to (the first name, as on a real radio, and the car's number: HUD.name), {n} that car, {o} another car, {m} our other car, {p} the place, {from} where it started (at the flag), {k} places won or lost,
@@ -169,7 +172,7 @@ const HUD = {
   watch(R, skip) {
     for (const c of R.cars) {
       if (!c.mine) continue; const o = this.mine.get(c.i), s = { call: c.call, q: c.call || (o && o.q), stops: c.stops, best: c.best, off: c.off & 7, done: c.done }; this.mine.set(c.i, s); if (skip || !o) continue; const n = '#' + c.no;
-      const d = this.name(c); if (c.call && !o.call && !c.call.park && !c.call.show && !c.call.shown) this.say(R, 'pw', this.line('box', { d, why: c.call.why.map(w => this.WHY[w]).join(', ') }), c);
+      const d = this.name(c); if (c.call && !o.call && !c.call.park && !c.call.show && !c.call.shown) this.say(R, 'pw', this.line('box', { d, why: this.why(R, c) }), c);
       /* as it takes the flag: the call to park comes a lap later, 300 m before the pits, when the paddock is up and the HUD hidden (the user heard nothing) */
       const fin = c.done && !o.done; if (fin) this.say(R, 'pw', this.flagged(c, d), c);
       if (c.stops > o.stops && o.q) { const q = o.q, w = [q.tyre && this.TN[q.tyre] + 's', q.fuel > 1 && Math.round(q.fuel) + ' kg', q.swap && this.who(c, true) + ' in'].filter(Boolean); this.say(R, 'pw', this.line('stop', { n, w: w.length ? ' — ' + w.join(', ') : '' }), c); s.q = null; }
@@ -208,7 +211,7 @@ const HUD = {
     for (const c of R.cars) {
       if (!c.mine) continue; const i = A.indexOf(c), up = A[i - 1], dn = A[i + 1], g = this.G.get(c.i) || 0, live = this.live(c), lapF = c.fuel / (L * SIM.burn(c)), lapT = (1 - c.wear) * TYRE[c.tyre].km * 1000 / L / SIM.rub(R, c);
       const iv = (o, s) => o && this.live(o) && R.flag !== 'grid' && Math.abs(o.p - c.p) < L ? `<span>${s} ${Math.abs((this.G.get(o.i) || 0) - g).toFixed(1)}</span>` : '';
-      const st = !live ? 'OUT OF THE RACE' : c.done ? 'FINISHED P' + c.pos : c.mode === 'pit' ? (c.pit === 1 ? 'IN THE BOX · ' + Math.max(0, c.hold - c.stop).toFixed(0) + ' s' : 'PIT LANE') : c.call ? 'BOX THIS LAP · ' + c.call.why.map(w => this.WHY[w]).join(', ').toUpperCase() : c.mode === 'esc' ? 'ESCAPE ROAD' : c.mode === 'free' || c.mode === 'back' ? 'OFF THE TRACK' : c.hurt > 0.3 ? 'DAMAGED' : '';
+      const st = !live ? 'OUT OF THE RACE' : c.done ? 'FINISHED P' + c.pos : c.mode === 'pit' ? (c.pit === 1 ? 'IN THE BOX · ' + Math.max(0, c.hold - c.stop).toFixed(0) + ' s' : 'PIT LANE') : c.call ? 'BOX THIS LAP · ' + this.why(R, c, true).toUpperCase() : c.mode === 'esc' ? 'ESCAPE ROAD' : c.mode === 'free' || c.mode === 'back' ? 'OFF THE TRACK' : c.hurt > 0.3 ? 'DAMAGED' : '';
       h += `<div class="card${live ? '' : ' dead'}"><div class="hd"><i style="background:${this.hue(c)}"></i><b>#${c.no}</b><span class="pos">P${c.pos}</span><span class="iv">${iv(up, '▲')}${iv(dn, '▼')}</span></div>`
         + `<div class="row"><span class="tyre" style="border-color:${this.TC[c.tyre]};color:${this.TC[c.tyre]}">${c.tyre}</span>${this.bar(1 - c.wear, 0.2)}<span class="v">${Math.round((1 - c.wear) * 100)}% · ${Math.max(0, Math.floor(lapT))} laps</span></div>`
         + `<div class="row"><span class="lbl">FUEL</span>${this.bar(c.fuel / FUEL.tank, 0.12)}<span class="v">${Math.round(c.fuel)} kg · ${Math.floor(lapF)} laps</span></div>`

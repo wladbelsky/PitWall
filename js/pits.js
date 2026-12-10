@@ -16,7 +16,7 @@ const PITS = {
     /* a team's garage is never shut (the user saw a crew walk out through the shutter: they wait inside); the draws stay as they were */
     const nt = Math.ceil((CFG.cars || 0) / 2), busy = this.busy = new Set(); for (let k = 0; k < nt; k++) busy.add(RACE.bay(P, k, nt));
     this.along(T, P.side); KIT.open(); const dp = Math.min(PIT.deep, P.D - 18.5); for (let i = 0; i < P.n; i++) this.garage(P.s0 + i * PIT.box, i, dp, S, rng, i === P.n - 1, busy.has(i)); this.roof(P, dp, S); KIT.mesh(g);
-    KIT.open(); this.tower(P, dp, S, P.s1 + 6.4 < P.a1 - P.t * 0.4 ? P.s1 + 5.6 : P.s0 - 5.6); this.wall(T, P, S, rng); KIT.mesh(g); KIT.open(); this.netting(P); KIT.mesh(g, { mat: KIT.net(), shadow: false });
+    KIT.open(); this.tower(P, dp, S, P.s1 + 6.4 < P.a1 - P.t * 0.4 ? P.s1 + 5.6 : P.s0 - 5.6); this.wall(T, P, S, rng); KIT.mesh(g); this.signs(g, T); KIT.open(); this.netting(P); KIT.mesh(g, { mat: KIT.net(), shadow: false });
     if (P.D > 46 && !MAP.hq.length) { KIT.open(); this.paddock(P, dp, rng); KIT.mesh(g); } KIT.open(); this.gantry(T, P, S, rng); KIT.mesh(g);
   },
   /* the asphalt from the track's edge to the back of the paddock */
@@ -32,7 +32,7 @@ const PITS = {
       c.assign(mix(c, col3(0x8a8984).mul(grain), apron)); const verge = aaEdge(d.negate().sub(PIT.half)), K = TRACKMESH.look(T), band = aaEdge(abs(fract(s.sub(v).div(3)).sub(0.5)).sub(0.25).mul(3)); c.assign(mix(c, col3(0x2f6b3c).mul(grain).mul(1.05), verge)); c.assign(mix(c, mix(col3(K[0]), col3(K[1]), band).mul(grain), verge.mul(one(inS(P.s0 - 30, P.s1 + 30)))));   // painted where the lane parts from the track, striped as the circuit's kerbs (the user, 2026-12-08: white lines on green before)
       c.assign(mix(c, vec3(0.74), L(abs(d).sub(PIT.half), 0.16))); c.assign(mix(c, vec3(0.72), L(d, 0.12).mul(step(0.45, fract(s.div(6)))).mul(0.9)));
       c.assign(mix(c, vec3(0.75, 0.6, 0.1), L(v.sub(PIT.lane + PIT.half + 1), 0.14).mul(boxes))); c.assign(mix(c, vec3(0.74), boxes.mul(step(PIT.lane + PIT.half + 1, v)).mul(step(v, PIT.front)).mul(L(abs(u).sub(2.5), 0.12)))); c.assign(mix(c, vec3(0.74), boxes.mul(L(u, 0.1)).mul(step(PIT.lane + PIT.half + 1, v)).mul(step(v, PIT.lane + PIT.half + 2.2))));
-      const lim = L(s.sub(P.s0 - 24), 0.5).max(L(s.sub(P.s1 + 24), 0.5)).mul(step(abs(d), PIT.half)); c.assign(mix(c, vec3(0.75), lim)); c.mulAssign(one(ss(0.6, 0.05, abs(abs(d).sub(0.85))).mul(0.16)).mul(one(n1.g.sub(0.5).max(0).mul(0.3))));   // the speed limit's lines; where wheels run
+      const lim = L(s.sub(P.s0 - 24), 0.5).max(L(s.sub(P.s1 + 24), 0.5)).mul(step(abs(d), PIT.half)); c.assign(mix(c, vec3(0.75), lim)); c.mulAssign(one(ss(1.7, 0.6, abs(d)).mul(0.14)).mul(one(n1.g.sub(0.5).max(0).mul(0.3))));   // the speed limit's lines; where wheels run, a band (as the track's line)
       return c.mul(mix(float(1), float(0.5), U.wet));
     })(); const me = new THREE.Mesh(g, m); me.receiveShadow = true; me.renderOrder = -1; root.add(me);
   },
@@ -62,6 +62,40 @@ const PITS = {
     if (this.extra && (this.extraK === key || !on)) { this.extra.visible = on; return; } if (!on || !this.root) return; const c = RACE.mine(R); if (!c) return;
     if (this.extra) this.drop(this.extra); this.extraK = key;
     const pal = t && t.paint ? t.paint.pal : [0xc8201c, 0x17191d, 0xf4f4f0], br = t && t.main ? BRANDS.findIndex(q => q.name === t.main) : -1; this.extra = this.furnish(R, c.team, pal, br); this.extra.visible = on;
+  },
+  /* the pit lane's signs and its exit light (the user, 2026-12-10): the speed limit where its line is and its end, on the lane's outer side facing the
+     cars — a round sign on a pole, a plate on two posts (its words: PIT LANE, END) or a white block on the ground, by the circuit; where the lane ends, before it bends back to the
+     track, a light — green for good (the user: nothing closes the exit here), its red and the blue under them dark, there to be seen — on a tall pole,
+     a short post, or a wall on the lane's inner side, by the circuit (a stream of its own). Each stood in
+     a frame of its own turned to face back along the lane (the pits' frame is a mirror on one side) */
+  signs(root, T) {
+    const P = T.pit, K = KIT, r = mulberry32(T.seed ^ 0x5191), look = Math.floor(r() * 3), kind = Math.floor(r() * 3), out = PIT.lane + PIT.half + 0.9;
+    const here = (s, v) => { this.along(T, P.side); const a = K.at(s, 0, v), b = K.at(s + 1, 0, v); return [a, Math.atan2(a[2] - b[2], a[0] - b[0])]; };
+    this.signAt = []; K.open(); for (const [s, end] of [[P.s0 - 27, false], [P.s1 + 27, true]]) { const [p, a] = here(s, out); this.signAt.push(p); K.turn(p[0], p[1], p[2], a); [this.limit, this.plate, this.block][look].call(this, end); }
+    const sl = P.a1 - P.t - 4, [q, b] = here(sl, kind === 2 ? PIT.wall + 0.2 : out), H = [2.5, 0.45, 1.06][kind];
+    // on the wall: the pit wall goes on from past the last garage to the light, its end under it (the user: the wall should join the pit wall)
+    if (kind === 2) { this.along(T, P.side); const a = P.s1 + 28, e = sl + 0.2, n = Math.max(0, Math.ceil((e - a) / 4)); for (let k = 0; k < n; k++) { const w = (e - a) / n, u = a + (k + 0.5) * w; K.box(u, 0, PIT.wall + 0.2, w, 1.05, 0.36, 0xd4d2cb, KIND.concrete, 0, k === n - 1 ? 'dl' : 'drl'); } } this.signAt.push(q); K.turn(q[0], q[1], q[2], b);
+    if (kind === 0) K.rod([-0.02, 0, 0], [-0.02, 2.5, 0], 0.05, 0.05, 6, 0x2a2c30); else if (kind === 1) K.box(-0.02, 0, 0, 0.16, 0.45, 0.16, 0x2a2c30);
+    K.box(0, H, 0, 0.26, 1.02, 0.36, 0x16181b); K.box(0.14, H + 1.0, 0, 0.12, 0.03, 0.34, 0x16181b); for (const [y, col] of [[0.83, 0x6a1616], [0.19, 0x22468a]]) { const Q = []; for (let k = 0; k < 16; k++) { const t = k / 16 * TAU; Q.push([0.132, H + y + 0.11 * Math.sin(t), -0.11 * Math.cos(t)]); } K.face(Q, col); }
+    K.mesh(root); this.along(T, P.side);
+    // the green lit, bright enough to bloom (the user: nothing closes the pit exit here, so the light is green for good; red and blue dark)
+    const C = Math.cos(b), S = Math.sin(b), m = new THREE.MeshBasicNodeMaterial(), me = new THREE.Mesh(new THREE.CircleGeometry(0.11, 16), m); m.colorNode = THREE.TSL.vec3(0.12, 1.9, 0.5);
+    me.position.set(q[0] + C * 0.135, q[1] + H + 0.51, q[2] + S * 0.135); me.lookAt(me.position.x + C, me.position.y, me.position.z + S); root.add(me);
+  },
+  /* a round sign on its pole, read from +u: the limit or its end (KIT.MARK.pitDisc: the atlas's picture on a disc) */
+  limit(end) { KIT.rod([-0.06, 0, 0], [-0.06, 2.15, 0], 0.035, 0.035, 6, 0x8a9096); this.disc(end, 0, 2.05, 0.4, true); },
+  /* the disc of the limit or its end at u, h, radius R; its back grey when it stands free */
+  disc(end, u, H, R, back) {
+    const K = KIT, n = 24, cell = end ? K.MARK.pitDiscEnd : K.MARK.pitDisc, row = K.row(cell), u0 = (cell % 16 + 0.5) / 16, v0 = 1 - (row + 0.5) / 16, Q = [], U = [], B = [];
+    for (let k = 0; k < n; k++) { const t = k / n * TAU; Q.push([u, H + R * Math.sin(t), -R * Math.cos(t)]); U.push([u0 + Math.cos(t) * 0.46 / 16, v0 + Math.sin(t) * 0.46 / 16]); B.push([u - 0.012, H + R * Math.sin(-t), -R * Math.cos(-t)]); }
+    K.face(Q, 0xffffff, KIND.sign, U); if (back) K.face(B, 0xb8bcc0);
+  },
+  /* a white block standing on the ground by the lane, the disc on its face (the user's picture, 2026-12-10: 60 here) */
+  block(end) { KIT.box(-0.14, 0, 0, 0.28, 0.95, 0.74, 0xeef0f1, KIND.concrete); this.disc(end, 0.006, 0.5, 0.31, false); },
+  /* a plate on two posts, read from +u: the limit and PIT LANE, or its end (two cells of the atlas) */
+  plate(end) {
+    const K = KIT, w = 1.1, h = 0.55, y = 1.35; for (const v of [-0.42, 0.42]) K.rod([-0.06, 0, v], [-0.06, y + h, v], 0.03, 0.03, 6, 0x8a9096); K.box(-0.03, y, 0, 0.04, h, w + 0.04, 0xb8bcc0, 0, 0, '');
+    K.sign([[0.0, y, w / 2], [0.0, y, -w / 2], [0.0, y + h, -w / 2], [0.0, y + h, w / 2]], end ? K.MARK.pitEnd : K.MARK.pitPlate, 2);
   },
   /* the same in a race, while the director's pit shot is on a car in its stop (the user): that team's garage worked out in its car's colours (the
      player's with its board), one group a team, built once and kept (the review, 2026-12-10: six kept and the oldest thrown away, so a long race built

@@ -165,7 +165,7 @@ const ACTION = {
       const H = v.heat || (v.heat = [0, 0, 0, 0]), pw = c.brk && c.mode !== 'free' ? -Math.min(c.ax, 0) * c.v / 1800 * dt : 0, cool = Math.exp(-dt / 3.2); for (let k = 0; k < 4; k++) H[k] = Math.min(1.4, H[k] * cool + pw * (k < 2 ? 1 : 0.62));
       this.gearbox(R, v, c, dt);
     });
-    CARS.bits = R.deb; this.fx(dt); this.lamps(); CREW.update(dt); MARSH.update(dt); this.beacon(); this.five.value = R.lights;
+    CARS.bits = R.deb; this.fx(dt); this.lamps(); CREW.update(dt); MARSH.update(dt); TVCAM.update(dt); WHEEL.update(dt); this.beacon(); this.five.value = R.lights;
   },
   /* the gear and the revs (`v.gear` 0 neutral … GEAR.n, `v.rpm` 0 … 1 of the limit), for the eye and the ear only: up at the limiter, down while
      braking as soon as the gear below is under 90 % of its limit (a blip of the throttle; `v.down` for a pop from the pipes) or as the revs fall

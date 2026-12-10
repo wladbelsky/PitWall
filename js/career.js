@@ -11,10 +11,13 @@ const LICENCE = [
   { name: 'PRO', mins: [720], rep: 1100, fee: 600000 },
   { name: 'ELITE', mins: [1440], rep: 2400, fee: 1500000 }
 ];
-const PURSE = { base: 18000, mins: 30, pow: 0.85, fee: 0.03, start: 0.012, share: [0.22, 0.16, 0.12, 0.1, 0.08, 0.07, 0.06, 0.05, 0.04, 0.03] };   // a car's entry fee: fee × the purse; start: what a car that finishes gets, whatever its place
+const PURSE = { base: 18000, mins: 30, pow: 1, fee: 0.03, start: 0.012, share: [0.22, 0.16, 0.12, 0.1, 0.08, 0.07, 0.06, 0.05, 0.04, 0.03] };   // a car's entry fee: fee × the purse; start: what a car that finishes gets, whatever its place
 const REP = { car: 8, win: 6, podium: 3, cut: 0.75, loss: 0.5 };   // a car's place: +car first … nothing at `cut` of the field … −loss·car last, or out
 const TEAM0 = { money: 60000, offers: 3 };   // the people: js/people.js
-const SPONSOR = { per: 1500, rep: 14, bonus: 0.8, goal: { both: 0.6, top: 1.3, win: 2.5 } };   // money a race, and how it grows with reputation; the bonus: × what the races pay
+const SPONSOR = { per: 1500, rep: 14, len: 0.6, bonus: 0.8, goal: { both: 0.6, top: 1.3, win: 2.5 } };   // money a race, and how it grows with reputation; len: a race longer than PURSE.mins pays (its length / PURSE.mins)^len of it; the bonus: × what the races pay
+/* the money by a race's length (the user, 2026-12-10: a 6-hour race cost a team of good drivers $39k — the wages are by the hour, the sponsors paid by the
+   race and the purse grew as the length^0.85): the purse as long as the race, a sponsor's money ×(length / 30 min)^0.6 past 30 minutes, the sprints as
+   they were — no length costs money now (60 days of the team manager: races that lost money 10–13 → none; licences on the same days) */
 const PADDOCK_T = 90;   // seconds the paddock waits for the player before the team manager picks
 const CAREER = {
   /* a team that has just begun */
@@ -62,9 +65,9 @@ const CAREER = {
   settle(t, ev, res) {
     const out = { prize: 0, rep: 0, pay: 0, wages: 0, bonus: [], ended: [], best: Math.min(...res.map(c => c.done ? c.pos : 99)), res: res.map(c => c.done ? c.pos : 0) }, k = Math.sqrt(ev.mins / PURSE.mins) * (0.6 + ev.str);
     for (const c of res) { if (c.done) out.prize += this.paid(ev, c.pos); out.rep += Math.round(this.repOf(ev, c) * k); }
-    GARAGE.names(t); const main = t.main;   // the name on the doors (the one that pays most) is paid for them
+    GARAGE.names(t);   // the name on the doors (the one that pays most) is paid for them
     for (const s of t.sponsors) {
-      out.pay += Math.round(s.per * (s.name === main ? PAINT.main : 1)); s.left--; if (!s.got && this.met(s.goal, res)) { s.have++; if (s.have >= s.goal.need) { s.got = true; out.bonus.push({ name: s.name, sum: s.bonus }); out.rep += 3; } }
+      out.pay += this.pays(t, s, ev.mins); s.left--; if (!s.got && this.met(s.goal, res)) { s.have++; if (s.have >= s.goal.need) { s.got = true; out.bonus.push({ name: s.name, sum: s.bonus }); out.rep += 3; } }
       if (s.left <= 0) out.ended.push(s.name);
     }
     t.sponsors = t.sponsors.filter(s => s.left > 0); out.wages = PEOPLE.after(t, ev); t.slots = PEOPLE.slots(t); const all = out.prize + out.pay + out.bonus.reduce((a, b) => a + b.sum, 0) - out.wages;
@@ -76,6 +79,9 @@ const CAREER = {
      one first and one last: less than the first alone */
   repOf(ev, c) { const f = c.done ? (c.pos - 1) / Math.max(1, ev.n - 1) : 1, v = f <= REP.cut ? 1 - f / REP.cut : -REP.loss * (f - REP.cut) / (1 - REP.cut); return v * REP.car + (c.done ? c.pos === 1 ? REP.win : c.pos <= 3 ? REP.podium : 0 : 0); },
   signed: v => (v < 0 ? '−' : '+') + Math.abs(v),   // a change of reputation as it is written: +12, −4 (`sign` signs a sponsor)
+  /* what a sponsor pays for a race of that length; all of them (the paddock's cards) */
+  pays(t, s, mins) { return Math.round(s.per * (s.name === t.main ? PAINT.main : 1) * Math.max(1, mins / PURSE.mins) ** SPONSOR.len); },
+  sponsors(t, mins) { GARAGE.names(t); return t.sponsors.reduce((a, s) => a + this.pays(t, s, mins), 0); },
   paid(ev, pos) { return Math.round(ev.purse * ((PURSE.share[pos - 1] || 0) + PURSE.start) / 10) * 10; },
   met(g, res) { const ok = res.filter(c => c.done); return g.k === 'top' ? ok.some(c => c.pos <= g.pos) : g.k === 'both' ? ok.length === res.length : g.k === 'win' ? ok.some(c => c.pos === 1) : false; },
   /* the results of a race the screen never showed (time away, more than the race in progress): by the drivers' ratings and luck */

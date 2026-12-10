@@ -199,7 +199,7 @@ const RACE = {
   },
   lapped(R, c, was) {
     SIM.use(R, c, c.p - was, this.dt); if (SIM.crossed(R.T, was, c.p, R.T.pit.a0 - 300)) c.call = SIM.plan(R, c); this.dare(R, c); const e = c.err; if (e && e.k === 'esc' && this.ahead(R.T, R.T.esc[e.e].i0, c.k) < 6) { this.escape(R, c, e.e); return; } if (e && (e.k === 'spin' || e.k === 'off') && this.ahead(R.T, e.ia, c.k) < 12) this.loose(R, c, e.k === 'off' ? -e.out * 0.25 : -e.out * lerp(1.5, 3.2, e.q), e.k);
-    const n = Math.floor(c.p / R.T.L), m = Math.floor(was / R.T.L); if (n > m && !c.sc) { c.lap = Math.max(c.lap, n); if (n > 1) { c.last = R.t - c.lapT; if (!c.best || c.last < c.best) c.best = c.last; } c.lapT = R.t; if (R.flag === 'end' && !c.done) { c.done = true; c.endT = R.t; } else if (!c.done && R.t > R.go + R.len && (c === R.first || R.win >= 0)) { if (R.win < 0) { R.win = c.i; R.endT = R.t; R.flag = 'end'; this.say(R, 'end', c); } c.done = true; c.endT = R.t; } }
+    const n = Math.floor(c.p / R.T.L), m = Math.floor(was / R.T.L); if (n > m && !c.sc) { c.lap = Math.max(c.lap, n); if (n > 1 && c.lapT != null) { c.last = R.t - c.lapT; if (!c.best || c.last < c.best) c.best = c.last; } c.lapT = R.t; if (R.flag === 'end' && !c.done) { c.done = true; c.endT = R.t; } else if (!c.done && R.t > R.go + R.len && (c === R.first || R.win >= 0)) { if (R.win < 0) { R.win = c.i; R.endT = R.t; R.flag = 'end'; this.say(R, 'end', c); } c.done = true; c.endT = R.t; } }
   },
 
   /* ---- sliding: a free body in the world ---- */

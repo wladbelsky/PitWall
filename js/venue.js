@@ -8,7 +8,7 @@ const STAND = { tread: 0.82, rise: 0.44, front: 1.5, back: 2.2 };
 Object.assign(MAP, {
   stands: [], walls: [], posts: [], spans: [], screens: [], marks: [], parks: [], wallRoom: null,
   venue(T, p) {
-    const rng = mulberry32(p.seed ^ 0x57a4d); this.wallRoom = Float32Array.from(this.room); this.stands = []; this.parks = []; this.pitPad(T); this.screens = []; this.spans = []; if (!p.base) this.seats(T, mulberry32(p.seed ^ 0x5ea75)); this.trace(T); if (!p.base) this.bridges(T, rng); this.posted(T, rng); if (!p.base) this.boards(T, rng); this.hq = []; if (p.base) this.plots(T, p);   // the team's base: its buildings instead of stands
+    const rng = mulberry32(p.seed ^ 0x57a4d); this.wallRoom = Float32Array.from(this.room); this.stands = []; this.parks = []; this.pitPad(T); this.screens = []; this.spans = []; if (!p.base) this.seats(T, mulberry32(p.seed ^ 0x5ea75)); this.trace(T); if (!p.base) this.bridges(T, rng); this.posted(T, rng); if (!p.base) this.boards(T, rng); this.cams = []; if (!p.base) this.cameras(T); this.hq = []; if (p.base) this.plots(T, p);   // the team's base: its buildings instead of stands
   },
   si: (T, s) => ((Math.round(s / T.ds) % T.N) + T.N) % T.N,
   run: (T, i, sg) => sg > 0 ? T.runR[i] : T.runL[i],
@@ -116,6 +116,36 @@ Object.assign(MAP, {
        on a pole by the barrier and nobody. A circuit is more modern or older (more panels, or more flags), from a stream of its own */
     const r = mulberry32(T.seed ^ 0x5017), m = r(); for (const q of this.posts) { const u = r(); q.kind = u < 0.35 * m ? 2 : u < 0.35 * m + 0.35 * (1 - m) ? 1 : 0; }
   },
+  /* the broadcast's camera stands (the user, 2026-12-10): where the director's posts shoot from (CAMS.build takes them) — every ~150 m, on the outside of
+     a bend (by the pits the far side), behind the barrier: a scaffold tower, its deck a man's height under the camera, or over a corner where the barrier is
+     near a long crane whose boom hangs the camera over the road. The camera's height is the director's own draw (0xca35, as it always was);
+     the kind and the place from a stream of their own. Where nothing can stand (a stand, a building, water, a post, a board, a bridge) the camera is in
+     the air before the barrier as before. kind: 0 a tower, 2 a long crane over a corner (1, a small one, is not by the track), -1 none; cx cy cz the camera */
+  cameras(T) {
+    const { N, ds } = T, P = T.pit, st = Math.round(N / Math.round(T.L / 150)), r = mulberry32(T.seed ^ 0xca35), rc = mulberry32(T.seed ^ 0xca3e);
+    const busy = (x, z) => this.sample(this.room, x, z) > -2.4 || this.wet(x, z, 0.6) || this.onEsc(T, x, z) || this.posts.some(q => Math.hypot(q.x - x, q.z - z) < 9) || this.marks.some(q => Math.hypot(q.x - x, q.z - z) < 5) || this.screens.some(q => Math.hypot(q.x - x, q.z - z) < 12) || this.cams.some(q => q.kind >= 0 && Math.hypot(q.x - x, q.z - z) < 12);
+    for (let i = 0, n = 0; i < N - st / 2; i += st, n++) {
+      let k = 0; for (let t = -8; t < 30; t++) k += T.k[(i + t + N) % N]; const s = i > N / 2 ? (i - N) * ds : i * ds; let sg = Math.abs(k * ds) > 0.25 ? -Math.sign(k) : n % 2 ? 1 : -1; if (s > P.a0 - 50 && s < P.a1 + 50) sg = -P.side;
+      const hy = lerp(2.6, 6.5, r() ** 1.5), u = rc(), w0 = this.wallBy(T, i, sg), h = T.w[i] / 2, wd = w0 ? Math.hypot(w0[0] - T.x[i], w0[1] - T.z[i]) : 1e9, o = sg * Math.min(wd - 0.5, h + 24);
+      const q = { i, s: i * ds, sg, kind: -1, cx: T.x[i] - T.tz[i] * o, cz: T.z[i] + T.tx[i] * o, cy: 0 }; q.cy = Math.max(this.sample(this.h, q.cx, q.cz), T.y[i] - 1) + hy; this.cams.push(q);
+      if (!w0 || wd - h > 45) continue;
+      for (const d of [0, 5, -5, 10, -10]) {
+        const j = (i + d + N) % N, w = this.wallBy(T, j, sg); if (!w || this.spans.some(b => Math.abs(((b.i - j + N * 1.5) % N) - N / 2) * ds < 25)) continue; const [wx, wz, nx, nz] = w, run = Math.hypot(wx - T.x[j], wz - T.z[j]) - T.w[j] / 2, net = this.fenceAt(wx, wz);
+        // a long crane over a corner (the user, 2026-12-10: where the barrier is near enough): its camera over the road's middle at the bend's outside, the
+        // base 3–9 m behind the barrier, so the run-off under ~7 m; half of those, two a circuit at the most
+        const LL = 17, LP = 0.26, bl = LL * Math.cos(LP) - run - T.w[j] / 2, bend = T.corners.some(c0 => Math.abs(((c0.ia - j + N * 1.5) % N) - N / 2) * ds < 45 && -Math.sign(c0.ang) === sg);
+        const long = bend && bl >= 3 && bl <= 9 && u < 0.5 && this.cams.filter(c => c.kind === 2).length < 2;
+        // no small crane by the track (the user, 2026-12-10: those stand in the pit lane, on the grid; by the track towers, over a corner the long one)
+        const b = long ? bl : 2.6, x = wx - nx * b, z = wz - nz * b, tx = -nz, tz = nx;
+        if ([[0, 0], [0.9, 0.9], [0.9, -0.9], [-0.9, 0.9], [-0.9, -0.9]].concat(long ? [[1.5, 1.5], [1.5, -1.5], [-4.6, 0], [-4.6, 1.6], [-4.6, -1.6], [-2.5, 0]] : []).some(([a, c]) => busy(x + nx * a + tx * c, z + nz * a + tz * c))) continue;
+        const g = this.sample(this.h, x, z); let cy = Math.max(g, T.y[j] - 1) + hy; if (net) cy = Math.max(cy, g + 5.3);
+        Object.assign(q, { kind: long ? 2 : 0, x, z, g, a: Math.atan2(nz, nx) });
+        if (long) Object.assign(q, { hc: 5, p: LP, cx: x + nx * LL * Math.cos(LP), cz: z + nz * LL * Math.cos(LP), cy: g + 5 + LL * Math.sin(LP) - 0.5 });
+        if (q.kind === 0) { const deck = Math.max(1, cy - 1.55 - g); Object.assign(q, { deck, canopy: rc() < 0.5, cx: x + nx * 0.3, cz: z + nz * 0.3, cy: g + deck + 1.55 }); }
+        this.take(wx - nx * 0.6, wz - nz * 0.6, tx, tz, -nx, -nz, long ? 5 : 2.6, long ? b + 5 : 3, g, false); break;
+      }
+    }
+  },
   /* within an escape road's asphalt (and a metre and a half by it) */
   onEsc(T, x, z) { for (const E of T.esc || []) for (let q = 0; q < E.x.length; q++) if (Math.hypot(E.x[q] - x, E.z[q] - z) < E.w / 2 + 1.5) return true; return false; },
   /* countdown boards before the braking zones */
@@ -125,9 +155,14 @@ Object.assign(MAP, {
       // one set a braking zone: the corners after the first of a run of them find the same one (the user, 2026-12-10, seed 55480: four sets at one place,
       // a hung board over a standing one, two standing in each other)
       if (used.some(j => Math.abs(((i0 - j) % N + N + N / 2) % N - N / 2) * ds < 20)) continue; used.push(i0);
+      // on the straight before it only (the user, 2026-12-10: in a run of corners, one way above all, the boards came one after another, comically): a
+      // board stands 25 m past the end of the corner before (over 24°: a kink does not count) or not at all, and a corner with fewer than two has none
+      const fwd = (a, q) => ((q - a) % N + N) % N, prev = T.corners.filter(o => o !== c && Math.abs(o.ang) > 0.42).sort((p, o) => fwd(p.i1 % N, c.ia) - fwd(o.i1 % N, c.ia))[0], pe = prev ? prev.i1 % N : -1;
+      const onStraight = i => pe < 0 || fwd(pe, i) * ds >= 25 && fwd(pe, i) < fwd(pe, c.ia);
+      if ([200, 150, 100, 50].filter(m => (m !== 200 || c.va >= 62) && onStraight(((i0 + Math.round((60 - m) / ds)) % N + N) % N)).length < 2) continue;
       // each board's place: where one would stand, the barrier (b), a fence on it, a stand behind it, where one would hang and on how long an arm
       const P = []; for (const m of [200, 150, 100, 50]) {
-        const i = ((i0 + Math.round((60 - m) / ds)) % N + N) % N; if (m === 200 && c.va < 62) continue; const at = q => [T.x[i] - T.tz[i] * sg * q, T.z[i] + T.tx[i] * sg * q], h = T.w[i] / 2, run = this.run(T, i, sg), q0 = h + Math.min(4.6, run - 1);
+        const i = ((i0 + Math.round((60 - m) / ds)) % N + N) % N; if (m === 200 && c.va < 62 || !onStraight(i)) continue; const at = q => [T.x[i] - T.tz[i] * sg * q, T.z[i] + T.tx[i] * sg * q], h = T.w[i] / 2, run = this.run(T, i, sg), q0 = h + Math.min(4.6, run - 1);
         let w = h; while (w < h + 40 && this.sample(this.wallRoom, ...at(w)) > -WALL_OUT) w += 0.5; const qs = Math.max(h - 0.8, Math.min(h + (T.kerbW ? T.kerbW[sg > 0 ? 1 : 0][i] : 0) + 1, w - 1));
         P.push({ m, i, at, h, run, q0, w, qs, L: w + 0.9 - qs, fence: this.fenceAt(...at(w)), stand: this.standBehind(...at(w + 0.9)), esc: this.onEsc(T, ...at(q0)) });
       }
@@ -153,6 +188,28 @@ Object.assign(MAP, {
   /* a grandstand there, or within 2.5 m before its front */
   standBehind(x, z) { return this.stands.some(S => { const dx = x - S.x, dz = z - S.z; return Math.abs(dx * S.ux + dz * S.uz) - S.L / 2 < 1.5 && dx * S.vx + dz * S.vz > -2.5 && dx * S.vx + dz * S.vz < S.D; }); },
 
+  /* a big wheel in a fan zone (the user, 2026-12-10): behind one of the stands nearest the line, on level open ground clear of the woods, its face to the
+     track (the axle along the stand's depth) — a landmark seen from far, lit at night. On about half the circuits (a stream of its own), never at the base.
+     x z y: the foot of its middle; R the rim, h the hub, n gondolas */
+  fair(T, p) {
+    this.wheel = null; if (p.base || !this.stands.length) return; const r = mulberry32(p.seed ^ 0xf3e1); if (r() > 0.55) return;
+    const near = this.stands.slice().sort((a, b) => Math.abs(this.sAt(T, a.i)) - Math.abs(this.sAt(T, b.i))), L = 36, D = 22;
+    for (let t = 0; t < 400; t++) {
+      const S = near[Math.floor(r() * Math.min(3, near.length))], q = S.D + lerp(25, 110, r()), u = (r() - 0.5) * 160, x = S.x + S.vx * q + S.ux * u, z = S.z + S.vz * q + S.uz * u, g = this.clearFor(x, z, S.ux, S.uz, S.vx, S.vz, L, D, 4);
+      if (!g || g.hi - g.lo > 4) continue; let f = 0, n = 0; for (let a = -L / 2; a <= L / 2; a += 6) for (let b = 0; b <= D; b += 6) { f += this.sample(this.forest, x + S.ux * a + S.vx * b, z + S.uz * a + S.vz * b); n++; } if (f / n > 0.1) continue;
+      this.take(x, z, S.ux, S.uz, S.vx, S.vz, L, D, g.y); this.wheel = { x: x + S.vx * D / 2, z: z + S.vz * D / 2, y: g.y, ux: S.ux, uz: S.uz, vx: S.vx, vz: S.vz, R: 24, h: 28.5, n: 24, hue: Math.floor(r() * 4) }; return;
+    }
+  },
+  /* the fans' campsites (the user, 2026-12-10): in a race of 6 h and more (o.camp), two to four fields along the lap 12–45 m past the run-off,
+     their slope under 5 m, mostly out of the woods (a clearing now and then); never in a city nor at the base. A stream of their own */
+  camping(T, p, o) {
+    this.camps = []; if (!o.camp || this.B.city || p.base) return; const r = mulberry32(p.seed ^ 0xc3a9), want = 2 + Math.floor(r() * 3);
+    for (let t = 0; t < 600 && this.camps.length < want; t++) {
+      const i = Math.floor(r() * T.N), sg = r() < 0.5 ? -1 : 1, L = lerp(60, 120, r()), D = lerp(34, 56, r()), ux = T.tx[i], uz = T.tz[i], vx = -uz * sg, vz = ux * sg, q = T.w[i] / 2 + this.run(T, i, sg) + lerp(12, 45, r()), x = T.x[i] + vx * q, z = T.z[i] + vz * q, g = this.clearFor(x, z, ux, uz, vx, vz, L, D, 8);
+      if (!g || g.hi - g.lo > 5) continue; let f = 0, n = 0; for (let a = -L / 2; a <= L / 2; a += 10) for (let b = 0; b <= D; b += 8) { f += this.sample(this.forest, x + ux * a + vx * b, z + uz * a + vz * b); n++; } if (f / n > 0.3) continue;
+      this.take(x, z, ux, uz, vx, vz, L, D, 0, false); this.camps.push({ x, z, ux, uz, vx, vz, L, D, full: lerp(0.7, 0.95, r()) });
+    }
+  },
   /* where the visitors leave their cars and pitch their tents: level open ground not far from the stands (after the woods are known) */
   parking(T, p) {
     if (this.B.city || p.base) return; const rng = mulberry32(p.seed ^ 0xca25), want = 2 + Math.floor(rng() * 3), H = this.half;

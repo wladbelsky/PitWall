@@ -60,7 +60,8 @@ const MAP = {
   },
   /* the height of the asphalt o m to the right of sample i */
   road: (T, i, o) => { const r = T.w[i] / 2 + 2 + (T.steep ? Math.abs(T.steep[i]) * 25 : 0); return T.y[i] - T.bank[i] * clamp(o, -r, r) - Math.abs(o) * 0.006; },   // past a steeply banked corner's edge the land goes on in its plane (its paint lies flat on it: a crease beside the edge showed through as teeth)
-  build(T, p) {
+  /* o: what the event adds to the land — camp: the fans' campsites of a long race */
+  build(T, p, o = {}) {
     this.seed = p.seed; this.seat(T, p);
     const V = this.v, M = V * V, { N, ds } = T, H = this.half, h = this.h = new Float32Array(M);
     // the soft part: how far the track's heights are from the land's, spread wide on a coarse grid
@@ -105,7 +106,7 @@ const MAP = {
       h[k] = lerp(h[k], y, e < 2.5 ? 1 : smoothstep(-fall, 0, room[k])); E[k] = Math.min(60, e);
       trap[k] = Math.max(-6, Math.min(e - 4.5, gO[k] + 2.6)); tar[k] = Math.max(-6, Math.min(e + 2, gO[k] > tO[k] ? -6 : tO[k]));
     }
-    this.venue(T, p); this.relief(); this.masks(p); this.parking(T, p); this.city = null; this.cd = null; this.piers = this.boats = this.mole = []; this.blocks = this.farBlocks = new Float32Array(0);
+    this.venue(T, p); this.relief(); this.masks(p); this.fair(T, p); this.camping(T, p, o); this.parking(T, p); this.city = null; this.cd = null; this.piers = this.boats = this.mole = []; this.blocks = this.farBlocks = new Float32Array(0);
     if (this.B.city) this.plan(T, p); else { this.settle(T, p, this.B); this.clearings(); this.fields(p, this.B); }
     this.plant(p);
   },

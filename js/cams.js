@@ -15,19 +15,23 @@ const CAMS = {
      the shot is about stays as wide in the picture), not a sliver of it (the user's telephone) */
   wide(f) { const a = camera.aspect; return a >= 1.3 ? f : Math.max(f, Math.min(72, 2 * Math.atan(Math.tan(f / 2 * DEG) * Math.min(2.2, (1.3 / a) ** 0.7)) / DEG)); },
   build(T) {
+    // the camera stands (MAP.cams, the user, 2026-12-10): a post is a tower's camera or a crane's (TVCAM moves it with the boom); else the old place in the air
+    if (MAP.cams && MAP.cams.length) { this.posts = MAP.cams.map(c => ({ i: c.i, s: c.s, x: c.cx, y: c.cy, z: c.cz, stand: c.kind >= 0 ? c : null })); return; }
     const { N, ds } = T, Q = T.race, P = T.pit, st = Math.round(N / Math.round(T.L / 150)), r = mulberry32(T.seed ^ 0xca35); this.posts = []; for (let i = 0, n = 0; i < N - st / 2; i += st, n++) {
       let k = 0; for (let t = -8; t < 30; t++) k += T.k[(i + t + N) % N]; const s = i > N / 2 ? (i - N) * ds : i * ds; let sg = Math.abs(k * ds) > 0.25 ? -Math.sign(k) : n % 2 ? 1 : -1; if (s > P.a0 - 50 && s < P.a1 + 50) sg = -P.side;
       const h = T.w[i] / 2, o = sg * Math.min(Q.wall[sg > 0 ? 1 : 0][i] - 0.5, h + 24), x = T.x[i] - T.tz[i] * o, z = T.z[i] + T.tx[i] * o; this.posts.push({ i, s: i * ds, x, z, y: Math.max(groundH(x, z), T.y[i] - 1) + lerp(2.6, 6.5, r() ** 1.5) });
     }
   },
   /* nothing of the land between two points, no barrier (the view runs along the road), no screen */
+  // a stand's camera is behind the barrier and over it: its first metres are not the barrier's
   clear(a, x, y, z) {
-    const D = Math.hypot(x - a.x, z - a.z), n = Math.ceil(D / 3); for (let k = 1; k < n; k++) { const t = k / n, X = lerp(a.x, x, t), Z = lerp(a.z, z, t); if (groundH(X, Z) > lerp(a.y, y, t) - 0.3 || MAP.sample(MAP.wallRoom, X, Z) < -1.12) return false; }
+    const D = Math.hypot(x - a.x, z - a.z), n = Math.ceil(D / 3), near = a.stand ? 5 : 0; for (let k = 1; k < n; k++) { const t = k / n, X = lerp(a.x, x, t), Z = lerp(a.z, z, t); if (groundH(X, Z) > lerp(a.y, y, t) - 0.3 || t * D > near && MAP.sample(MAP.wallRoom, X, Z) < -1.12) return false; }
     const ux = (x - a.x) / D, uz = (z - a.z) / D; return !MAP.screens.some(q => { const dx = q.x - a.x, dz = q.z - a.z, f = dx * ux + dz * uz; return f > -3 && f < D && Math.abs(dz * ux - dx * uz) < q.w / 2 + 2; });
   },
-  /* what a car is worth looking at */
+  /* what a car is worth looking at; the helicopter's shot is a story by itself (~25 s: a story of 16–30 s outlived it, and it came back to the same car
+     shot after shot), so there the car just followed counts less, always */
   worth(v, n) {
-    const c = v.c, R = ACTION.R; if (v.gone || c.mode === 'out' || c.sc && !this.scSeen(R, c) || this.only && !c.mine) return -9; const T = this.story, on = T && R.t < T.until; let q = this.rng() * 1.3 + (26 - c.pos) * 0.035 + (c.mine ? 1.3 : 0) + (c.sc ? 1.2 : 0) + (on && T.i === c.i ? 3 : !on && n === this.last ? -1 : 0) + (MOMENTS.hot(R).get(c.i) || 0) * 1.2; if (c.err && c.err.k === 'spin' || c.mode === 'free') q += 7; if (c.mode === 'esc' || c.err && c.err.k === 'esc') q += 4; if (c.err) q += 1; if (c.att >= 0) q += 2; if (c.mode === 'pit') q += c.pit === 1 && c.stop < c.hold - 5 ? (c.mine ? 3 : 0.8) : -3;
+    const c = v.c, R = ACTION.R; if (v.gone || c.mode === 'out' || c.sc && !this.scSeen(R, c) || this.only && !c.mine) return -9; const T = this.story, heli = CFG.cam === 'heli', on = T && R.t < T.until && !heli; let q = this.rng() * 1.3 + (26 - c.pos) * 0.035 + (c.mine ? 1.3 : 0) + (c.sc ? 1.2 : 0) + (on && T.i === c.i ? 3 : !on && n === this.last ? (heli ? -1.5 : -1) : 0) + (MOMENTS.hot(R).get(c.i) || 0) * 1.2; if (c.err && c.err.k === 'spin' || c.mode === 'free') q += 7; if (c.mode === 'esc' || c.err && c.err.k === 'esc') q += 4; if (c.err) q += 1; if (c.att >= 0) q += 2; if (c.mode === 'pit') q += c.pit === 1 && c.stop < c.hold - 5 ? (c.mine ? 3 : 0.8) : -3;
     const S = this.shot; if (CFG.cam === 'heli' && S && S.v && S.v !== v) q -= Math.hypot(v.x - S.v.x, v.z - S.v.z) / 500;   // the helicopter flies to the next car: one near is likelier
     if (c.mode === 'race' && R.t > R.go + 5) for (const e of R.cars) if (e !== c && e.mode === 'race') { const g = RACE.apart(R.T, c.s, e.s); if (g > 0 && g < 24) { q += 1.4 - g * 0.03; break; } } return q;
   },

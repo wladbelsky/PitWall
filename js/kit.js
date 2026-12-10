@@ -40,8 +40,10 @@ const KIT = {
   },
   /* a company's board, or one of the small signs (KIT.MARK); P: bottom left, bottom right, top right, top left as it is read */
   // crop: a share of a small cell left out each side (a digit drawn bigger)
-  sign(P, cell, small, crop = 0) { const w = small === 2 ? 2 : 1, [a, b, c, d] = small ? [(cell % 16) / 16, 1 - (13 + (cell >> 4)) / 16, (cell % 16 + w) / 16, 1 - (12 + (cell >> 4)) / 16] : this.board(cell), e = 0.002 + crop / 16; this.face(P, 0xffffff, KIND.sign, [[a + e, b + e], [c - e, b + e], [c - e, d - e], [a + e, d - e]]); },
-  MARK: { no: n => n - 1, 200: 32, 150: 33, 100: 34, 50: 35, right: 36, left: 37, check: 38, P: 39, SC: 40,
+  sign(P, cell, small, crop = 0) { const w = small === 2 ? 2 : 1, R = this.row(cell), [a, b, c, d] = small ? [(cell % 16) / 16, 1 - (R + 1) / 16, (cell % 16 + w) / 16, 1 - R / 16] : this.board(cell), e = 0.002 + crop / 16; this.face(P, 0xffffff, KIND.sign, [[a + e, b + e], [c - e, b + e], [c - e, d - e], [a + e, d - e]]); },
+  // a small cell's row in the atlas (of 16): 0–63 the last four rows, 64–127 the four over them (the pit lane's signs; the boards end at row 8)
+  row: k => k < 64 ? 12 + (k >> 4) : 8 + ((k - 64) >> 4),
+  MARK: { pitPlate: 64, pitEnd: 66, pitDisc: 68, pitDiscEnd: 69, no: n => n - 1, 200: 32, 150: 33, 100: 34, 50: 35, right: 36, left: 37, check: 38, P: 39, SC: 40,
     // a countdown board of a circuit's kind (st: 1 white with black digits; st >> 1 the shape — 0 square, 1 wide on posts, 2 wide on the ground — a wide
     // one two cells, 2 : 1): black square 32–35, white square 41–44, black wide 48–55, white wide 56–63
     at: (m, st) => { const i = [200, 150, 100, 50].indexOf(m); return st & 6 ? 48 + (st & 1) * 8 + 2 * i : st & 1 ? 41 + i : 32 + i; },
@@ -60,13 +62,18 @@ const KIT = {
     if (this.tex) return this.tex; const S = 2048, c = document.createElement('canvas'), g = c.getContext('2d'), css = LOGO.css; c.width = c.height = S; const F = LOGO.FACE;
     BRANDS.forEach((b, i) => { const w = S / 3, h = S / 24, x = (i % 3) * w, y = Math.floor(i / 3) * h; g.fillStyle = css(b.bg); g.fillRect(x, y, w, h); g.save(); g.translate(x + w / 2, y + h / 2); LOGO.draw(g, i, w * 0.86, h * 0.74); g.restore(); });
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    const cell = (k, f) => { g.save(); g.translate((k % 16) * 128, 1536 + (k >> 4) * 128); f(); g.restore(); }, text = (t, bg, fg, s) => { g.fillStyle = bg; g.fillRect(0, 0, 128, 128); g.fillStyle = fg; g.font = F[0].replace('%', s); g.fillText(t, 64, 70); };
+    const cell = (k, f) => { g.save(); g.translate((k % 16) * 128, this.row(k) * 128); f(); g.restore(); }, text = (t, bg, fg, s) => { g.fillStyle = bg; g.fillRect(0, 0, 128, 128); g.fillStyle = fg; g.font = F[0].replace('%', s); g.fillText(t, 64, 70); };
     for (let n = 1; n <= 30; n++) cell(n - 1, () => text(n, '#f4f6f8', '#14161a', n > 9 ? 76 : 92)); for (const [n, s] of [[200, 54], [150, 54], [100, 54], [50, 72]]) cell(this.MARK[n], () => text(n, '#14161a', '#f4f6f8', s));
     cell(30, () => text(0, '#f4f6f8', '#14161a', 92)); for (const d of [0, 1, 2, 5]) cell(this.MARK.digit(d, false), () => text(d, '#14161a', '#f4f6f8', 92));   // the upright boards' digits
     const rim = (w, c) => { g.strokeStyle = c; g.lineWidth = 6; g.strokeRect(5, 5, w - 10, 118); };   // the white countdown boards edged in black; the wide ones two cells
     [200, 150, 100, 50].forEach((n, i) => { cell(this.MARK.at(n, 1), () => { text(n, '#f4f6f8', '#14161a', n === 50 ? 72 : 54); rim(128, '#14161a'); }); for (const st of [2, 3]) cell(this.MARK.at(n, st), () => { const [bg, fg] = st & 1 ? ['#f4f6f8', '#14161a'] : ['#14161a', '#f4f6f8']; g.fillStyle = bg; g.fillRect(0, 0, 256, 128); g.fillStyle = fg; g.font = F[0].replace('%', 92); g.fillText(n, 128, 72); if (st & 1) rim(256, fg); }); });
     for (const [k, d] of [[36, 1], [37, -1]]) cell(k, () => { g.fillStyle = '#c8201c'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#fff'; g.lineWidth = 26; g.beginPath(); for (const o of [-26, 26]) { g.moveTo(64 - d * 22 + o, 10); g.lineTo(64 + d * 22 + o, 64); g.lineTo(64 - d * 22 + o, 118); } g.stroke(); });
     cell(38, () => { for (let i = 0; i < 64; i++) { g.fillStyle = (i + (i >> 3)) % 2 ? '#14161a' : '#f4f6f8'; g.fillRect((i % 8) * 16, (i >> 3) * 16, 16, 16); } }); cell(39, () => text('P', '#1f5fb8', '#fff', 92)); cell(40, () => { text('SC', '#f4f6f8', '#14161a', 74); g.strokeStyle = '#14161a'; g.lineWidth = 7; g.strokeRect(8, 8, 112, 112); });   // the safety car's board (MARSH)
+    // the pit lane's speed limit (PITS.signs): a round sign (60 in a red ring; its end, grey with three bars) and a plate of two cells, the sign and its words
+    const disc = (x, end) => { g.fillStyle = end ? '#f4f6f8' : '#c8201c'; g.beginPath(); g.arc(x, 64, 60, 0, TAU); g.fill(); g.fillStyle = '#f4f6f8'; g.beginPath(); g.arc(x, 64, end ? 56 : 45, 0, TAU); g.fill(); if (end) { g.strokeStyle = '#a4a9ae'; g.lineWidth = 3; g.beginPath(); g.arc(x, 64, 56, 0, TAU); g.stroke(); }
+      g.fillStyle = end ? '#9ba0a6' : '#14161a'; g.font = F[0].replace('%', 58); g.fillText('60', x, 70); if (end) { g.strokeStyle = '#2a2d31'; g.lineWidth = 7; for (const o of [-16, 0, 16]) { g.beginPath(); g.moveTo(x - 34 + o, 98 + o * 0); g.lineTo(x + 34 + o, 30); g.stroke(); } } };
+    cell(this.MARK.pitDisc, () => { g.fillStyle = '#f4f6f8'; g.fillRect(0, 0, 128, 128); disc(64, false); }); cell(this.MARK.pitDiscEnd, () => { g.fillStyle = '#f4f6f8'; g.fillRect(0, 0, 128, 128); disc(64, true); });
+    for (const [k, end] of [[this.MARK.pitPlate, false], [this.MARK.pitEnd, true]]) cell(k, () => { g.fillStyle = '#f4f6f8'; g.fillRect(0, 0, 256, 128); g.strokeStyle = '#14161a'; g.lineWidth = 6; g.strokeRect(4, 4, 248, 120); g.save(); g.translate(64, 64); g.scale(0.82, 0.82); g.translate(-64, -64); disc(64, end); g.restore(); g.fillStyle = '#14161a'; g.font = F[0].replace('%', 40); if (end) g.fillText('END', 186, 68); else { g.fillText('PIT', 186, 46); g.fillText('LANE', 186, 92); } });
     const t = this.tex = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
   },
   mat() {

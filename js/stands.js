@@ -45,9 +45,10 @@ const STANDS = {
   },
   man() { if (this.g) return this.g; KIT.open(); KIT.at = (u, h, v) => [u, h, v]; this.person(0, 0, 0, 0xffffff, 0xffffff, false); return this.g = KIT.geo(); },
   man2() { if (this.g2) return this.g2; KIT.open(); KIT.at = (u, h, v) => [u, h, v]; const K = KIT, A = [[-0.2, 0.12], [0.2, 0.12], [0.2, -0.12], [-0.2, -0.12]]; for (let i = 0; i < 4; i++) { const p = A[i], q = A[(i + 1) % 4]; K.face([[p[0], 0.1, p[1]], [q[0], 0.1, q[1]], [q[0] * 1.1, 0.58, q[1]], [p[0] * 1.1, 0.58, p[1]]], 0xffffff, KIND.cloth); } const T = [0, 0.96, 0]; for (let i = 0; i < 4; i++) { const p = A[i], q = A[(i + 1) % 4]; K.face([[p[0] * 0.55, 0.6, p[1] * 0.8], [q[0] * 0.55, 0.6, q[1] * 0.8], T], 0xffffff, KIND.room); } return this.g2 = KIT.geo(); },
-  manMat() {
+  /* still: no one jumps (the campsites' people) */
+  manMat(still) {
     const { attribute, vec3, float, step, mix, sin, positionLocal, texture, smoothstep: ss, hash, instanceIndex } = THREE.TSL, K = attribute('kit', 'vec4'), m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide }), coat = step(KIND.cloth - 0.5, K.z).mul(step(K.z, KIND.cloth + 0.5)), skin = step(KIND.room - 0.5, K.z); m.colorNode = attribute('color', 'vec3').mul(mix(vec3(1), attribute('hue', 'vec3'), coat)).mul(mix(vec3(1), attribute('face', 'vec3'), skin));
-    const p = positionLocal, joy = ss(0.6, 0.72, texture(TEX.noise, p.xz.div(260).add(U.T.mul(0.011))).g); m.positionNode = p.add(vec3(0, sin(U.T.mul(7).add(hash(instanceIndex).mul(6.28))).max(0).mul(joy).mul(0.26), 0)); return m;   // here and there they are on their feet
+    const p = positionLocal, joy = ss(0.6, 0.72, texture(TEX.noise, p.xz.div(260).add(U.T.mul(0.011))).g); if (!still) m.positionNode = p.add(vec3(0, sin(U.T.mul(7).add(hash(instanceIndex).mul(6.28))).max(0).mul(joy).mul(0.26), 0)); return m;   // here and there they are on their feet
   },
   crowd(root, S, rng, mat) {
     const n = S.rows, { tread: t, rise: r, front: f } = STAND, at = [], C = new THREE.Color(), hue = [], face = []; for (let k = 0; k < n; k++) for (let i = 0; i * 0.54 < S.L; i++) { const u = (i + 0.5) * 0.54; if (Math.abs(((u / 11) % 1) - 0.5) * 11 < 0.75 || rng() > S.fill) continue; at.push([u - S.L / 2, f + k * r, 1.5 + (k + 0.42) * t]); hue.push(...C.setHex(CLOTHES[Math.floor(rng() * CLOTHES.length)]).toArray()); face.push(...C.setHex(SKIN[Math.floor(rng() * SKIN.length)]).toArray()); }

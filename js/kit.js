@@ -40,7 +40,7 @@ const KIT = {
   },
   /* a company's board, or one of the small signs (KIT.MARK); P: bottom left, bottom right, top right, top left as it is read */
   // crop: a share of a small cell left out each side (a digit drawn bigger)
-  sign(P, cell, small, crop = 0) { const w = small === 2 ? 2 : 1, R = this.row(cell), [a, b, c, d] = small ? [(cell % 16) / 16, 1 - (R + 1) / 16, (cell % 16 + w) / 16, 1 - R / 16] : this.board(cell), e = 0.002 + crop / 16; this.face(P, 0xffffff, KIND.sign, [[a + e, b + e], [c - e, b + e], [c - e, d - e], [a + e, d - e]]); },
+  sign(P, cell, small, crop = 0) { const w = small === 2 ? 2 : 1, R = this.row(cell), [a, b, c, d] = small ? [(cell % 16) / 16, this.cellV(cell)[0], (cell % 16 + w) / 16, this.cellV(cell)[1]] : this.board(cell), e = 0.002 + crop / 16; this.face(P, 0xffffff, KIND.sign, [[a + e, b + e], [c - e, b + e], [c - e, d - e], [a + e, d - e]]); },
   // a small cell's row in the atlas (of 16): 0–63 the last four rows, 64–127 the four over them (the pit lane's signs; the boards end at row 8)
   row: k => k < 64 ? 12 + (k >> 4) : 8 + ((k - 64) >> 4),
   MARK: { pitPlate: 64, pitEnd: 66, pitDisc: 68, pitDiscEnd: 69, no: n => n - 1, 200: 32, 150: 33, 100: 34, 50: 35, right: 36, left: 37, check: 38, P: 39, SC: 40,
@@ -57,12 +57,17 @@ const KIT = {
   see(cam, k) { for (const q of this.list) { const px = k / Math.max(1, q.c.distanceTo(cam) - q.r); if (q.near) q.near.visible = px > q.a; if (q.far) q.far.visible = px <= q.a && px > q.b; } },
 
   /* ---- the boards, all on one picture: the companies three a row (8 : 1, up to 54), then 64 small signs ---- */
-  board: i => { const u = (i % 3) / 3, v = 1 - (Math.floor(i / 3) + 1) / 24; return [u, v, u + 1 / 3, v + 1 / 24]; },   // a company's board on the picture: u0 v0 u1 v1
+  /* the picture is 2048 × AH: the companies' boards on top, three a row, 24 rows (72 companies: the user, 2026-12-10, two of every trade); under them the
+     small cells of 128 px (signs, digits), 16 a row, their rows 8 … 15 (KIT.row) */
+  AH: 3072,
+  board(i) { const u = (i % 3) / 3, y = Math.floor(i / 3) * 2048 / 24; return [u, 1 - (y + 2048 / 24) / this.AH, u + 1 / 3, 1 - y / this.AH]; },   // a company's board on the picture: u0 v0 u1 v1
+  cellY(k) { return 2048 + (this.row(k) - 8) * 128; },   // a small cell's top in pixels; its v bottom and top:
+  cellV(k) { const y = this.cellY(k); return [1 - (y + 128) / this.AH, 1 - y / this.AH]; },
   atlas() {
-    if (this.tex) return this.tex; const S = 2048, c = document.createElement('canvas'), g = c.getContext('2d'), css = LOGO.css; c.width = c.height = S; const F = LOGO.FACE;
+    if (this.tex) return this.tex; const S = 2048, c = document.createElement('canvas'), g = c.getContext('2d'), css = LOGO.css; c.width = S; c.height = this.AH; const F = LOGO.FACE;
     BRANDS.forEach((b, i) => { const w = S / 3, h = S / 24, x = (i % 3) * w, y = Math.floor(i / 3) * h; g.fillStyle = css(b.bg); g.fillRect(x, y, w, h); g.save(); g.translate(x + w / 2, y + h / 2); LOGO.draw(g, i, w * 0.86, h * 0.74); g.restore(); });
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    const cell = (k, f) => { g.save(); g.translate((k % 16) * 128, this.row(k) * 128); f(); g.restore(); }, text = (t, bg, fg, s) => { g.fillStyle = bg; g.fillRect(0, 0, 128, 128); g.fillStyle = fg; g.font = F[0].replace('%', s); g.fillText(t, 64, 70); };
+    const cell = (k, f) => { g.save(); g.translate((k % 16) * 128, this.cellY(k)); f(); g.restore(); }, text = (t, bg, fg, s) => { g.fillStyle = bg; g.fillRect(0, 0, 128, 128); g.fillStyle = fg; g.font = F[0].replace('%', s); g.fillText(t, 64, 70); };
     for (let n = 1; n <= 30; n++) cell(n - 1, () => text(n, '#f4f6f8', '#14161a', n > 9 ? 76 : 92)); for (const [n, s] of [[200, 54], [150, 54], [100, 54], [50, 72]]) cell(this.MARK[n], () => text(n, '#14161a', '#f4f6f8', s));
     cell(30, () => text(0, '#f4f6f8', '#14161a', 92)); for (const d of [0, 1, 2, 5]) cell(this.MARK.digit(d, false), () => text(d, '#14161a', '#f4f6f8', 92));   // the upright boards' digits
     const rim = (w, c) => { g.strokeStyle = c; g.lineWidth = 6; g.strokeRect(5, 5, w - 10, 118); };   // the white countdown boards edged in black; the wide ones two cells

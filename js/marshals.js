@@ -60,7 +60,7 @@ const MARSH = {
     // colours: the flag by its kind (chequered by the cloth's place), the board the atlas's SC, skin per person
     const lin = h => { const c = new THREE.Color(h); return vec3(c.r, c.g, c.b); }, K = attribute('kit', 'vec4'), cloth = is(Lb, 4), bl = is(Lb, 5), chq = fract(floor(F.x.mul(9.6)).add(floor(F.y.mul(9.6))).mul(0.5)).mul(2);
     const flag = mix(mix(mix(lin(this.FLAG[1]), lin(this.FLAG[2]), is(kind, 2)), lin(this.FLAG[3]), is(kind, 3)), mix(lin(0x101114), lin(0xf4f6f8), chq), is(kind, 4));
-    const c = KIT.MARK.SC, u0 = (c % 16) / 16 + 0.002, u1 = (c % 16 + 1) / 16 - 0.002, v0 = 1 - (13 + (c >> 4)) / 16 + 0.002, v1 = 1 - (12 + (c >> 4)) / 16 - 0.002, sc = texture(KIT.atlas(), vec2(mix(float(u0), float(u1), F.x), mix(float(v0), float(v1), F.y))).rgb, face = mix(lin(0xe4e6e8), sc, step(0, F.x));
+    const c = KIT.MARK.SC, u0 = (c % 16) / 16 + 0.002, u1 = (c % 16 + 1) / 16 - 0.002, v0 = KIT.cellV(c)[0] + 0.002, v1 = KIT.cellV(c)[1] - 0.002, sc = texture(KIT.atlas(), vec2(mix(float(u0), float(u1), F.x), mix(float(v0), float(v1), F.y))).rgb, face = mix(lin(0xe4e6e8), sc, step(0, F.x));
     const col = mix(mix(attribute('color', 'vec3').mul(mix(vec3(1), attribute('skin', 'vec3'), is(K.z, KIND.room))), flag, cloth), face, bl); m.colorNode = col; m.emissiveNode = col.mul(cloth.add(bl).mul(0.22));   // a flag is seen whichever way the sun lights it
     return m;
   },

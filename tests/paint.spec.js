@@ -71,8 +71,8 @@ test('every company has a logo, on the boards too', async ({ wp }) => {
   test.setTimeout(300000); await wp.boot({ query: '?hour=12&cam=over' });
   const r = await wp.run(() => { const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = 240; c.height = 60; const blank = [];
     BRANDS.forEach((b, i) => { for (const o of [{}, { ink: '#f4f4f0', edge: { w: 3, c: '#000' } }]) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 240, 60); g.translate(120, 30); LOGO.draw(g, i, 230, 56, o); const d = g.getImageData(0, 0, 240, 60).data; let n = 0; for (let k = 3; k < d.length; k += 4) if (d[k] > 128) n++; if (n < 400 || !LOGO.M[b.L[0]]) blank.push(b.name); } });
-    return { n: BRANDS.length, names: new Set(BRANDS.map(b => b.name)).size, blank, top: Math.min(...BRANDS.map((_, i) => KIT.board(i)[1])), url: LOGO.url(0).length }; });
-  expect(r.n).toBeGreaterThanOrEqual(36); expect(r.names).toBe(r.n); expect(r.blank).toEqual([]); expect(r.top).toBeGreaterThanOrEqual(1 - 1536 / 2048); expect(r.url).toBeGreaterThan(1000);
+    return { n: BRANDS.length, names: new Set(BRANDS.map(b => b.name)).size, blank, top: Math.min(...BRANDS.map((_, i) => KIT.board(i)[1])), cells: KIT.cellV(64)[1], url: LOGO.url(0).length }; });
+  expect(r.n).toBe(72); expect(r.names).toBe(r.n); expect(r.blank).toEqual([]); expect(r.top).toBeGreaterThanOrEqual(r.cells - 1e-9);   /* the boards above the small cells */ expect(r.url).toBeGreaterThan(1000);
 });
 
 /* the player's garage worked out, and the two beside it (the user: more in the boxes, only for the paint — the races untouched): built at the base

@@ -86,8 +86,8 @@ const PITS = {
   limit(end) { KIT.rod([-0.06, 0, 0], [-0.06, 2.15, 0], 0.035, 0.035, 6, 0x8a9096); this.disc(end, 0, 2.05, 0.4, true); },
   /* the disc of the limit or its end at u, h, radius R; its back grey when it stands free */
   disc(end, u, H, R, back) {
-    const K = KIT, n = 24, cell = end ? K.MARK.pitDiscEnd : K.MARK.pitDisc, row = K.row(cell), u0 = (cell % 16 + 0.5) / 16, v0 = 1 - (row + 0.5) / 16, Q = [], U = [], B = [];
-    for (let k = 0; k < n; k++) { const t = k / n * TAU; Q.push([u, H + R * Math.sin(t), -R * Math.cos(t)]); U.push([u0 + Math.cos(t) * 0.46 / 16, v0 + Math.sin(t) * 0.46 / 16]); B.push([u - 0.012, H + R * Math.sin(-t), -R * Math.cos(-t)]); }
+    const K = KIT, n = 24, cell = end ? K.MARK.pitDiscEnd : K.MARK.pitDisc, V = K.cellV(cell), u0 = (cell % 16 + 0.5) / 16, v0 = (V[0] + V[1]) / 2, Q = [], U = [], B = [];
+    for (let k = 0; k < n; k++) { const t = k / n * TAU; Q.push([u, H + R * Math.sin(t), -R * Math.cos(t)]); U.push([u0 + Math.cos(t) * 0.46 / 16, v0 + Math.sin(t) * 0.46 * 128 / K.AH]); B.push([u - 0.012, H + R * Math.sin(-t), -R * Math.cos(-t)]); }
     K.face(Q, 0xffffff, KIND.sign, U); if (back) K.face(B, 0xb8bcc0);
   },
   /* a white block standing on the ground by the lane, the disc on its face (the user's picture, 2026-12-10: 60 here) */

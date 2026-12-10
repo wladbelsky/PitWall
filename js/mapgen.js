@@ -106,7 +106,7 @@ const MAP = {
       h[k] = lerp(h[k], y, e < 2.5 ? 1 : smoothstep(-fall, 0, room[k])); E[k] = Math.min(60, e);
       trap[k] = Math.max(-6, Math.min(e - 4.5, gO[k] + 2.6)); tar[k] = Math.max(-6, Math.min(e + 2, gO[k] > tO[k] ? -6 : tO[k]));
     }
-    this.venue(T, p); this.relief(); this.masks(p); this.fair(T, p); this.camping(T, p, o); this.parking(T, p); this.city = null; this.cd = null; this.piers = this.boats = this.mole = []; this.blocks = this.farBlocks = new Float32Array(0);
+    this.venue(T, p); this.relief(); this.masks(p); this.fair(T, p); this.camping(T, p, o); this.parking(T, p); this.service(T, p); this.city = null; this.cd = null; this.piers = this.boats = this.mole = []; this.blocks = this.farBlocks = new Float32Array(0);
     if (this.B.city) this.plan(T, p); else { this.settle(T, p, this.B); this.clearings(); this.fields(p, this.B); }
     this.plant(p);
   },

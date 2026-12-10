@@ -31,7 +31,7 @@ const CAMS = {
   /* what a car is worth looking at; the helicopter's shot is a story by itself (~25 s: a story of 16–30 s outlived it, and it came back to the same car
      shot after shot), so there the car just followed counts less, always */
   worth(v, n) {
-    const c = v.c, R = ACTION.R; if (v.gone || c.mode === 'out' || c.sc && !this.scSeen(R, c) || this.only && !c.mine) return -9; const T = this.story, heli = CFG.cam === 'heli', on = T && R.t < T.until && !heli; let q = this.rng() * 1.3 + (26 - c.pos) * 0.035 + (c.mine ? 1.3 : 0) + (c.sc ? 1.2 : 0) + (on && T.i === c.i ? 3 : !on && n === this.last ? (heli ? -1.5 : -1) : 0) + (MOMENTS.hot(R).get(c.i) || 0) * 1.2; if (c.err && c.err.k === 'spin' || c.mode === 'free') q += 7; if (c.mode === 'esc' || c.err && c.err.k === 'esc') q += 4; if (c.err) q += 1; if (c.att >= 0) q += 2; if (c.mode === 'pit') q += c.pit === 1 && c.stop < c.hold - 5 ? (c.mine ? 3 : 0.8) : -3;
+    const c = v.c, R = ACTION.R; if (v.gone || c.mode === 'gone' || c.sc && !this.scSeen(R, c) || this.only && !c.mine) return -9; if (c.mode === 'out') return RECOV.worth(v, R, this.rng());   /* a car out: its recovery's scene, once each (RECOV) */ const T = this.story, heli = CFG.cam === 'heli', on = T && R.t < T.until && !heli; let q = this.rng() * 1.3 + (26 - c.pos) * 0.035 + (c.mine ? 1.3 : 0) + (c.sc ? 1.2 : 0) + (on && T.i === c.i ? 3 : !on && n === this.last ? (heli ? -1.5 : -1) : 0) + (MOMENTS.hot(R).get(c.i) || 0) * 1.2; if (c.err && c.err.k === 'spin' || c.mode === 'free') q += 7; if (c.mode === 'esc' || c.err && c.err.k === 'esc') q += 4; if (c.err) q += 1; if (c.att >= 0) q += 2; if (c.mode === 'pit') q += c.pit === 1 && c.stop < c.hold - 5 ? (c.mine ? 3 : 0.8) : -3;
     const S = this.shot; if (CFG.cam === 'heli' && S && S.v && S.v !== v) q -= Math.hypot(v.x - S.v.x, v.z - S.v.z) / 500;   // the helicopter flies to the next car: one near is likelier
     if (c.mode === 'race' && R.t > R.go + 5) for (const e of R.cars) if (e !== c && e.mode === 'race') { const g = RACE.apart(R.T, c.s, e.s); if (g > 0 && g < 24) { q += 1.4 - g * 0.03; break; } } return q;
   },
@@ -41,7 +41,7 @@ const CAMS = {
   /* only the player's cars, when that is asked for and one of them is running */
   mine() { return CFG.follow === 'mine' && CARS.list.some(v => v.c && v.c.mine && !v.gone && v.c.mode !== 'out'); },
   cut() {
-    const R = ACTION.R, L = R.T.L, A = CARS.list, heli = CFG.cam === 'heli'; this.only = this.mine(); let b = -1, bq = -99; A.forEach((v, n) => { const q = this.worth(v, n); if (q > bq) { bq = q; b = n; } }); const v = A[b], c = v.c, was = this.shot && this.shot.k; this.last = b; if (!this.story || this.story.i !== c.i || R.t >= this.story.until) this.story = { i: c.i, until: R.t + 16 + this.rng() * 14 };   // the director keeps to a car, or a fight, 16–30 s over several shots (the user, 2026-12-09: it jumped from car to car every few seconds — 34 cars in five minutes)
+    const R = ACTION.R, L = R.T.L, A = CARS.list, heli = CFG.cam === 'heli'; this.only = this.mine(); let b = -1, bq = -99; A.forEach((v, n) => { const q = this.worth(v, n); if (q > bq) { bq = q; b = n; } }); const v = A[b], c = v.c, was = this.shot && this.shot.k, rec = c.mode === 'out' ? RECOV.took(v, R) : null; this.last = b; if (!rec && (!this.story || this.story.i !== c.i || R.t >= this.story.until)) this.story = { i: c.i, until: R.t + 16 + this.rng() * 14 };   // the director keeps to a car, or a fight, 16–30 s over several shots (the user, 2026-12-09: it jumped from car to car every few seconds — 34 cars in five minutes)
     const hover = T => ({ k: 'heli', v, T, age: 0, a: this.rng() * TAU, w: (this.rng() - 0.5) * 0.12, r: lerp(26, 62, this.rng()), high: lerp(9, 30, this.rng()), f: lerp(12, 21, this.rng()) });
     if (heli) {   // the helicopter alone: longer, from car to car
       /* flown there, not cut: the shot before goes on being flown while the camera passes from its place to the new one's, longer the further
@@ -49,6 +49,10 @@ const CAMS = {
       const o = this.shot, F = this.from; this.shot = hover(14 + this.rng() * 12); if (!o || !o.run || o.k !== 'heli' || !o.C) { this.from = null; return; }
       const d = Math.hypot(v.x - o.v.x, v.z - o.v.z), P = camera.position; this.from = F && F.u < 1 ? { P: P.clone(), A: this.aim.clone(), tg: VIEW.tgt.clone(), f: 2 * P.distanceTo(VIEW.tgt) * Math.tan(this.fov / 2 * DEG) } : { S: o };
       Object.assign(this.from, { u: 0, T: clamp(2.5 + d / 180, 2.5, 9), lift: Math.min(d * 0.3, 350), d }); this.shot.T += this.from.T; return;
+    }
+    if (rec) {   // a recovery's scene: from a post 12–90 m off it, from the truck's or the crane's side (not end on: the truck hid the car; none so, the helicopter), framing the car and it, 6–9 s
+      const V = RECOV.view(rec); let post = null, best = -9; for (const p of this.posts) { let g = p.s - c.s; if (g < -L / 2) g += L; if (g > L / 2) g -= L; if (Math.abs(g) > 90 || Math.abs(g) < 12) continue; const d = Math.hypot(V.x - p.x, V.z - p.z) || 1, end = Math.abs(((V.x - p.x) * V.ux + (V.z - p.z) * V.uz) / d), q = this.rng() * 0.4 - Math.abs(Math.abs(g) - 55) / 55 - 1.5 * end; if (end < 0.8 && q > best && this.clear(p, V.x, V.y + 0.5, V.z)) { best = q; post = p; } }
+      this.shot = post ? { k: 'post', v, post, T: 6 + this.rng() * 3, age: 0, rec: V } : hover(8 + this.rng() * 3); return;
     }
     if (!R.rolling && (R.flag === 'grid' || R.t < R.go + 1)) { this.shot = { k: 'grid', v: this.only ? v : A[0], T: R.go + 2.6 - R.t, age: 0 }; return; }
     if (c.mode === 'pit' && c.pit === 1) { this.shot = { k: 'pit', v, T: 16, age: 0 }; return; }
@@ -98,7 +102,7 @@ const CAMS = {
     if (S.k === 'own' && !this.stage && GAME.mode === 'base' && typeof PADDOCK !== 'undefined' && PADDOCK.aside && c.call && c.call.show && c.pit === 3) this.stage = { x: v.x, y: v.y, z: v.z, a: v.a, k: c.k, o: c.o };
     const paint = S.k === 'own' && !!this.stage;
     const ahead = m => { O.x = lerp(O.x, Math.cos(S.h) * m, k(3)); O.y = 0; O.z = lerp(O.z, Math.sin(S.h) * m, k(3)); this.aim.copy(t).add(O); };
-    if (S.k === 'post') { p.set(S.post.x, S.post.y, S.post.z); ahead(c.mode === 'race' ? 1.6 : 0); const d = p.distanceTo(t); fov = clamp(2 * Math.atan(lerp(8, 13, smoothstep(40, 200, d)) / 2 / Math.max(d, 4)) / DEG, 4.5, 46); near = 0.8; }
+    if (S.k === 'post') { p.set(S.post.x, S.post.y, S.post.z); if (S.rec) t.set(S.rec.x, S.rec.y, S.rec.z); ahead(c.mode === 'race' ? 1.6 : 0); const d = p.distanceTo(t); fov = clamp(2 * Math.atan((S.rec ? S.rec.w : lerp(8, 13, smoothstep(40, 200, d))) / 2 / Math.max(d, 4)) / DEG, 4.5, 46); near = 0.8; }
     else if (S.k === 'heli') {
       this.hpose(S, dt, N); const F = this.from; p.copy(S.C); this.aim.copy(S.A); t.copy(S.tg); fov = S.fv; near = 2;
       if (F && F.u < 1 && heli) {   // the passage from the car before: both shots flown, the camera between them on a smootherstep, raised and widened midway

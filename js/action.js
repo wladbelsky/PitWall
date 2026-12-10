@@ -160,12 +160,13 @@ const ACTION = {
       X.set(ca, (F - B) / l, sa).normalize(); Z.set(-sa, (P[0] + P[2] - P[1] - P[3]) / 3.28, ca).normalize(); Y.crossVectors(Z, X).normalize(); Z.crossVectors(X, Y); v.m.makeBasis(X, Y, Z); if (v.slip) v.m.multiply((this._ry || (this._ry = new THREE.Matrix4())).makeRotationY(-v.slip)); v.m.setPosition(x, v.y, z);
       // the body leans out of a corner, dives when it brakes
       v.roll = lerp(v.roll || 0, clamp(c.ay, -20, 20) * 0.0021, Math.min(1, dt * 6)); v.dive = lerp(v.dive || 0, clamp(c.ax, -14, 6) * -0.0013, Math.min(1, dt * 6)); const j = c.surf && c.v > 4 ? (Math.random() - 0.5) * 0.016 : 0; E.set(-v.roll + j, 0, -v.dive + j); v.b.multiplyMatrices(v.m, Q.makeRotationFromEuler(E));
+      if (c.mode === 'out' || c.mode === 'gone') RECOV.hold(v);   /* a car being recovered: where its scene has it */
       v.steer = lerp(v.steer, c.st * 1.15, Math.min(1, dt * 12)); v.spin += c.mode === 'free' && c.brk ? 0 : c.v / BODY.R * dt; v.brake = c.brk; v.lights = 0; v.off = c.off; v.pull = up ? this.wheels(c) : null;
       // the discs heat as the car brakes (by the power it sheds, the front more) and cool in a few seconds: they glow at night (the user)
       const H = v.heat || (v.heat = [0, 0, 0, 0]), pw = c.brk && c.mode !== 'free' ? -Math.min(c.ax, 0) * c.v / 1800 * dt : 0, cool = Math.exp(-dt / 3.2); for (let k = 0; k < 4; k++) H[k] = Math.min(1.4, H[k] * cool + pw * (k < 2 ? 1 : 0.62));
       this.gearbox(R, v, c, dt);
     });
-    CARS.bits = R.deb; this.fx(dt); MARKS.update(R); this.lamps(); CREW.update(dt); MARSH.update(dt); TVCAM.update(dt); WHEEL.update(dt); this.beacon(); this.five.value = R.lights;
+    CARS.bits = R.deb; this.fx(dt); MARKS.update(R); this.lamps(); CREW.update(dt); MARSH.update(dt); TVCAM.update(dt); WHEEL.update(dt); RECOV.update(R, dt); this.beacon(); this.five.value = R.lights;
   },
   /* the gear and the revs (`v.gear` 0 neutral … GEAR.n, `v.rpm` 0 … 1 of the limit), for the eye and the ear only: up at the limiter, down while
      braking as soon as the gear below is under 90 % of its limit (a blip of the throttle; `v.down` for a pop from the pipes) or as the revs fall

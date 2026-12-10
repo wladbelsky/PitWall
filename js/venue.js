@@ -6,7 +6,7 @@
 const WALL = { armco: 0, tyres: 1, block: 2, fence: 3 }, WALL_DS = 3, WALL_OUT = 1.1;   // kinds of barrier; m between its points; m it stands behind the run-off
 const STAND = { tread: 0.82, rise: 0.44, front: 1.5, back: 2.2 };
 Object.assign(MAP, {
-  stands: [], walls: [], posts: [], spans: [], screens: [], marks: [], parks: [], wallRoom: null,
+  stands: [], walls: [], posts: [], spans: [], screens: [], marks: [], parks: [], svc: [], gates: [], wallRoom: null,
   venue(T, p) {
     const rng = mulberry32(p.seed ^ 0x57a4d); this.wallRoom = Float32Array.from(this.room); this.stands = []; this.parks = []; this.pitPad(T); this.screens = []; this.spans = []; if (!p.base) this.seats(T, mulberry32(p.seed ^ 0x5ea75)); this.trace(T); if (!p.base) this.bridges(T, rng); this.posted(T, rng); if (!p.base) this.boards(T, rng); this.cams = []; if (!p.base) this.cameras(T); this.hq = []; if (p.base) this.plots(T, p);   // the team's base: its buildings instead of stands
   },
@@ -84,6 +84,48 @@ Object.assign(MAP, {
       for (const a of [W.kind, W.net]) { const c = Uint8Array.from(a); for (let m = 0; m < n; m++) { const N = {}; for (let t = -4; t <= 4; t++) { const v = c[(m + t + n) % n]; N[v] = (N[v] || 0) + 1; } a[m] = +Object.keys(N).sort((p, q) => N[q] - N[p])[0]; } }   // no scraps
       this.walls.push(W);
     }
+  },
+  /* ---- the service roads behind the barriers, and their gates (the user, 2026-12-10: the recovery, as scenes — the truck comes in by a gate) ----
+     A way behind a barrier wherever there is room for it: MAP.lanes (the ground's shader draws it as a lane, the woods keep off it), 6.5–14 m
+     behind, round what stands there (`room`: anything taken is 6 m off its middle), never on another barrier's road, gentle along and across;
+     runs of 80 m and more (`W.road`: how far behind, −1 none). A gate in the armco where a road runs behind, by the widest run-off near, one in
+     500 m of road, 390 m from the next at the least, nothing standing within 12 m (`W.gate`: 1, 2 its two panels; MAP.gates), a short way to it from the road. Never in a
+     city (its streets, the road round the track) nor at the base. */
+  service(T, p) {
+    this.svc = []; this.gates = []; for (const W of this.walls) { W.road = null; W.gate = null; } if (p.base || this.B.city) return;
+    const rng = mulberry32(p.seed ^ 0x5e7c), H = this.half, R = this.room, WR = this.wallRoom, own = new Map(), key = (x, z) => Math.floor(x / 8) * 8192 + Math.floor(z / 8);
+    const ok = (x, z) => Math.max(Math.abs(x), Math.abs(z)) < H - 30 && this.sample(WR, x, z) <= -6 && this.sample(R, x, z) <= -4.2 && !this.wet(x, z, 0.6);
+    const near = [...this.posts, ...this.marks, ...this.screens].map(q => [q.x, q.z]).concat(this.cams.map(q => [q.x === undefined ? q.cx : q.x, q.z === undefined ? q.cz : q.z]), this.spans.flatMap(q => [q.a, q.b]));
+    this.walls.forEach((W, w) => {
+      const n = W.n, D = new Float32Array(n).fill(-1), E = new Float32Array(n), Y = new Float32Array(n), at = (m, d) => [W.x[m] - W.nx[m] * d, W.z[m] - W.nz[m] * d], q = m => ((m % n) + n) % n;
+      for (let m = 0; m < n; m++) if (W.kind[m] !== WALL.fence) for (let d = 6.5; d <= 14; d += 0.75) if (ok(...at(m, d))) { D[m] = d; break; }
+      // eased along the barrier: the furthest out over ±3 points, then their mean; what then fails, leans, climbs, or meets another barrier's road is none
+      for (let m = 0; m < n; m++) { E[m] = -1; if (D[m] < 0) continue; for (let t = -3; t <= 3; t++) E[m] = Math.max(E[m], D[q(m + t)]); }
+      for (let m = 0; m < n; m++) { if (E[m] < 0) { D[m] = -1; continue; } let a = 0, k = 0; for (let t = -3; t <= 3; t++) if (E[q(m + t)] >= 0) { a += E[q(m + t)]; k++; } D[m] = a / k; }
+      for (let m = 0; m < n; m++) { if (D[m] < 0) continue; const [x, z] = at(m, D[m]); Y[m] = this.sample(this.h, x, z); if (!ok(x, z) || Math.abs(this.sample(this.h, x - W.nx[m] * 3, z - W.nz[m] * 3) - this.sample(this.h, x + W.nx[m] * 3, z + W.nz[m] * 3)) > 1.5) D[m] = -1; }
+      for (let m = 0; m < n; m++) { const b = q(m + 1); if (D[m] >= 0 && D[b] >= 0 && Math.abs(Y[b] - Y[m]) > 0.5) D[m] = D[b] = -1; }
+      for (let m = 0; m < n; m++) if (D[m] >= 0) { const [x, z] = at(m, D[m]); for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const o = own.get(key(x + a * 8, z + b * 8)); if (o !== undefined && o !== w) D[m] = -1; } }
+      // runs of it round the loop of the barrier
+      const runs = [], s0 = D.findIndex(d => d < 0); if (s0 < 0) runs.push([0, n, true]); else for (let k = 1, a = -1; k <= n; k++) { const m = q(s0 + k); if (D[m] >= 0) { if (a < 0) a = k; } else if (a >= 0) { runs.push([q(s0 + a), k - a, false]); a = -1; } }
+      const keep = new Float32Array(n).fill(-1), gate = new Uint8Array(n), G = [];
+      for (const [m0, len, closed] of runs) {
+        if (len < 27) continue; const pts = [], out = []; for (let j = 0; j < len; j++) { const m = q(m0 + j); keep[m] = D[m]; const [x, z] = at(m, D[m]); own.set(key(x, z), w); if (j % 2 === 0 || j === len - 1) { pts.push([x, z]); out.push([-W.nx[m], -W.nz[m]]); } }
+        if (closed) { pts.push(pts[0].slice()); out.push(out[0].slice()); } this.svc.push({ w, pts, out });
+        // its gates: where the barrier is armco with no fence over it, nothing stands near and the way in is clear, by the run-off
+        const C = []; for (let j = 4; j < len - 6; j++) {
+          const g0 = q(m0 + j), g1 = q(g0 + 1), g2 = q(g0 + 2); if (W.kind[g0] !== WALL.armco || W.kind[g1] !== WALL.armco || W.net[g0] || W.net[g1]) continue;
+          const x = W.x[g1], z = W.z[g1], [sx, sz] = at(g1, 3.2); if (near.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < 144) || this.sample(R, sx, sz) > -4.1) continue;
+          C.push([this.run(T, W.i[g1], W.sg[g1]) + rng() * 6, j, g0, g1, g2]);
+        }
+        C.sort((a, b) => b[0] - a[0]); let left = Math.floor(len * 3 / 500);
+        for (const [, j, g0, g1, g2] of C) {
+          if (left <= 0) break; if (G.some(h => Math.min(Math.abs(h - g0), n - Math.abs(h - g0)) < 130)) continue; G.push(g0); left--; gate[g0] = 1; gate[g1] = 2;
+          const L = Math.hypot(W.x[g2] - W.x[g0], W.z[g2] - W.z[g0]) || 1; this.gates.push({ w, m: g0, x: W.x[g1], z: W.z[g1], y: this.sample(this.h, W.x[g1], W.z[g1]), ux: (W.x[g2] - W.x[g0]) / L, uz: (W.z[g2] - W.z[g0]) / L, nx: W.nx[g1], nz: W.nz[g1], i: W.i[g1], sg: W.sg[g1], s: this.sAt(T, W.i[g1]) });
+          this.svc.push({ spur: true, pts: [at(g1, 3.2), at(g1, D[g1])] });
+        }
+      }
+      W.road = keep; W.gate = gate;
+    });
   },
   /* the point of a barrier nearest to sample i on one side: [x, z, nx, nz (towards the track)] */
   wallBy(T, i, sg) {

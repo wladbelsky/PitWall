@@ -32,7 +32,9 @@ const BODY = {
       for (const w of [xf, xr]) a = Math.max(a, Math.min(A - Math.hypot(x - w, y - Y0), z - 0.655)); for (const b of cuts) a = smax(a, -sdBox(x, y, z, b), b.k || 0.015); return a;
     };
     // the glass, in the side view: everything above the waist and below the roof's rim as far back as the last pillar; `back` a window behind it
-    const line = (p, q, y) => lerp(p[0], q[0], (y - p[1]) / (q[1] - p[1])), top0 = D.rim, lamp = L => (x, y, z) => { let d = -1; for (const b of L) d = Math.max(d, -sdBox(x, y, z, b)); return d; }, li = lamp([...(D.head || []), ...(D.rear || [])]), gr = lamp(D.dark || []), P = D.panel;
+    // what is cut out is dark inside, 2 cm past its edge too (the user, 2026-12-10: the back of the Sagivar's and the Virelle's side intakes took the
+    // paint — a cut turned back (w) reached past its dark box, drawn unturned)
+    const line = (p, q, y) => lerp(p[0], q[0], (y - p[1]) / (q[1] - p[1])), top0 = D.rim, lamp = L => (x, y, z) => { let d = -1; for (const b of L) d = Math.max(d, -sdBox(x, y, z, b)); return d; }, li = lamp([...(D.head || []), ...(D.rear || [])]), gr = lamp([...(D.dark || []), ...(D.cuts || []).map(b => Object.assign({}, b, { s: b.s.map(v => v + 0.02) }))]), P = D.panel;
     D.mask = (x, y, z) => {
       z = Math.abs(z); const c = line(...D.pc, y), rim = top0 - y, side = Math.min(x - c - 0.06, rim), back = D.back ? Math.min(c - 0.07 - x, rim - 0.02, x - D.back, 0.62 - z) : -1, glass = Math.min(y - Y(x, z) - 0.022, Math.max(side, back), Math.max(0.5 - z, D.pa[0][0] + 0.05 - x), Wc(x, y) + 0.05 - z, Yc(x, z) + 0.03 - y);
       const dark = Math.max(gr(x, y, z), 0.15 - y);
@@ -120,7 +122,7 @@ const CARS_OF = {
     top: [[-2.4, 0.84], [-2.1, 0.87], [-1.6, 0.87], [-1, 0.85], [0.4, 0.8], [0.9, 0.73], [1.34, 0.64], [1.7, 0.55], [2, 0.47], [2.4, 0.37]], half: [[-2.4, 0.98], [-1.8, 1.02], [-1.36, 1.03], [-0.8, 1.0], [0.2, 0.95], [0.85, 0.97], [1.34, 1.005], [1.8, 0.98], [2.4, 0.92]],
     roof: [[-2.1, 0.7], [-1.7, 0.86], [-1.1, 1.0], [-0.5, 1.1], [0.05, 1.135], [0.3, 1.11], [0.7, 0.97], [1.15, 0.73], [1.4, 0.56]], cab: [[-2, 0.2], [-1.2, 0.4], [-0.4, 0.63], [0.5, 0.71]], rim: 1.08,
     pa: [[0.86, 0.82], [0.24, 1.09]], pc: [[-1.0, 0.9], [-0.6, 1.08]], panel: { door: [0.72, -0.4], hood: [1.96, 1.1], lid: [-1.2, -2.1], fuel: [0.98, 0.7] },
-    head: [{ c: [1.84, 0.58, 0.74], s: [0.34, 0.04, 0.13], r: 0.035, t: -0.46, w: 0.6 }], rear: [{ c: [-2.2, 0.7, 0], s: [0.25, 0.016, 0.9], r: 0.012 }],
+    head: [{ c: [1.84, 0.55, 0.73], s: [0.1, 0.2, 0.075], r: 0.035, t: 0.48, w: 0.4 }], rear: [{ c: [-2.2, 0.7, 0], s: [0.25, 0.016, 0.9], r: 0.012 }],
     dark: [{ c: [2.25, 0.25, 0.52], s: [0.4, 0.1, 0.34], r: 0.05, w: 0.3 }, { c: [-2.28, 0.46, 0], s: [0.3, 0.18, 0.78], r: 0.03 }, { c: [-0.72, 0.58, 1.02], s: [0.22, 0.15, 0.17], r: 0.05, t: 0.22 }], cuts: [{ c: [2.32, 0.25, 0.52], s: [0.22, 0.07, 0.28], r: 0.04, w: 0.35 }, { c: [-0.8, 0.58, 1.06], s: [0.2, 0.12, 0.14], r: 0.05, t: 0.22, w: 0.3, k: 0.04 }], aero: { y: 1.16, span: 0.97, x: -2.22, legs: 0.3 }, badge: { hood: 1.58, name: 1.93, nose: 0.39, tail: -2, side: [0, -2, 0.01] }
   },
   /* a short saloon-based coupe in wide boxed wings */

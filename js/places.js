@@ -77,7 +77,20 @@ Object.assign(MAP, {
         for (let s = 8; s < len; s += 8) { const x = q[0] + Math.cos(a) * s, z = q[1] + Math.sin(a) * s; if (Math.max(Math.abs(x), Math.abs(z)) > H - 20 || this.sample(this.room, x, z) > -13 || this.wet(x, z, 0.6)) break; L.push([x, z]); } if (L.length > 4) this.lanes.push(L);
       }
     }
-    this.laneMap(); this.build_(rng, B);
+    this.links(go, out, cost, n, mid, net); this.laneMap(); this.build_(rng, B);
+  },
+  /* the service roads (MAP.service) among the lanes, each run joined to their net as a village is: from a point of it near its middle straight out
+     to the routing grid, over nothing taken nor wet, then by the grid; a run with no way out stays as it is */
+  links(go, out, cost, n, mid, net) {
+    const H = this.half, G = PLACE_G; for (const r of this.svc || []) {
+      this.lanes.push(r.pts); if (r.spur) continue; const N = r.pts.length, order = [...Array(N).keys()].sort((a, b) => Math.abs(a - N / 2) - Math.abs(b - N / 2)).filter((_, j) => j % 6 === 0);
+      for (const k0 of order) {
+        const [x, z] = r.pts[k0], [ox, oz] = r.out[k0]; let k = -1, cx = 0, cz = 0;
+        for (let t = 16; t <= 72 && k < 0; t += 8) { const i = Math.floor((x + ox * t + H) / G), j = Math.floor((z + oz * t + H) / G); if (i < 0 || j < 0 || i >= n || j >= n) break; const c = j * n + i; if (cost[c] > 0 && out[c]) { k = c; cx = mid(i); cz = mid(j); } }
+        if (k < 0) continue; const l = Math.hypot(cx - x, cz - z); let clear = true; for (let s = 3; s < l && clear; s += 3) { const X = x + (cx - x) * s / l, Z = z + (cz - z) * s / l; if (this.sample(this.room, X, Z) > -4 || this.wet(X, Z, 0.6)) clear = false; } if (!clear) continue;
+        const w = go(k); if (!w) continue; for (const c of w) net[c] = 1; const L = w.map(c => [mid(c % n), mid((c / n) | 0)]); L.push([x, z]); this.lanes.push(this.bendy(L)); break;
+      }
+    }
   },
   /* m inside a lane's edge, for the ground's shader */
   laneMap() {

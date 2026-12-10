@@ -138,3 +138,16 @@ test('the campsites of a long race: off the run-off, no tree in them, none in a 
   }
   expect(got / n).toBeGreaterThan(0.8); const p = G.TRACKGEN.roll(2); G.MAP.build(G.TRACKGEN.build(p), p); expect(G.MAP.camps.length).toBe(0);
 });
+
+/* the service roads and their gates (the user, 2026-12-10: the recovery as scenes): behind a barrier, 4.3 m and more, never on what was taken
+   (a stand, a tower, a car park…); a gate in the armco, with a road behind it, nothing standing within 12 m; some on every circuit but a city's */
+test('the service roads run behind the barriers, their gates in the armco with a road behind', () => {
+  let n = 0, got = 0, gates = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const p = G.TRACKGEN.roll(seed), T = G.TRACKGEN.build(p), M = G.MAP; M.build(T, p); const at = `seed ${seed}`; if (M.B.city) { expect(M.svc.length, at).toBe(0); expect(M.gates.length, at).toBe(0); continue; } n++; if (M.svc.some(r => !r.spur)) got++;
+    for (const r of M.svc) if (!r.spur) for (const [x, z] of r.pts) { expect(M.sample(M.wallRoom, x, z), at).toBeLessThan(-5.4); expect(M.sample(M.room, x, z), at).toBeLessThan(-4); }
+    const near = [...M.posts, ...M.marks, ...M.screens].map(q => [q.x, q.z]);
+    for (const g of M.gates) { gates++; const W = M.walls[g.w]; expect(W.kind[g.m], at).toBe(0); expect(W.net[g.m], at).toBe(0); expect(W.road[(g.m + 1) % W.n], at).toBeGreaterThan(0); for (const [x, z] of near) expect(Math.hypot(x - g.x, z - g.z), at).toBeGreaterThan(12); }
+  }
+  expect(got).toBe(n); expect(gates / n).toBeGreaterThan(3);
+});

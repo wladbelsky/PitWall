@@ -12,6 +12,16 @@ const CREW = {
   /* where they wait: inside their own garage (its door 1.9 m on, its walls at ±2.72), clear of what stands tall in it — the stacks of tyres, the
      paint's fuel rig — and out of it each by a way of its own (two used to wait in the garages next door, and a shut one's shutter was walked
      through: the user; a team's garage is never shut now, PITS) */
+  /* a helmet instead of a bare head (the user, 2026-12-10: their heads looked odd — pale balls with a dark cap): a shell in the team's colour (cloth,
+     as the suit), a little longer than high and back, a dark visor across the face (the figure looks along -z), the shell's rim under it */
+  helmet(K, y) {
+    const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position, b = K.b, team = K.c(0xffffff), visor = K.c(0x15191e), R = [0.128, 0.148, 0.14], O = [0, y + 0.018, 0.01];
+    for (let i = 0; i < p.count; i += 3) {
+      let cy = 0, cz = 0; for (let j = 0; j < 3; j++) { cy += p.getY(i + j) / 3; cz += p.getZ(i + j) / 3; } const v = cz < -0.42 && cy > -0.38 && cy < 0.3, c = v ? visor : team;
+      for (let j = 0; j < 3; j++) { const x = p.getX(i + j), Y = p.getY(i + j), z = p.getZ(i + j), n = [x / R[0], Y / R[1], z / R[2]], l = Math.hypot(...n); b.pos.push(O[0] + x * R[0], O[1] + Y * R[1], O[2] + z * R[2]); b.nor.push(n[0] / l, n[1] / l, n[2] / l); b.col.push(...c); b.kit.push(0, 0, v ? 0 : KIND.cloth, 0); }
+    }
+    g.dispose();
+  },
   HOME: [[0.95, 2.85], [2.2, 2.75], [-0.95, 2.85], [-0.45, 3.5], [-1.45, 3.3], [0.2, 3.45], [1.75, 2.2], [0, 2.6]],
   glow: THREE.TSL.uniform(0),
   build(scene) {
@@ -24,7 +34,7 @@ const CREW = {
     const ny = dy.mul(ca).sub(p.z.mul(sa)).sub(dy).add(lift), nz = dy.mul(sa).add(p.z.mul(ca)).sub(p.z); m.positionNode = positionLocal.add(vec3(nz.mul(W.w), ny, nz.mul(W.z)));
     this.mesh = [true, false].map(up => {
       K.open(); K.at = (u, h, v) => [u, h, v]; const rods = [], rod = K.rod; K.rod = function (...q) { const i0 = this.b.pos.length / 3; rod.apply(this, q); rods.push([i0, this.b.pos.length / 3]); };
-      try { STANDS.person(0, up ? 0 : 0.16, 0, 0xffffff, 0xe8e8ea, up, 0x2a2f3a); } finally { K.rod = rod; }
+      try { STANDS.person(0, up ? 0 : 0.16, 0, 0xffffff, 0xe8e8ea, up, 0x2a2f3a, false); } finally { K.rod = rod; } this.helmet(K, (up ? 0.86 : 0.3) + 0.63);
       const g = K.geo(), lb = new Float32Array(g.attributes.position.count * 2);
       if (up) for (const [k, kind, side] of [[0, 1, -1], [1, 1, 1], [4, 2, -1], [5, 2, 1]]) for (let i = rods[k][0]; i < rods[k][1]; i++) { lb[i * 2] = kind; lb[i * 2 + 1] = side; }   // the person's rods: two legs, the body, the shoulders, two arms
       g.setAttribute('limb', new THREE.Float32BufferAttribute(lb, 2));

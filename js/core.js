@@ -26,6 +26,8 @@ if (QS.has('start')) CFG.start = QS.get('start'); if (QS.has('follow')) CFG.foll
    the processor's (the review of 2026-12-05: the RTX 5080's PC could have got the low preset); the probe's context is let go at once */
 function integratedGPU() { try { const g = document.createElement('canvas').getContext('webgl', { powerPreference: 'high-performance' }), e = g && g.getExtension('WEBGL_debug_renderer_info'), n = e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; const lose = g && g.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); return /Intel/i.test(n) && /(UHD|HD Graphics|Iris)/i.test(n) && !/Arc/i.test(n); } catch (q) { return false; } }
 CFG.low = CFG.quality === 'low' || CFG.quality === 'auto' && (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900 || integratedGPU());
+// one thing off for a measurement (perfFlags, js/main.js: Wallpaper Engine passes no address): the shadows, the bloom, the lens's blur
+CFG.perf = {}; try { const f = CFG.perf = JSON.parse(localStorage.getItem('pw.perf') || '{}') || {}; for (const k of ['shadows', 'bloom', 'dof']) if (f[k] === false) CFG[k] = false; } catch (e) { /* no storage */ }   // and in the shadows: far, treesh
 if (CFG.low) Object.assign(CFG, { samples: 0, shadowMap: 1024, dpr: 1.25 }); if (QS.has('aa')) CFG.samples = +QS.get('aa') || 0;
 
 function sunPosition(date, lat, lon) {   // simplified, ~0.5° (from the sibling wallpapers)

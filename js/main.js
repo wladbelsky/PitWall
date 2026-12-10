@@ -37,7 +37,7 @@ const WECACHE = {
 
 function init() {
   const canvas = document.getElementById('c');
-  renderer = new THREE.WebGPURenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', forceWebGL: QS.get('gl') === 'webgl2' });   // the scene is drawn in a pass of its own (PIPE.scene), multisampled there: the canvas only takes the finished picture
+  renderer = new THREE.WebGPURenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', forceWebGL: QS.get('gl') === 'webgl2', trackTimestamp: GPU.timing });   // the scene is drawn in a pass of its own (PIPE.scene), multisampled there: the canvas only takes the finished picture
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, CFG.dpr)); RES.init();
   renderer.toneMapping = { agx: THREE.AgXToneMapping, aces: THREE.ACESFilmicToneMapping, neutral: THREE.NeutralToneMapping }[QS.get('tm') || 'aces']; renderer.toneMappingExposure = parseFloat(QS.get('exp') || '1');
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -92,10 +92,12 @@ function spot(out) {
    along the surface's normal 1.5 of the cascade's texels: enough at any height of the sun, and it never lifts a shadow off its car */
 const SHADOW_BIAS = -0.000002, SHADOW_NB = 1.5, SH_P = new V3(), SH_F = new V3(), SH_D = new V3(), SH_UP = new V3(0, 1, 0), SH_O = new THREE.Matrix4(), SH_I = new THREE.Matrix4();
 /* which cascades draw their map this frame: moving, the near one every frame, the next every second, the far one every fourth; after a cut all three.
+   Never the two far ones in one frame (the user's UHD 770, 2026-12-10: the card's time 28 ms a frame on average, 42 at the 95th — every fourth frame
+   drew all three maps): the next on frames 0 and 2 of four, the far one on frame 1.
    The two far ones leave the cars out (CARS.LAYER): those are CARSH's — but from overhead, where CARSH is off and a car is a few pixels long, a shadow a
    frame or three late is not seen: there they keep them (else the cars far off had none) */
 function shadowsDue(cut, live, moved) {
-  csm.lights.forEach((l, i) => { l.shadow.autoUpdate = false; if (i) l.shadow.camera.layers.mask = CFG.cam === 'over' ? 1 | 1 << 30 | 1 << CARS.LAYER : 1 | 1 << 30; if (cut || (live || moved) && VIEW.n % (1 << i) === 0) l.shadow.needsUpdate = true; l.shadow.normalBias = SHADOW_NB * (l.shadow.camera.right - l.shadow.camera.left) / l.shadow.mapSize.width; });   // (a mask of layer 0 alone would be taken for "the camera's")
+  csm.lights.forEach((l, i) => { l.shadow.autoUpdate = false; l.shadow.camera.layers.mask = !i || CFG.cam === 'over' ? 1 | 1 << 30 | 1 << CARS.LAYER : 1 | 1 << 30; if (cut || (live || moved) && (i === 0 || CFG.perf.far !== false && (i === 1 ? VIEW.n % 2 === 0 : VIEW.n % 4 === 1))) l.shadow.needsUpdate = true; l.shadow.normalBias = SHADOW_NB * (l.shadow.camera.right - l.shadow.camera.left) / l.shadow.mapSize.width; });   // (a mask of layer 0 alone would be taken for "the camera's")
   CARSH.fit();
 }
 /* the cars' own shadow map. The user, 2026-12-06: shadows jumped back and forth under some cars — the cascades past the near one are drawn every second and fourth
@@ -116,7 +118,7 @@ const CARSH = {
   },
   /* every frame: the box over the cars on the screen past where the near cascade begins to fade, in the sun's frame as CSM makes it, snapped to its texels */
   fit() {
-    const L = this.light, S = L && L.shadow, Q = csm._cascades; if (!S) return; S.intensity = sun.shadow.intensity; this.on.value = 0; if (!sun.castShadow || !Q.length || !CARS.list || CFG.cam === 'over') return;
+    const L = this.light, S = L && L.shadow, Q = csm._cascades; if (!S) return; S.intensity = sun.shadow.intensity; this.on.value = 0; if (!sun.castShadow || !Q.length || !CARS.list || CFG.cam === 'over' || PERF.flags.carsh === false) return;
     const n = camera.near, f = Math.min(csm.maxFar, camera.far), y = Q[0].y, m = 0.25 * y * y, a = n + (y - m / 2) * (f - n), C = camera.position; this.a.value = a;
     SH_D.subVectors(sun.target.position, sun.position).normalize(); SH_O.lookAt(sun.position, sun.target.position, SH_UP); SH_I.copy(SH_O).invert(); camera.getWorldDirection(SH_F);
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z1 = -Infinity;
@@ -219,14 +221,25 @@ const RES = {
      perfReport(60)   measures 60 s and logs a summary: frame times (average, 95th percentile, the longest), hitches (frames over two
                       vsyncs, and over 1.5 frames of the limit: at 30 every frame is one at 60), the processor's part in a frame (the race's steps, the drawing's commands), draw calls, triangles, the
                       resolution RES settled on, the preset. The card's own time is not measured here: the frame time says it. */
-const PERF = { recs: [], sample(ms, sim, draw) { const I = renderer.info.render; for (const r of this.recs) { if (r.last) r.frame.push(ms - r.last); r.last = ms; r.sim.push(sim); r.draw.push(draw); r.calls.push(I.drawCalls || I.calls || 0); r.tris.push(I.triangles || 0); r.res.push(RES.k); } } };
+const PERF = { recs: [], flags: (() => { try { return JSON.parse(localStorage.getItem('pw.perf') || '{}') || {}; } catch (e) { return {}; } })(),
+  sample(ms, sim, draw) { const I = renderer.info.render; for (const r of this.recs) { if (r.last) r.frame.push(ms - r.last); r.last = ms; r.sim.push(sim); r.draw.push(draw); r.calls.push(I.drawCalls || I.calls || 0); r.tris.push(I.triangles || 0); r.res.push(RES.k); if (GPU.timing) r.gpu.push(GPU.ms); } } };
+/* the card's own time (as in ../Motherbase): WebGPU's timestamp queries, every pass of the last frame, read twice a second — only when asked, it costs a little:
+     perfFlags({ gputime: true })   once, then reload (F5 in the devtools); perfReport then says gpuMs
+     perfFlags({ gputime: true, shadows: false })   and so bloom: false, dof: false (the lens's blur), carsh: false (the cars' own shadow map),
+                                    far: false (the two far cascades drawn only at a cut), treesh: false (no tree casts a shadow):
+                                    one thing off for a measurement on the card that is slow (core.js reads them)
+     perfFlags({})                  back to normal
+   kept in localStorage (Wallpaper Engine passes no address); ?gputime=1 does the same in a browser */
+const GPU = { timing: QS.get('gputime') === '1' || PERF.flags.gputime === true, ms: 0, tsT: 0,
+  read(ms) { if (!this.timing || ms - this.tsT < 500 || !renderer.backend.isWebGPUBackend) return; this.tsT = ms; renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER).then(v => { if (v > 0) this.ms = v; }).catch(() => {}); } };
+function perfFlags(f) { try { localStorage.setItem('pw.perf', JSON.stringify(f || {})); } catch (e) { return 'localStorage unavailable'; } return 'saved — reload to apply: ' + JSON.stringify(f || {}); }
 function perfReport(sec = 30) {
-  const r = { frame: [], sim: [], draw: [], calls: [], tris: [], res: [], last: 0 }; PERF.recs.push(r); console.log(`perfReport: measuring ${sec} s…`);
+  const r = { frame: [], sim: [], draw: [], calls: [], tris: [], res: [], gpu: [], last: 0 }; PERF.recs.push(r); console.log(`perfReport: measuring ${sec} s…`);
   return new Promise(done => setTimeout(() => {
     PERF.recs.splice(PERF.recs.indexOf(r), 1); const avg = a => a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2) : null, p95 = a => a.length ? +[...a].sort((x, y) => x - y)[Math.floor(a.length * 0.95)].toFixed(2) : null, top = a => a.length ? +Math.max(...a).toFixed(1) : null;
     const out = { backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2', preset: CFG.low ? 'low' : 'high', samples: CFG.samples, shadowMap: CFG.shadowMap, size: `${renderer.domElement.width}x${renderer.domElement.height}`, resolution: avg(r.res), fpsLimit, cam: CFG.cam, mode: GAME.mode, cars: ACTION.R.cars.length, weather: WEATHER.cur ? WEATHER.cur.kind : '', night: +ENV.night.toFixed(2),
       frames: r.frame.length, fps: r.frame.length ? +(1000 / avg(r.frame)).toFixed(1) : 0, frameMs: avg(r.frame), frameMsP95: p95(r.frame), frameMsMax: top(r.frame), hitches: r.frame.filter(t => t > Math.max(33.4, 1500 / (fpsLimit > 0 ? fpsLimit : 60))).length,
-      simMs: avg(r.sim), simMsMax: top(r.sim), drawMs: avg(r.draw), drawMsP95: p95(r.draw), drawMsMax: top(r.draw), drawCalls: avg(r.calls), triangles: avg(r.tris), geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures };
+      simMs: avg(r.sim), simMsMax: top(r.sim), drawMs: avg(r.draw), drawMsP95: p95(r.draw), drawMsMax: top(r.draw), flags: JSON.stringify(PERF.flags), gpuMs: GPU.timing ? avg(r.gpu) : 'perfFlags({ gputime: true }) + reload', gpuMsP95: GPU.timing ? p95(r.gpu) : null, drawCalls: avg(r.calls), triangles: avg(r.tris), geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures };
     console.log('perfReport ' + JSON.stringify(out)); done(out);
   }, sec * 1000));
 }
@@ -235,7 +248,7 @@ function frame(ms) {
   if (lastMs && ms - lastMs > 3000) { const gap = (ms - lastMs) / 1000 - 0.25; lastMs = ms - 250; try { GAME.catchUp(gap); } catch (e) { console.warn('time away', e); } }
   VSYNC.tick(ms); if (VSYNC.skip(ms)) return;
   const el = clamp((ms - lastMs) / 1000, 0, 0.25), n = Math.max(1, Math.ceil(el / 0.05)), t0 = performance.now(); lastMs = ms; for (let i = 0; i < n; i++) step(el / n);
-  const t1 = performance.now(); RES.tick(el); placeCamera(el); SOUND.update(el); paint(); if (PERF.recs.length) PERF.sample(ms, t1 - t0, performance.now() - t1);
+  const t1 = performance.now(); RES.tick(el); placeCamera(el); SOUND.update(el); paint(); if (PERF.recs.length) PERF.sample(ms, t1 - t0, performance.now() - t1); GPU.read(ms);
 }
 /* Installed as an app, in a browser only (the user, 2026-12-05, as ../Motherbase): the manifest, the touch icon, the theme colour and the
    service worker (sw.js: the network first, a copy kept for no connection) are put in from here, so the page inside Wallpaper Engine

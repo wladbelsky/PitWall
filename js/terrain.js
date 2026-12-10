@@ -145,16 +145,19 @@ const TERRAIN = {
         const x = t[k], z = t[k + 1], e = t[k + 3], g = t[k + 4], y = groundH(x, z), s = lerp(K.size[0], K.size[1], e); lo = Math.min(lo, y); hi = Math.max(hi, y); q.setFromAxisAngle(up, g * TAU);
         m4.compose(P.set(x, y - 0.15, z), q, S.set(s * lerp(0.9, 1.12, g * 7 % 1), s * lerp(0.88, 1.2, g * 13 % 1), s)); C.setHex(tint[Math.floor(g * 977) % tint.length]).multiplyScalar(lerp(0.82, 1.16, e * 31 % 1)); for (const im of all) { im.setMatrixAt(i, m4); im.setColorAt(i, C); }
       });
-      const sp = new THREE.Sphere(new V3(cx, (lo + hi) / 2 + 6, cz), Math.hypot(CHUNK_M * 0.71 + 8, (hi - lo) / 2 + 14)); for (const im of all) { im.boundingSphere = sp; im.castShadow = im.receiveShadow = true; }
+      const sp = new THREE.Sphere(new V3(cx, (lo + hi) / 2 + 6, cz), Math.hypot(CHUNK_M * 0.71 + 8, (hi - lo) / 2 + 14)); for (const im of all) { im.boundingSphere = sp; im.castShadow = CFG.perf.treesh !== false; im.receiveShadow = true; }
       this.veg.push({ c: sp.center, r: CHUNK_M * 0.6, lod, small: b % N === 2, slot: b % N, src: all[0], open: false });
     }
-    this.pools = kinds.map(K => [0, 1, 2].map(L => ({ g: K.geo[L], m: mats[K.mat[L]], im: null, n: 0 }))); this.root = root;
+    this.pools = kinds.map(K => [0, 1, 2].map(L => ({ g: K.geo[L], m: mats[K.mat[L]], im: null, n: 0, L }))); this.root = root;
+    // the low preset: the near trees' shadows from their third grain, a crown of 66 triangles, drawn only into the shadows (layer 30) — the leaves' cards
+    // (210–270 triangles, cut out by their texture) in every shadow pass were 5–6 ms of the UHD 770's 26 a frame (the user's measurement, 2026-12-10)
+    this.shade = CFG.low ? kinds.map(K => ({ g: K.geo[2], m: mats[K.mat[2]], im: null, n: 0, L: 2, shade: true })) : null;
   },
   /* every tree near the camera in the grain its own distance asks for, gathered anew as the camera moves or turns; the nearest are drawn
      first, so that what they hide costs nothing (a third of the frame where woods stand by the track) */
   was: { p: new V3(1e9, 0, 0), d: new V3(), k: 0 }, key: new Float64Array(65536), id: new Uint32Array(65536), of: [],
   gather(cam, k) {
-    const e = camera.matrixWorld.elements, tan = Math.tan(camera.fov / 2 * DEG) * camera.aspect, W = this.was, { key, id, of } = this; let c = 0; W.p.copy(cam); W.d.set(e[8], e[9], e[10]); W.k = k; for (const s of this.pools) for (const p of s) p.n = 0;
+    const e = camera.matrixWorld.elements, tan = Math.tan(camera.fov / 2 * DEG) * camera.aspect, W = this.was, { key, id, of } = this; let c = 0; W.p.copy(cam); W.d.set(e[8], e[9], e[10]); W.k = k; for (const p of this.every()) p.n = 0;
     for (const v of this.veg) {
       if (!v.open) continue; const M = v.src.instanceMatrix.array, n = v.src.count;
       for (let i = 0; i < n && c < 65536; i++) {
@@ -164,14 +167,17 @@ const TERRAIN = {
     }
     key.subarray(0, c).sort();
     for (let t = 0; t < c; t++) {
-      const a = key[t] % 65536, px = k * 8 / ((key[t] - a) / 65536), v = of[a], o = id[a] * 16, u = id[a] * 3, p = this.pools[v.slot][px > TREE_PX[0] ? 0 : px > TREE_PX[1] ? 1 : 2]; if (!p.im || p.n >= p.im.instanceMatrix.count) this.grow(p);
+      const a = key[t] % 65536, px = k * 8 / ((key[t] - a) / 65536), v = of[a], o = id[a] * 16, u = id[a] * 3, p = this.pools[v.slot][px > TREE_PX[0] ? 0 : px > TREE_PX[1] ? 1 : 2]; if (!p.im || p.n >= p.im.instanceMatrix.count) this.grow(p); this.put(v, a, p.L < 2 && this.shade ? this.shade[v.slot] : null);
       const M = v.src.instanceMatrix.array, C = v.src.instanceColor.array, A = p.im.instanceMatrix.array, B = p.im.instanceColor.array, q = p.n * 16, r = p.n++ * 3; for (let j = 0; j < 16; j++) A[q + j] = M[o + j]; B[r] = C[u]; B[r + 1] = C[u + 1]; B[r + 2] = C[u + 2];
     }
-    for (const s of this.pools) for (const p of s) if (p.im) { p.im.count = p.n; p.im.visible = p.n > 0; if (!p.n) continue; const A = p.im.instanceMatrix, B = p.im.instanceColor; A.clearUpdateRanges(); A.addUpdateRange(0, p.n * 16); B.clearUpdateRanges(); B.addUpdateRange(0, p.n * 3); A.needsUpdate = B.needsUpdate = true; }
+    for (const p of this.every()) if (p.im) { p.im.count = p.n; p.im.visible = p.n > 0; if (!p.n) continue; const A = p.im.instanceMatrix, B = p.im.instanceColor; A.clearUpdateRanges(); A.addUpdateRange(0, p.n * 16); B.clearUpdateRanges(); B.addUpdateRange(0, p.n * 3); A.needsUpdate = B.needsUpdate = true; }
   },
+  every() { return this.shade ? this.pools.flat().concat(this.shade) : this.pools.flat(); },
+  // a tree gathered into a pool's next instance too (the shadows' crowns)
+  put(v, a, p) { if (!p) return; if (!p.im || p.n >= p.im.instanceMatrix.count) this.grow(p); const o = this.id[a] * 16, M = v.src.instanceMatrix.array, A = p.im.instanceMatrix.array, q = p.n++ * 16; for (let j = 0; j < 16; j++) A[q + j] = M[o + j]; },
   grow(p) {
     const n = p.im ? p.im.instanceMatrix.count * 2 : 1500, im = new THREE.InstancedMesh(p.g, p.m, n); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor.setUsage(THREE.DynamicDrawUsage);
-    if (p.im) { im.instanceMatrix.array.set(p.im.instanceMatrix.array); im.instanceColor.array.set(p.im.instanceColor.array); this.root.remove(p.im); p.im.dispose(); } im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.renderOrder = -9 + this.pools.reduce((m, s) => Math.max(m, s.indexOf(p)), 0); this.root.add(im); p.im = im;
+    if (p.im) { im.instanceMatrix.array.set(p.im.instanceMatrix.array); im.instanceColor.array.set(p.im.instanceColor.array); this.root.remove(p.im); p.im.dispose(); } im.castShadow = CFG.perf.treesh !== false && (p.shade || !this.shade || p.L === 2); im.receiveShadow = true; if (p.shade) im.layers.set(30); im.frustumCulled = false; im.renderOrder = -9 + this.pools.reduce((m, s) => Math.max(m, s.indexOf(p)), 0); this.root.add(im); p.im = im;
   },
   /* the detail by how many pixels a metre takes there; H the frame's height in pixels, f = 2·tan(fov / 2) */
   lod(cam, H, f) {

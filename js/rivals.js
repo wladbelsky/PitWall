@@ -30,6 +30,9 @@ const WORLD = {
   },
   tag(name) { return name.replace(/^Team /, '').slice(0, 3).toUpperCase(); },
   /* a stronger team drives a faster model, mostly */
+  /* a rival team's car, by its strength (the user, 2026-12-10: the player's first car, Brakk 400 at 0.30, was slower than every rival's — 0.44 at the
+     least, even a club team's in a Brakk's body): a club team's (under 0.3) 0.30–0.42, a national one's 0.42–0.54, stronger as before, to 0.6 */
+  carPace: s => s < 0.3 ? lerp(0.3, 0.42, s / 0.3) : s < 0.6 ? lerp(0.42, lerp(0.44, 0.6, 0.6), (s - 0.3) / 0.3) : lerp(0.44, 0.6, s),
   car(str, r) { const K = Object.keys(MODEL).sort((a, b) => MODEL[a].pace - MODEL[b].pace); return K[clamp(Math.floor(str * K.length + (r() - 0.5) * 2.4), 0, K.length - 1)]; },
   team(t, id) { return id ? t.world.teams.find(q => q.id === id) : { id: 0, name: t.name, tag: this.tag(t.name), mine: true }; },
 
@@ -47,7 +50,7 @@ const WORLD = {
   cars(q, r) {
     const Y = STYLE[q.style] || {}, v = (base, k) => +clamp(base + (Y[k] || 0) + (r() - 0.5) * 0.1, 0.02, 0.98).toFixed(3), out = [];
     for (let k = 0; k < 2; k++) { const b = clamp(q.str + (r() - 0.5) * 0.1 + (Y.pace || 0), 0.02, 0.97), dv = [0, 1, 2].map(j => ({ n: PEOPLE.name(mulberry32(q.paint * 7 + k * 101 + j * 13 + 1)), pace: +clamp(b - j * 0.02 + (j ? (r() - 0.5) * 0.06 : 0), 0.02, 0.97).toFixed(3), cons: v(q.str, 'cons'), rain: v(q.str, 'rain'), night: v(q.str, 'night'), stam: v(q.str, 'stam'), fat: 0 }));   // names from a stream of their own: the same drivers every race, the rest of the roll as it was
-      out.push({ type: q.type, paint: q.paint, rim: q.rim, dark: q.dark, mine: false, slot: -1, tid: q.id, rating: dv[0].pace, dv, kit: { speed: v(q.str, 'speed'), care: v(q.str, 'care'), setup: v(q.str, 'setup'), tyres: v(q.str, 'tyres'), strat: v(q.str, 'strat'), pace: +lerp(0.44, 0.6, q.str).toFixed(3), bet: Y.bet || 0 } }); }
+      out.push({ type: q.type, paint: q.paint, rim: q.rim, dark: q.dark, mine: false, slot: -1, tid: q.id, rating: dv[0].pace, dv, kit: { speed: v(q.str, 'speed'), care: v(q.str, 'care'), setup: v(q.str, 'setup'), tyres: v(q.str, 'tyres'), strat: v(q.str, 'strat'), pace: +this.carPace(q.str).toFixed(3), bet: Y.bet || 0 } }); }
     return out;
   },
 

@@ -105,7 +105,7 @@ const MAP = {
       h[k] = lerp(h[k], y, e < 2.5 ? 1 : smoothstep(-fall, 0, room[k])); E[k] = Math.min(60, e);
       trap[k] = Math.max(-6, Math.min(e - 4.5, gO[k] + 2.6)); tar[k] = Math.max(-6, Math.min(e + 2, gO[k] > tO[k] ? -6 : tO[k]));
     }
-    this.venue(T, p); this.relief(); this.masks(p); this.parking(T, p); this.city = null; this.piers = this.boats = this.mole = []; this.blocks = this.farBlocks = new Float32Array(0);
+    this.venue(T, p); this.relief(); this.masks(p); this.parking(T, p); this.city = null; this.cd = null; this.piers = this.boats = this.mole = []; this.blocks = this.farBlocks = new Float32Array(0);
     if (this.B.city) this.plan(T, p); else { this.settle(T, p, this.B); this.clearings(); this.fields(p, this.B); }
     this.plant(p);
   },
@@ -137,7 +137,7 @@ const MAP = {
       if (this.sea && this.sea.quay) { const t = this.offshore(px, pz); if (t > -24) { if (t < -12 && a < 0.05) out.push(px, pz, 3, e, g); continue; } }   // palms on the waterfront
       if (this.wet(px, pz) || this.sample(this.lane, px, pz) > -2.4) continue;
       const hs = this.built.get(Math.floor(px / 24) + ',' + Math.floor(pz / 24)); if (hs && hs.some(q => Math.hypot(q[0] - px, q[1] - pz) < q[2] + 2.5)) continue;
-      if (this.city && this.sample(this.farm, px, pz) > 0.3) { if (this.cityTree(px, pz, a)) out.push(px, pz, b < 0.85 ? 0 : 1, e * 0.45, g); continue; }
+      if (this.city && (this.cd ? this.sample(this.cd, px, pz) > -1.5 : this.sample(this.farm, px, pz) > 0.3)) { if (this.cityTree(px, pz, a)) out.push(px, pz, b < 0.85 ? 0 : 1, e * 0.45, g); continue; }   // the city's (by its edge as drawn: the road round the track keeps its trees on its pavements)
       if (this.sample(this.farm, px, pz) > 0.4) {   // fields: only hedges and a few trees along the edges of some
         const q = this.fieldAt(px, pz); if (q.e < SP * 0.5 && (q.col ? ((q.c * 0.37) % 1 + 1) % 1 > 0.42 : ((q.r * 0.53 + q.c * 0.29) % 1 + 1) % 1 > 0.55) && a < 0.82) out.push(px, pz, b < 0.8 ? 2 : b < 0.93 ? 0 : 3, e, g); continue;
       }

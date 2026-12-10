@@ -80,8 +80,13 @@ const CAREER = {
   met(g, res) { const ok = res.filter(c => c.done); return g.k === 'top' ? ok.some(c => c.pos <= g.pos) : g.k === 'both' ? ok.length === res.length : g.k === 'win' ? ok.some(c => c.pos === 1) : false; },
   /* the results of a race the screen never showed (time away, more than the race in progress): by the drivers' ratings and luck */
   quick(t, ev) {
-    const r = mulberry32(ev.seed * 613 + 11), E = ENTRY.roll(ev.es || ev.seed, ev.n, [0, 1].map(k => PEOPLE.score(PEOPLE.lineup(t, k))), ev.str, t.world ? WORLD.field(t, ev) : undefined), dnf = 0.05 * (ev.mins / 60) ** 0.3, g = () => (r() + r() + r() - 1.5) * 0.2;
-    const sc = E.map((e, i) => ({ i, mine: e.mine, s: r() < dnf ? -9 : e.rating + g() })).sort((a, b) => b.s - a.s), all = sc.map((c, k) => ({ tid: E[c.i].tid, mine: c.mine, pos: k + 1, done: c.s > -9 })), out = this.fold(t, this.settle(t, ev, all.filter(c => c.mine)), WORLD.score(t, all));
+    /* each car weighed as the race weighs it (SIM.pace): the driver, less his tiredness, the engineer's setup and the car — a rival's car by its team
+       (WORLD.carPace), or its rating where it has none (the user, 2026-12-10: the player's was a sum of its own, the driver at 0.6 and the car at 0.2, a
+       rival's its driver alone: a good car counted for little, the rivals' not at all) */
+    const L = [0, 1].map(k => PEOPLE.lineup(t, k)), r = mulberry32(ev.seed * 613 + 11), E = ENTRY.roll(ev.es || ev.seed, ev.n, L.map(l => PEOPLE.score(l)), ev.str, t.world ? WORLD.field(t, ev) : undefined), dnf = 0.05 * (ev.mins / 60) ** 0.3, g = () => (r() + r() + r() - 1.5) * 0.2;
+    const eff = e => { const l = e.mine ? L[e.slot] || L[0] : null, k = l ? l.kit : e.kit, d = l && l.dv[0]; return (l ? l.rating : e.rating) - (d ? d.fat * 0.15 : 0) + (k && k.setup !== undefined ? (k.setup - 0.5) * 0.06 : 0) + ((k && k.pace !== undefined ? k.pace : lerp(0.44, 0.6, e.rating)) - 0.5) * 0.5; };
+    // ×0.6 against the luck: the race mixes more than its pace says (stops, mistakes); against SIM.ahead's own races (Brakk 400 and Virelle M, club and national fields) the mean place of ours within 0.5 of it but once (1.1), the old sum 0.6–1.0 off
+    const sc = E.map((e, i) => ({ i, mine: e.mine, s: r() < dnf ? -9 : eff(e) * 0.6 + g() })).sort((a, b) => b.s - a.s), all = sc.map((c, k) => ({ tid: E[c.i].tid, mine: c.mine, pos: k + 1, done: c.s > -9 })), out = this.fold(t, this.settle(t, ev, all.filter(c => c.mine)), WORLD.score(t, all));
     return { ev, out };
   },
 

@@ -11,7 +11,7 @@ const TERRAIN = {
   uv() { return THREE.TSL.positionWorld.xz.add(MAP.half).div(MAP_CELL).add(0.5).div(MAP.v); },
   textures() {
     const M = MAP, n = M.v * M.v, a = new Uint16Array(n * 4), b = new Uint8Array(n * 4), hf = THREE.DataUtils.toHalfFloat;
-    for (let k = 0; k < n; k++) { const i = k * 4; a[i] = hf(M.edge[k]); a[i + 1] = hf(M.trap[k]); a[i + 2] = hf(M.tar[k]); a[i + 3] = hf(M.lane[k]); b[i] = 255 * M.dry[k]; b[i + 1] = 255 * M.forest[k] * smoothstep(1, 11, -M.room[k]); b[i + 2] = 255 * M.rise[k]; b[i + 3] = 255 * M.farm[k]; }
+    for (let k = 0; k < n; k++) { const i = k * 4; a[i] = hf(M.edge[k]); a[i + 1] = hf(M.trap[k]); a[i + 2] = hf(M.tar[k]); a[i + 3] = hf(M.lane[k]); b[i] = 255 * M.dry[k]; b[i + 1] = 255 * M.forest[k] * smoothstep(1, 11, -M.room[k]); b[i + 2] = 255 * M.rise[k]; b[i + 3] = M.cd ? 255 * clamp((M.cd[k] + 16) / 64, 0, 1) : 255 * M.farm[k]; }   // a city's: metres into it from its edge, −16 … 48 (MAP.cd)
     this.field = this.tex(a, THREE.HalfFloatType); this.mask = this.tex(b, THREE.UnsignedByteType);
   },
   /* the ground's colour at a world point; far: past the map, where only the attribute `far` tells: dry, woods, ridge or hollow, fields */
@@ -31,7 +31,8 @@ const TERRAIN = {
       }
       const pave = vec3(0).toVar();
       if (MAP.city) {   // the streets of js/city.js, the same formula: asphalt, pavements, yards; traffic drawn on them, with its lights at night
-        const C = MAP.city, p = positionWorld.xz, X = p.x.add(sin(p.y.div(CITY.l1).add(C.a)).mul(CITY.bend)), Z = p.y.add(sin(p.x.div(CITY.l2).add(C.b)).mul(CITY.bend)), u = X.mul(C.c).add(Z.mul(C.s)), v = Z.mul(C.c).sub(X.mul(C.s)), i = floor(u.div(CITY.W).add(0.5)), j = floor(v.div(CITY.H).add(0.5)), du = u.sub(i.mul(CITY.W)), dv = v.sub(j.mul(CITY.H)), hw = mix(float(CITY.st), float(CITY.av), step(fract(i.div(4)).sub(0.5).abs().negate(), -0.45)), su = hw.sub(abs(du)), sv = float(CITY.st).sub(abs(dv)), st = su.max(sv);
+        // near, the mask is metres into the city from its edge (MAP.cd): a road round the track, the grid's streets ending at it (the user: they were cut off at the park)
+        const cd = K.a.mul(64).sub(16), C = MAP.city, p = positionWorld.xz, X = p.x.add(sin(p.y.div(CITY.l1).add(C.a)).mul(CITY.bend)), Z = p.y.add(sin(p.x.div(CITY.l2).add(C.b)).mul(CITY.bend)), u = X.mul(C.c).add(Z.mul(C.s)), v = Z.mul(C.c).sub(X.mul(C.s)), i = floor(u.div(CITY.W).add(0.5)), j = floor(v.div(CITY.H).add(0.5)), du = u.sub(i.mul(CITY.W)), dv = v.sub(j.mul(CITY.H)), hw = mix(float(CITY.st), float(CITY.av), step(fract(i.div(4)).sub(0.5).abs().negate(), -0.45)), su = hw.sub(abs(du)), sv = float(CITY.st).sub(abs(dv)), st = su.max(sv);
         const id = fract(floor(u.div(CITY.W)).mul(0.7548777).add(floor(v.div(CITY.H)).mul(0.5698403))), park = one(step(0.065, id)), yard = mix(col3(0x8d877c), col3(P.b), ss(0.42, 0.6, n0.g.mul(0.5).add(n1.g.mul(0.5)))).mul(n2.r.mul(0.3).add(0.8)), c = mix(yard, g.mul(1.06), park).toVar(), gl = vec3(0).toVar();
         if (B.pools) { const pu = u.div(CITY.W), pv = v.div(CITY.H), a = abs(fract(pu).sub(0.5)).mul(CITY.W), b = abs(fract(pv).sub(0.5)).mul(CITY.H), on = step(0.065, id).mul(step(fract(id.mul(7.9)), B.pools)), e = min(float(9.5).sub(a), float(4).sub(b)); c.assign(mix(c, col3(0xd8d2c6), aaEdge(e.add(2.2)).mul(on))); c.assign(mix(c, col3(0x38b4c8).mul(n4.r.mul(0.3).add(0.85)), aaEdge(e).mul(on))); }   // a pool in the yard
         c.assign(mix(c, col3(0xb0aaa0).mul(n2.b.mul(0.2).add(0.85)), aaEdge(st.add(CITY.walk)))); c.assign(mix(c, col3(0x4c4d51).mul(n1.r.mul(0.3).add(0.8)), aaEdge(st)));
@@ -42,8 +43,13 @@ const TERRAIN = {
           c.assign(mix(c, mix(mix(vec3(0.75), vec3(0.04, 0.05, 0.07), step(0.35, t)), mix(vec3(0.45, 0.03, 0.02), vec3(0.05, 0.12, 0.35), step(0.85, t)), step(0.72, t)), on));
           gl.addAssign(mix(vec3(1.6, 0.06, 0.03), vec3(1.7, 1.5, 1.2), step(0, a)).mul(aaEdge(float(1.1).sub(abs(abs(a).sub(2.6)))).mul(aaEdge(float(0.9).sub(abs(b)))).mul(step(0.46, h)).mul(free).mul(away)));
         };
-        road(du, v, CITY.st, i, aaEdge(su).mul(one(aaEdge(sv)))); road(dv, u, CITY.st, j.add(37), aaEdge(sv).mul(one(aaEdge(su))));
-        const M = ss(0.42, 0.5, K.a); const slab = (w, k) => aaLine(fract(w.div(k)).sub(0.5).mul(k), 0.09); if (B.street && !far) { pave.assign(col3(P.mown).mul(n2.b.mul(0.1).add(n1.r.mul(0.14)).add(0.86)).mul(one(slab(u, 2.4).max(slab(v, 2.4)).mul(0.3)))); g.assign(mix(g, pave, one(ss(8.5, 9, edge)))); gm.mulAssign(ss(8.5, 9, edge)); } g.assign(mix(g, c, M)); gm.mulAssign(one(M)); this.shine.assign(gl.add(far ? vec3(1, 0.6, 0.27).mul(ss(-9, 2, st)).mul(0.1) : vec3(0)).mul(M).mul(U.lamp));
+        const RW = CITY.walk, RR = CITY.ring, past = far ? float(1) : aaEdge(cd.sub(2 * RW + RR + 6));   // the grid's traffic and lines stop 6 m before the road round the track: nothing drives on that, it is closed for the race
+        road(du, v, CITY.st, i, aaEdge(su).mul(one(aaEdge(sv))).mul(past)); road(dv, u, CITY.st, j.add(37), aaEdge(sv).mul(one(aaEdge(su))).mul(past));
+        if (!far) {   // the road round the track: a pavement, 7 m of road and its solid line, a pavement; where a street of the grid meets it, its road goes on into it
+          const band = one(aaEdge(cd.sub(2 * RW + RR))), on = aaEdge(cd.sub(RW)).mul(aaEdge(float(RW + RR).sub(cd))).max(aaEdge(cd.sub(RW + RR)).mul(aaEdge(st))), walk = col3(0xb0aaa0).mul(n2.b.mul(0.2).add(0.85)), tar = col3(0x4c4d51).mul(n1.r.mul(0.3).add(0.8));
+          c.assign(mix(c, mix(mix(walk, tar, on), vec3(0.64), aaLine(cd.sub(RW + RR / 2), 0.14).mul(0.9)), band)); gl.mulAssign(one(band));
+        }
+        const M = far ? ss(0.42, 0.5, K.a) : aaEdge(cd); const slab = (w, k) => aaLine(fract(w.div(k)).sub(0.5).mul(k), 0.09); if (B.street && !far) { pave.assign(col3(P.mown).mul(n2.b.mul(0.1).add(n1.r.mul(0.14)).add(0.86)).mul(one(slab(u, 2.4).max(slab(v, 2.4)).mul(0.3)))); g.assign(mix(g, pave, one(ss(8.5, 9, edge)))); gm.mulAssign(ss(8.5, 9, edge)); } g.assign(mix(g, c, M)); gm.mulAssign(one(M)); this.shine.assign(gl.add(far ? vec3(1, 0.6, 0.27).mul(ss(-9, 2, st)).mul(0.1) : vec3(0)).mul(M).mul(U.lamp));
       }
       // the mown strip beside the track, its passes just visible
       const mown = one(ss(12.5, 17, edge.add(n0.g.sub(0.5).mul(3)))), pass = B.street ? n2.b : ss(0.35, 0.65, abs(fract(edge.div(5.2)).sub(0.5)).mul(2));

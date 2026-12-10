@@ -3,7 +3,7 @@ const fs = require('fs'), path = require('path');
 const { test, expect } = require('@playwright/test');
 const src = ['noise', 'biomes', 'trackgen', 'mapgen', 'places', 'city', 'venue'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace("'use strict';", '')).join('\n');
 const M = {}; for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => { throw new Error('Math.random in the generator'); };
-const load = () => new Function('Math', src + ';return { TRACKGEN, MAP, TG, groundH, BIOME_KEYS };')(M);
+const load = () => new Function('Math', src + ';return { TRACKGEN, MAP, TG, groundH, BIOME_KEYS, CITY };')(M);
 const G = load(), AX = [0.05, 0.35, 0.65, 0.95], mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 
 for (const cx of AX) test(`circuits of complexity ${cx}: closed, as long as asked, never crossing, no corner too tight`, () => {
@@ -93,6 +93,11 @@ for (const biome of G.BIOME_KEYS) test(`biome ${biome}: nothing on the track, no
     }
     const inside = (x, z) => { let c = false; for (let i = 0, j = T.N - 1; i < T.N; j = i++) if ((T.z[i] > z) !== (T.z[j] > z) && x < (T.x[j] - T.x[i]) * (z - T.z[i]) / (T.z[j] - T.z[i]) + T.x[i]) c = !c; return c; };
     for (let i = 0; i < C.length; i += 8) if (inside(C[i], C[i + 1])) throw new Error(`${at}: a city building inside the track`);
+    /* the road round the track (the user, 2026-12-07: the streets ended cut off at the park): metres into the city from its edge (MAP.cd) — no building
+       on it nor its pavements, no tree on its road, and it runs beside the track (the city's edge is within 60 m of a fifth of the lap at least) */
+    if (M.city) { const band = 2 * G.CITY.walk + G.CITY.ring, h = M.half - 8; for (let i = 0; i < C.length; i += 8) { const a = C[i + 2], w = C[i + 3], d = C[i + 4]; for (const [u, v] of [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const X = C[i] + (Math.cos(a) * u * w - Math.sin(a) * v * d) / 2, Z = C[i + 1] + (Math.sin(a) * u * w + Math.cos(a) * v * d) / 2; if (Math.max(Math.abs(X), Math.abs(Z)) < h && M.sample(M.cd, X, Z) < band) throw new Error(`${at}: a building on the road round the track`); } }
+      for (let k = 0; k < t.length; k += 5) { const c = M.sample(M.cd, t[k], t[k + 1]); if (Math.max(Math.abs(t[k]), Math.abs(t[k + 1])) < h && c > G.CITY.walk + 0.3 && c < G.CITY.walk + G.CITY.ring - 0.3) throw new Error(`${at}: a tree on the road round the track`); }
+      let near = 0; for (let i = 0; i < T.N; i += 10) { let hit = false; for (const sg of [-1, 1]) for (let q = T.w[i] / 2; q < 60 && !hit; q += 4) { const x = T.x[i] - T.tz[i] * sg * q, z = T.z[i] + T.tx[i] * sg * q; if (Math.max(Math.abs(x), Math.abs(z)) < h && M.sample(M.cd, x, z) > 0) hit = true; } if (hit) near++; } expect(near / Math.ceil(T.N / 10), at).toBeGreaterThan(0.2); }
     for (const L of M.lanes) for (const q of L) if (M.sample(M.room, q[0], q[1]) > -4) throw new Error(`${at}: a lane across the track`);
     // what js/venue.js puts round the track
     const P = T.pit; expect(P.n, at).toBeGreaterThanOrEqual(12); expect(P.s0 > P.a0 && P.s1 < P.a1, at).toBe(true); expect(M.walls.length, at).toBeGreaterThanOrEqual(2); expect(M.stands.length, at).toBeGreaterThan(2); expect(M.posts.length, at).toBeGreaterThan(5);

@@ -147,6 +147,13 @@ test('what comes off a car lies where it fell; a driver change is kept with the 
 });
 
 /* the other teams: the same eighteen every time, a field drawn by the event's strength, the table, the season's end */
+/* a rival's car by its team's strength (the user, 2026-12-10: the first car, Brakk 400 at 0.30, was slower than any rival's — a club team's 0.44 at the
+   least): a club team's 0.30–0.42, a national one's 0.42–0.54, stronger as before */
+test('rivals’ cars: a club team’s as slow as the first car, a national one’s from 0.42', () => {
+  expect(WORLD.carPace(0.02)).toBeCloseTo(0.308, 2); expect(WORLD.carPace(0.3)).toBeCloseTo(0.42, 3); expect(WORLD.carPace(0.6)).toBeCloseTo(0.536, 3); expect(WORLD.carPace(0.9)).toBeCloseTo(0.584, 3);
+  const t = CAREER.team(12), club = CAREER.event(t, true), E = ENTRY.roll(club.seed, club.n, [0.4, 0.4], club.str, WORLD.field(t, club)), P = E.filter(e => !e.mine).map(e => e.kit.pace);
+  expect(Math.min(...P), P.join(' ')).toBeLessThan(0.4); expect(Math.min(...P)).toBeGreaterThanOrEqual(0.3);
+});
 test('the series: teams with names, points for the first ten, a season that ends and pays', () => {
   test.setTimeout(60000); const t = CAREER.team(12), W = t.world; expect(W.teams.length).toBe(18); expect(new Set(W.teams.map(q => q.name)).size).toBe(18); expect(t.name.length).toBeGreaterThan(3);
   const weak = CAREER.event(t, true), strong = Object.assign(CAREER.event(t), { str: 0.95, n: 26 }), mean = e => { const F = WORLD.field(t, e); return F.reduce((a, q) => a + q.str, 0) / F.length; }; expect(mean(strong)).toBeGreaterThan(mean(weak) + 0.25);

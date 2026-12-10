@@ -4,16 +4,29 @@
    edge. The street grid is a formula (`CITY.grid`), a little bent, laid along the main straight; the ground's shader works
    out the same one (js/terrain.js), so streets are sharp and reach the horizon. Low old blocks by the track, towers round
    a centre that stands behind it. A building: [x, z, turn, width, depth, height, a random number, kind (CITY_KIND)].    */
-const CITY = { W: 98, H: 70, st: 5.2, av: 8.6, walk: 3.2, bend: 24, l1: 310, l2: 370, reach: 1250 };   // m: a block; half a street, half an avenue (every fourth); a pavement; how far streets wander; how far past the map it goes
+const CITY = { W: 98, H: 70, st: 5.2, av: 8.6, walk: 3.2, ring: 7, bend: 24, l1: 310, l2: 370, reach: 1250 };   // m: a block; half a street, half an avenue (every fourth); a pavement; the road round the track; how far streets wander; how far past the map it goes
 const CITY_KIND = { roofed: 0, flat: 1, office: 2, glass: 3, round: 4, mast: 5, villa: 6, church: 7 };
 Object.assign(MAP, {
-  city: null, blocks: new Float32Array(0), farBlocks: new Float32Array(0),
+  city: null, cd: null, blocks: new Float32Array(0), farBlocks: new Float32Array(0),
   /* world → metres on the street grid, and back */
   toGrid(x, z) { const C = this.city, X = x + CITY.bend * Math.sin(z / CITY.l1 + C.a), Z = z + CITY.bend * Math.sin(x / CITY.l2 + C.b); return [X * C.c + Z * C.s, Z * C.c - X * C.s]; },
   fromGrid(p, q) { const C = this.city, X = p * C.c - q * C.s, Z = p * C.s + q * C.c; let x = X, z = Z; for (let i = 0; i < 6; i++) { const nx = X - CITY.bend * Math.sin(z / CITY.l1 + C.a); z = Z - CITY.bend * Math.sin(x / CITY.l2 + C.b); x = nx; } return [x, z]; },
   wide: i => ((i % 4) + 4) % 4 === 0 ? CITY.av : CITY.st,
-  /* m inside a street's edge (negative: off it) */
-  street(x, z) { const [p, q] = this.toGrid(x, z), i = Math.round(p / CITY.W), j = Math.round(q / CITY.H); return Math.max(this.wide(i) - Math.abs(p - i * CITY.W), CITY.st - Math.abs(q - j * CITY.H)); },
+  /* m inside a street's edge (negative: off it): the grid's, which ends at the road round the track, and that road (`cd`) */
+  street(x, z) {
+    const [p, q] = this.toGrid(x, z), i = Math.round(p / CITY.W), j = Math.round(q / CITY.H), g = Math.max(this.wide(i) - Math.abs(p - i * CITY.W), CITY.st - Math.abs(q - j * CITY.H)); if (!this.cd) return g;
+    const c = this.sample(this.cd, x, z), W = CITY.walk; return Math.max(c > W + CITY.ring ? g : -99, Math.min(c - W, W + CITY.ring - c));
+  },
+  /* signed metres from where `f` crosses `iso` (inside +, ±99 at the most): the crossings found between neighbouring cells to a fraction of one, the
+     nearest carried over the grid in four passes (vector propagation) — exact enough for lines drawn along it */
+  sdf(f, iso) {
+    const V = this.v, N = V * V, C = MAP_CELL, H = this.half, px = new Float32Array(N), pz = new Float32Array(N), d = new Float32Array(N).fill(1e9);
+    const seed = (k, x, z) => { const e = Math.hypot(x - (-H + (k % V) * C), z - (-H + ((k / V) | 0) * C)); if (e < d[k]) { d[k] = e; px[k] = x; pz[k] = z; } };
+    for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) { const k = j * V + i, a = f[k] - iso; if (i + 1 < V) { const b = f[k + 1] - iso; if ((a < 0) !== (b < 0)) { const t = a / (a - b), x = -H + (i + t) * C, z = -H + j * C; seed(k, x, z); seed(k + 1, x, z); } } if (j + 1 < V) { const b = f[k + V] - iso; if ((a < 0) !== (b < 0)) { const t = a / (a - b), x = -H + i * C, z = -H + (j + t) * C; seed(k, x, z); seed(k + V, x, z); } } }
+    const pass = (j0, dj, i0, di, nb) => { for (let j = j0; j >= 0 && j < V; j += dj) for (let i = i0; i >= 0 && i < V; i += di) { const k = j * V + i, X = -H + i * C, Z = -H + j * C; for (const [a, b] of nb) { const u = i + a, w = j + b; if (u < 0 || w < 0 || u >= V || w >= V) continue; const q = w * V + u; if (d[q] > 120) continue; const e = Math.hypot(px[q] - X, pz[q] - Z); if (e < d[k]) { d[k] = e; px[k] = px[q]; pz[k] = pz[q]; } } } };
+    pass(0, 1, 0, 1, [[-1, 0], [-1, -1], [0, -1], [1, -1]]); pass(V - 1, -1, V - 1, -1, [[1, 0], [1, 1], [0, 1], [-1, 1]]); pass(0, 1, V - 1, -1, [[1, 0], [1, -1], [0, -1], [-1, -1]]); pass(V - 1, -1, 0, 1, [[-1, 0], [-1, 1], [0, 1], [1, 1]]);
+    for (let k = 0; k < N; k++) d[k] = (f[k] >= iso ? 1 : -1) * Math.min(d[k], 99); return d;
+  },
   /* how high the centre is: 0 the outskirts … 1 the towers */
   core(x, z) { const C = this.city; return Math.max(Math.exp(-(((x - C.x) ** 2 + (z - C.z) ** 2) / C.r ** 2)), 0.62 * Math.exp(-(((x - C.x2) ** 2 + (z - C.z2) ** 2) / (C.r * 0.62) ** 2))); },
   urban(x, z) { return smoothstep(this.half + CITY.reach + 160, this.half + CITY.reach - 160, Math.hypot(x, z) * 0.86 + gnoise(x / 400, z / 400, this.s + 50) * 260); },
@@ -28,6 +41,14 @@ Object.assign(MAP, {
     // no city inside the track (the user: it looks strange), nor in a pocket the track goes most of the way round: that is park
     const cov = this.embrace(T); for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) if (out[k] && cov(-H + i * MAP_CELL, -H + j * MAP_CELL) > 0.7) out[k] = 0;
     const f = this.farm = new Float32Array(M), gap = B.street ? 6 : 15; for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) { f[k] = out[k] && !this.wet(-H + i * MAP_CELL, -H + j * MAP_CELL, 1) ? clamp(0.5 + (-this.room[k] - gap) / (gap * 0.8), 0, 1) * (this.sea ? smoothstep(-19, -27, this.offshore(-H + i * MAP_CELL, -H + j * MAP_CELL)) : 1) : 0; this.forest[k] *= 1 - f[k]; }
+    /* the road round the track (the user, 2026-12-07: the streets ended cut off at the park, nowhere): metres into the city from its edge — a pavement,
+       7 m of road, a pavement, and the grid's streets end at it, T-junctions; the houses keep past it. The ground's shader draws it (TERRAIN, `cd` in its
+       mask), the lamps light it (`street`) */
+    // its edge made smooth: the mask blurred over ~12 m, then what juts out or stands apart under 40 m across taken off, and dents under 24 m filled (it
+    // bulged round every stand and car park, and left islands of road on the waterfront)
+    const fb = Float32Array.from(f); for (let n = 0; n < 2; n++) for (const [st, len, cnt] of [[1, V, V], [V, 1, V]]) for (let a = 0; a < cnt; a++) { const o = a * len, row = new Float32Array(V); for (let b = 0; b < V; b++) row[b] = fb[o + b * st]; for (let b = 0; b < V; b++) { let sum = 0, m = 0; for (let e = -2; e <= 2; e++) { const u = b + e; if (u >= 0 && u < V) { sum += row[u]; m++; } } fb[o + b * st] = sum / m; } }
+    let cd = this.sdf(fb, 0.5); cd = this.sdf(cd, 20); for (let k = 0; k < M; k++) cd[k] += 20; cd = this.sdf(cd, -12); for (let k = 0; k < M; k++) cd[k] -= 12;
+    this.cd = cd;
     this.lanes = []; this.towns = []; this.houses = new Float32Array(0); this.built = new Map(); this.fld = { c: 1, s: 0 }; this.paths(rng); this.laneMap(); this.harbour(T, rng);
     if (B.street && this.sea) for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) this.lane[k] = Math.max(this.lane[k], Math.min(8, this.offshore(-H + i * MAP_CELL, -H + j * MAP_CELL) + 27));   // the waterfront is paved
     const near = [], past = [], R = H + CITY.reach, n = Math.ceil(R * 1.9 / CITY.H);
@@ -57,7 +78,7 @@ Object.assign(MAP, {
     const put = (p, q, bw, bd, h, kind, turn = 0) => {
       const [x, z] = this.fromGrid(p, q), [ax, az] = this.fromGrid(p + 4, q), a = Math.atan2(az - z, ax - x) + turn;
       if (!far) {
-        let hi = -1e9, lo = 1e9; for (const [u, v] of [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const X = x + (Math.cos(a) * u * bw - Math.sin(a) * v * bd) / 2, Z = z + (Math.sin(a) * u * bw + Math.cos(a) * v * bd) / 2; if (Math.max(Math.abs(X), Math.abs(Z)) > this.half - 6 || this.sample(this.farm, X, Z) < 0.62 || this.wet(X, Z, 1.2)) return; const y = this.sample(this.h, X, Z); hi = Math.max(hi, y); lo = Math.min(lo, y); }
+        let hi = -1e9, lo = 1e9; for (const [u, v] of [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const X = x + (Math.cos(a) * u * bw - Math.sin(a) * v * bd) / 2, Z = z + (Math.sin(a) * u * bw + Math.cos(a) * v * bd) / 2; if (Math.max(Math.abs(X), Math.abs(Z)) > this.half - 6 || this.sample(this.cd, X, Z) < 2 * CITY.walk + CITY.ring + 1 || this.wet(X, Z, 1.2)) return; const y = this.sample(this.h, X, Z); hi = Math.max(hi, y); lo = Math.min(lo, y); }
         if (hi - lo > 8) return; h = Math.min(h, Math.max(7, 4 + (this.distAt(x, z) - 22) * 0.5)); if (h < 9 && kind > 1) kind = K.flat;   // nothing tall enough to hide the track
       }
       out.push(x, z, a, bw, bd, h, rng(), kind);
@@ -104,5 +125,5 @@ Object.assign(MAP, {
   },
   vert(x, z) { const V = this.v; return clamp(Math.round((z + this.half) / MAP_CELL), 0, V - 1) * V + clamp(Math.round((x + this.half) / MAP_CELL), 0, V - 1); },
   /* does a tree stand here? along the pavements, in the yards' corners, thick in the green squares */
-  cityTree(x, z, a) { const [p, q] = this.toGrid(x, z), i = Math.floor(p / CITY.W), j = Math.floor(q / CITY.H), s = this.street(x, z); if (this.green(i, j)) return s < -3.5 && a < 0.5; return s < -0.9 && s > -CITY.walk + 0.4 ? a < 0.75 : this.sample(this.farm, x, z) > 0.6 && a < 0.1 && s < -CITY.walk - 14; }
+  cityTree(x, z, a) { const [p, q] = this.toGrid(x, z), i = Math.floor(p / CITY.W), j = Math.floor(q / CITY.H), s = this.street(x, z); if (this.green(i, j)) return s < -3.5 && a < 0.5; return s < -0.9 && s > -CITY.walk + 0.4 ? a < 0.75 : (this.cd ? this.sample(this.cd, x, z) > 2 * CITY.walk + CITY.ring + 2 : this.sample(this.farm, x, z) > 0.6) && a < 0.1 && s < -CITY.walk - 14; }
 });

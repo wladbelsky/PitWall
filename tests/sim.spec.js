@@ -390,14 +390,14 @@ test('escape roads: where they go, and cars that take them come back', () => {
   expect(taken, `taken ${taken}`).toBeGreaterThan(2); expect(back).toBe(taken); expect(left).toBe(0); expect(nan).toBe(0);   // (an expect a car a step: three million, the test ran for minutes)
 });
 
-/* steep banking on a corner or two (the user, 2026-12-09; TRACKGEN.banking): on two circuits in five, 8–20°, taken faster than flat */
+/* steep banking on a corner or two (the user, 2026-12-09; TRACKGEN.banking): on three circuits in ten but the street ones (2026-12-10: two in five), 8–20°, taken faster than flat */
 test('steeply banked corners: how often, how steep, and faster', () => {
   test.setTimeout(120000); let n = 0, faster = 0, flatOut = 0;
   for (let seed = 1; seed <= 80; seed++) { const T = TRACKGEN.build(TRACKGEN.roll(seed)); let m = 0; for (let i = 0; i < T.N; i++) m = Math.max(m, Math.abs(T.steep[i])); if (!m) continue; n++; expect(Math.atan(m) * 180 / Math.PI).toBeLessThan(20.5);
     // the slowest of the banked stretch, banked and flat (a corner taken flat out either way says nothing)
     const span = [], low = v => Math.min(...span.map(i => v[i])); for (let i = 0; i < T.N; i++) if (Math.abs(T.steep[i]) > m * 0.6) span.push(i); const st = T.steep; T.steep = null; const flat = low(speedProfile(T).v); T.steep = st; const bank = low(speedProfile(T).v);
     if (flat > 0.95 * 77) flatOut++; else if (bank > flat * 1.03) faster++; }
-  expect(n).toBeGreaterThan(80 * 0.2); expect(n).toBeLessThan(80 * 0.55); expect(faster, `${faster} of ${n - flatOut}`).toBeGreaterThan((n - flatOut) * 0.7);
+  expect(n).toBeGreaterThan(80 * 0.12); expect(n).toBeLessThan(80 * 0.4); expect(faster, `${faster} of ${n - flatOut}`).toBeGreaterThan((n - flatOut) * 0.7);
 });
 
 /* a team's two cars come in on different laps (the user, 2026-12-09: in long races both came in at once and the lane jammed) */

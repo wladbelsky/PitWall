@@ -301,7 +301,7 @@ const TRACKGEN = {
      outside (MAP adds it to the gentle lean every corner has), and it is taken faster (speedProfile: 1.3 g tan θ more across). → T.steep, tan θ
      a sample, signed as the corner turns; none on a street circuit */
   banking(T, rng, street) {
-    const { N, ds, corners: C } = T, st = T.steep = new Float64Array(N), at = i => ((Math.round(i) % N) + N) % N, P = this.pitSpan(T), a = rng(), b = rng(), c = rng(), d = rng(); if (street || a > 0.4) return;
+    const { N, ds, corners: C } = T, st = T.steep = new Float64Array(N), at = i => ((Math.round(i) % N) + N) % N, P = this.pitSpan(T), a = rng(), b = rng(), c = rng(), d = rng(); if (street || a > 0.3) return;   // three circuits in ten (the user, 2026-12-10: two in five came up too often)
     const chic = (j, n) => [C[(j + n - 1) % n], C[(j + 1) % n]].some(o => o !== C[j] && Math.sign(o.ang) !== Math.sign(C[j].ang) && Math.abs(((o.ia - C[j].ia) % N + N + N / 2) % N - N / 2) * ds < 60);
     const can = C.filter((q, j) => { const s0 = q.i0 * ds, ss = s0 > T.L / 2 ? s0 - T.L : s0; return q.R > 55 && q.R < 320 && Math.abs(q.ang) > 50 * DEG && !chic(j, C.length) && !(ss > P.s0 - 200 && ss < P.s1 + 150); }).sort((p, q) => Math.abs(q.ang) * q.R - Math.abs(p.ang) * p.R);
     const pick = [can[Math.floor(b * Math.min(3, can.length))]]; if (can.length > 1 && c < 0.25) pick.push(can.find(q => q !== pick[0]));

@@ -7,7 +7,7 @@ module.exports = defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   workers: process.env.CI ? 2 : 6,   // ten SwiftShader browsers at once ran out of the container's memory ("Target crashed")
-  reporter: [['list'], ['html', { open: 'never' }]],
+  reporter: process.env.CI ? [['list'], ['github'], ['html', { open: 'never' }]] : [['list'], ['html', { open: 'never' }]],   // in CI a failure is an annotation too: readable without the repository's rights (its log is not)
   use: {
     baseURL: 'http://127.0.0.1:8770',
     viewport: { width: 1280, height: 720 },

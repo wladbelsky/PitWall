@@ -408,13 +408,20 @@ test('in a long race a team’s two cars do not come in together', () => {
   expect(stops).toBeGreaterThan(40); expect(both, `${both} of ${stops}`).toBeLessThan(stops * 0.08); expect(R.cars.filter(c => c.done && c.fuel <= 0).length).toBe(0);   // without it 22 of 92
 });
 
+/* a damaged car (the HUD's DAMAGED, over 0.3) comes in for repairs under a yellow, not under green nor in the last three laps (the user, 2026-12-11) */
+test('damaged, it is repaired under the yellow', () => {
+  const T = track(3), R = race(T, 3, { mins: 60 }); for (let i = 0; i < 240 / RACE.dt; i++) RACE.step(R); const c = R.cars.find(e => e.mode === 'race' && !e.call && !e.sc && !e.hurt && !R.cars.some(m => m !== e && m.team === e.team && (m.call || m.mode === 'pit')));
+  const f = R.flag, len = R.len, must = R.must, at = (flag, hurt) => { R.flag = flag; c.hurt = hurt; const q = SIM.plan(R, c); return q ? q.why.join() : ''; };
+  try { expect(at('green', 0.4)).toBe(''); expect(at('sc', 0.2)).toBe(''); expect(at('sc', 0.4)).toBe('cheap,repair'); expect(at('fcy', 0.4)).toBe('cheap,repair'); expect(at('green', 0.6)).toBe('repair'); R.must = 0; R.len = R.t - R.go + T.lap * 2; expect(at('sc', 0.4)).toBe(''); }
+  finally { R.flag = f; R.len = len; R.must = must; c.hurt = 0; }
+});
 /* no stop under yellow for nothing (the user, 2026-12-09: ours came in under the safety car twice running on fresh tyres and a full tank, 47
    minutes from the end — softs short of the flag by a lap, softs again at the stop; then drivers of 20 minutes brought in at every yellow, and a
    stop for the rules followed by one for the driver 8 minutes later): five yellows in three hours, no car in under yellow within 20 minutes of
    its last stop, nobody's stint past its limit, nobody dry */
 test('under a safety car nobody comes in for nothing', () => {
   test.setTimeout(240000); const T = track(3), R = race(T, 3, { mins: 180 }), was = new Map(), last = new Map(); let again = 0, cheap = 0, sc = 0;
-  while (!R.over && R.t < 180 * 60 + 600) { const f = R.flag; RACE.step(R); if (f !== 'sc' && R.flag === 'sc') sc++; for (const c of R.cars) { if (c.call && !was.get(c.i) && !c.call.park) { if (c.call.why.includes('cheap')) { cheap++; if (last.has(c.i) && R.t - last.get(c.i) < 1200) again++; } last.set(c.i, R.t); } was.set(c.i, c.call); } }
+  while (!R.over && R.t < 180 * 60 + 600) { const f = R.flag; RACE.step(R); if (f !== 'sc' && R.flag === 'sc') sc++; for (const c of R.cars) { if (c.call && !was.get(c.i) && !c.call.park) { if (c.call.why.includes('cheap') && !c.call.why.includes('repair')) { cheap++; if (last.has(c.i) && R.t - last.get(c.i) < 1200) again++; } last.set(c.i, R.t); } was.set(c.i, c.call); } }
   expect(sc).toBeGreaterThan(2); expect(cheap).toBeGreaterThan(10); expect(again, `${again} of ${cheap}`).toBeLessThanOrEqual(1); expect(Math.max(...R.cars.map(c => c.stint))).toBeLessThan(STINT); expect(R.cars.filter(c => c.done && c.fuel <= 0).length).toBe(0);   // 31 of 85 before
 });
 

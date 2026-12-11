@@ -122,15 +122,18 @@ const SIM = {
        to the flag and the lap after it, with a margin the engineer's strategy sets (the user, 2026-12-07: five minutes from the end, the safety car
        out, half the field came in with fuel for eleven laps of four — the bound was a quarter of the race, not what was left; one driver's
        stint counted too, which never brings a car in) */
+    /* damaged (the HUD's DAMAGED: over 0.3, where a stop's hold has its repair) under a yellow: in for it while the stop is cheap, not in the last three
+       laps (the user, 2026-12-11: such a car went by the pits under the safety car and lost 2–3 % a lap to its next stop, in a long race an hour on) */
+    if (!why.length && cheap && c.hurt > 0.3 && left > lap * 3) why.push('cheap', 'repair');
     if (!why.length && cheap) { const sS = c.crew.length > 1 && c.stint > STINT * 0.5 ? (STINT - c.stint) / lap : 1e9, soon = Math.min(fuel < 0.6 * FUEL.tank / (T.L * this.burn(c)) ? fuel : 1e9, c.wear > 0.3 ? tyre : 1e9, sS), need = soon < left / lap + lerp(2.2, 1.2, st) && soon < Math.max(6, (R.len / lap) * 0.25) && left > lap * 3; if (need || R.must > c.stops && R.t - R.go > R.len * 0.28) { why.push('cheap'); if (need && soon === sS) why.push('driver'); } }   // brought in by the stint: the driver is changed (it was not, and the next yellow brought it in again)
     if (!why.length) return null;
     // the team's other car coming in this lap (the user, 2026-12-09: in long races both came in at once and the lane jammed): one this lap, the
-    // other the next — unless this one cannot wait (fuel or tyres for under a lap and a bit, a repair, slicks in a downpour)
+    // other the next — unless this one cannot wait (fuel or tyres for under a lap and a bit, a repair past 0.55, slicks in a downpour)
     const mate = R.cars.find(e => e !== c && e.team === c.team && !e.sc && !e.done && (e.mode === 'pit' && e.pit !== 3 || e.call && !e.call.park && !e.call.show));
     // nor a driver whose stint would run past its limit a lap on, nor the stop the rules ask for in the last three laps (the review, 2026-12-10: a stop put off
     // for the team mate could take a stint past STINT, or the rules' stop into the last lap and its early return); the driver is called a lap earlier for it
     const late = why.includes('driver') && c.stint > STINT - lap * 1.2 || why.includes('rule') && left < lap * 3;
-    if (mate && !late && !why.includes('repair') && fuel > 1.2 && tyre > 1.2 && !(why.includes('weather') && slicks && wet > 0.5)) return null;
+    if (mate && !late && !(why.includes('repair') && c.hurt > 0.55) && fuel > 1.2 && tyre > 1.2 && !(why.includes('weather') && slicks && wet > 0.5)) return null;
     // fuel to its flag, the slow lap after it and a third of a lap more (the user, 2026-12-09; it was the time left and a lap: past the end, none —
     // and the car came again every lap, 2026-12-05)
     const kg = clamp(Math.min(go + T.L * 1.3, STINT * 1.15 / T.lap * T.L) * this.burn(c) * 1.04 + 2 - c.fuel, 0, FUEL.tank - c.fuel), swap = c.crew.length > 1 && (c.stint > STINT * 0.55 || why.includes('driver') || c.stint > STINT * 0.3 && STINT - c.stint < left);   // a stint that will not last to the flag is ended at any stop past its first 30 % (else a stop for the rules, then one for the driver 8 minutes later)

@@ -195,7 +195,8 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 - **The marshals** (`MARSH`, js/marshals.js; the user, 2026-12-07, before the release): two at every post with a shelter, on the ground before it by the barrier (a flag waved over the head went through the post's roof), one on the starter's platform over the pit wall before the line (`PITS.starter` → `PITS.line`).
   - **Posts of three kinds** (the user, 2026-12-08; `kind` in `MAP.posts`, from a stream of its own): 0 a shelter, its marshals and a light panel; 1 the shelter and marshals with flags only; 2 a light panel alone on a pole by the barrier (`MAP.poleAt`: where its pole stands, `FENCES.lampAt` its light), the corner's number under it. A circuit is more modern (up to 35 % panels alone) or older (up to 35 % flags only).
   - Four times a second (`think`) each post's state (`y` a yellow waved or held, `bl`, `gr`), which its marshals and its panel show:
-  - a local yellow waved at the post before an incident (a car `free`, `back` or `out` within 15 m of the road; a part on the road) and held still at the one before that;
+  - a local yellow waved at the post before an incident (a car `free`, `back` or `out` within 15 m of the road; a part on the road or within `RACE.REACH` 1 m of its edge) and held still at the one before that;
+  - **every part the marshals see is swept, each its own 60 s from where it came to rest** (`b.clr`, `RACE.bits`; the user, 2026-12-11: a local yellow out over an empty stretch — seed 45959, a nose at rest 8 cm past the edge: the marshals' yellow reached a metre past it, the sweep only the road, so it lay 259 s until the next incident's clean-up). A car stopped far off no longer puts a sweep back (`R.sweep` the later of the two), and one stopped on the safety car's last lap ('in', where `alarm` did nothing and it stayed out for good) is fetched as in a formation, 40 s. 16 races of 20 min: local yellows held over 75 s under green 3 → 0; `tests/race.spec.js`.
   - a full-course yellow: both marshals of every post wave; the safety car (and `in`): yellow and the SC board (`KIT.MARK.SC`);
   - blue by the second marshal of the post ahead of a car making room to be lapped (`c.blue`, set where `RACE.plan` makes room; not kept);
   - green at every post `GREEN` s after a restart; at the line the chequered flag from the leader's flag, green at a rolling start's green and at restarts, the board under the safety car.
@@ -437,7 +438,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=220`.
+  (WE's CEF caches aggressively). Current: `v=221`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

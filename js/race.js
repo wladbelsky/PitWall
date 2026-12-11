@@ -10,6 +10,7 @@
 const TIE_W = 8;   // rad/s: how fast a car's tie to the line's movement follows what it should be (RACE.race)
 const RACE = {
   dt: 0.04, GRIP: 32, PARTS: { front: 1, rear: 2, wing: 3, wheel: 4 },   // parts are the bits of `off` (CARS.PART); wheels 4 … 7: front right, front left, rear right, rear left
+  REACH: 1,   // m past the road's edge a part lying there is the marshals' (a local yellow, MARSH), so it is swept: each its own 60 s
   MK: 200,   // notes of a car let go kept for its marks (R.mk: js/marks.js draws them again after a load or time away): ~10–13 hours of a race
   K: { slip: 1, spin: 0.55, hit: 0.5 },                             // how often drivers make mistakes: ×1 a lively race
   rnd(R) { let s = R.r = (R.r + 0x6D2B79F5) | 0, t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; },
@@ -253,7 +254,7 @@ const RACE = {
   bits(R, dt) {
     for (const b of R.deb) { if (b.rest) continue; b.x += b.vx * dt; b.z += b.vz * dt; b.vh -= 9.8 * dt; b.h += b.vh * dt; b.a += b.w * dt; b.b += b.wb * dt; if (b.h < 0) { b.h = 0; b.vh *= -0.35; b.wb *= 0.5; b.w *= 0.8; } const v = Math.hypot(b.vx, b.vz), f = b.h > 0.02 ? 0 : b.bit > 3 ? 2 : 7, n = Math.max(0, v - f * dt); b.vx *= v ? n / v : 0; b.vz *= v ? n / v : 0;
       const q = { k: b.k, s: b.k * R.T.ds, p: b.k * R.T.ds, x: b.x, z: b.z }; this.find(R, q); b.k = q.k; b.o = q.o; const W = R.T.race.wall[q.o > 0 ? 1 : 0][q.k] - 0.3; if (Math.abs(q.o) > W) { const s = Math.sign(q.o), nx = R.T.tz[q.k] * s, nz = -R.T.tx[q.k] * s, vn = -(b.vx * nx + b.vz * nz); b.x += nx * (Math.abs(q.o) - W); b.z += nz * (Math.abs(q.o) - W); if (vn > 0) { b.vx += nx * vn * 1.4; b.vz += nz * vn * 1.4; } }
-      if (n < 0.3 && b.h < 0.03 && Math.abs(b.vh) < 0.6) { b.rest = true; b.h = 0; if (Math.abs(b.o) < R.T.w[b.k] / 2) { if (b.bit > 3 || R.deb.filter(q => q.rest && Math.abs(q.o) < R.T.w[q.k] / 2).length > 3) this.alarm(R, null, b.k); else if (!R.sweep) R.sweep = R.t + 60; } } }
+      if (n < 0.3 && b.h < 0.03 && Math.abs(b.vh) < 0.6) { b.rest = true; b.h = 0; const e = Math.abs(b.o) - R.T.w[b.k] / 2; if (e < 0 && (b.bit > 3 || R.deb.filter(q => q.rest && Math.abs(q.o) < R.T.w[q.k] / 2).length > 3)) this.alarm(R, null, b.k); if (e < this.REACH) b.clr = R.t + 60; } }
   },
   /* back to the track: turn round where one stands, drive to the edge, wait for a gap, join */
   /* back on the road from off it: a gap behind it waited for — off an escape road (`eb`, the way is asphalt and joins the road) a second's gap, creeping,
@@ -328,18 +329,21 @@ const RACE = {
   },
 
   /* ---- flags and the safety car ---- */
-  /* in a rolling start's formation ('grid') no flag: the marshals clear what is left */
+  /* in a rolling start's formation ('grid') no flag: the marshals clear what is left; so on the safety car's last lap ('in': nothing was done, and
+     a car stopped then stayed under a local yellow for good). A part lying on the road or just past it (REACH) is swept 60 s after it came to rest,
+     each its own (the user, 2026-12-11: a local yellow out over an empty stretch, seed 45959 — a nose 8 cm past the edge was the marshals' and
+     nobody swept it: 259 s, until the next incident cleared it; and a car stopped far off put a part's sweep back by its own 80 s) */
   /* the clean-up takes its time (the user, 2026-12-11: a little slower — a 20-minute race loses by it, the longer ones will not notice; the recovery's
      scenes get time to be seen): a full-course yellow 45–70 s (32–50 before), the safety car's 60–90 (45–70), another incident under it 35 more (25),
      a car stopped far off fetched in 80 s (60), parts on the road swept in 60 (45); the base's yellow 60 (45), time away's 57 (45) */
-  alarm(R, c, k) { if (R.flag !== 'green' && R.flag !== 'fcy') { if (R.flag === 'sc') R.clearT = Math.max(R.clearT, R.t + 35); else if (R.flag === 'grid') R.sweep = Math.max(R.sweep || 0, R.t + 40); return; } const T = R.T; if (c && Math.abs(c.o) > T.w[c.k] / 2 + 13) { R.sweep = R.t + 80; return; }   /* stopped well off the road, hurt or not: fetched under the local yellow (with heavy blows ending more races, the yellows and safety cars were half as many again) */ if (c && Math.abs(c.o) > T.w[c.k] / 2 + 1.5 && this.rnd(R) < 0.75 && R.flag === 'green') { R.flag = 'fcy'; R.clearT = R.t + 45 + this.rnd(R) * 25; this.say(R, 'fcy', c); return; } if (R.test) { R.flag = 'fcy'; R.clearT = R.t + 60; return; }   /* the base's test laps have no safety car (the user: a third car there was strange) */ R.flag = 'sc'; R.scT = R.t; R.clearT = R.t + 60 + this.rnd(R) * 30; R.sc.out = false; this.say(R, 'sc', c, null, c ? c.s : k * T.ds); },
+  alarm(R, c, k) { if (R.flag !== 'green' && R.flag !== 'fcy') { if (R.flag === 'sc') R.clearT = Math.max(R.clearT, R.t + 35); else if (R.flag === 'grid' || R.flag === 'in') R.sweep = Math.max(R.sweep || 0, R.t + 40); return; } const T = R.T; if (c && Math.abs(c.o) > T.w[c.k] / 2 + 13) { R.sweep = Math.max(R.sweep || 0, R.t + 80); return; }   /* stopped well off the road, hurt or not: fetched under the local yellow (with heavy blows ending more races, the yellows and safety cars were half as many again) */ if (c && Math.abs(c.o) > T.w[c.k] / 2 + 1.5 && this.rnd(R) < 0.75 && R.flag === 'green') { R.flag = 'fcy'; R.clearT = R.t + 45 + this.rnd(R) * 25; this.say(R, 'fcy', c); return; } if (R.test) { R.flag = 'fcy'; R.clearT = R.t + 60; return; }   /* the base's test laps have no safety car (the user: a third car there was strange) */ R.flag = 'sc'; R.scT = R.t; R.clearT = R.t + 60 + this.rnd(R) * 30; R.sc.out = false; this.say(R, 'sc', c, null, c ? c.s : k * T.ds); },
   flags(R, dt) {
     const T = R.T, S = R.sc, P = T.pit; if (R.flag !== 'sc' && S.mode === 'pit') S.out = false;   // in its box and not wanted: it stays (else under green it went in and straight out again)
     if (R.flag === 'grid' && R.rolling) {   // the leader at the green, the safety car in: off they go, each in its lane first
       const f = R.first || R.cars[0]; if (f.p < this.green(R) || S.mode !== 'pit' && R.t < 120) return;
       R.go = R.t; R.flag = 'green'; for (const c of R.cars) if (c.mode === 'race') c.launch = [c.launch ? c.launch[0] : c.o, c.p + 40, this.lanesEnd(R, c.p + 40, 260)]; this.say(R, 'start', f); return; }
     if (R.flag === 'grid') { R.lights = clamp(Math.floor(R.t - R.go + 7), 0, 5); if (R.t > R.go) { R.lights = 0; R.flag = 'green'; this.say(R, 'start', R.cars[0]); } return; }
-    const f = R.first; if (R.sweep && R.t > R.sweep) { this.clean(R); R.sweep = 0; }
+    const f = R.first; if (R.sweep && R.t > R.sweep) { this.clean(R); R.sweep = 0; } for (let i = R.deb.length; i--;) if (R.t > R.deb[i].clr) R.deb.splice(i, 1);
     if (R.flag === 'fcy' && R.t > R.clearT) { this.clean(R); R.flag = 'green'; this.say(R, 'green', f); }
     if (R.flag === 'sc') {
       if (S.mode === 'pit' && S.pit === 1 && !S.out && f) { const g = this.apart(T, f.s, ((P.a1 % T.L) + T.L) % T.L); if (g > 620 && g < 1250 || R.t - R.scT > T.lap * 2.2) S.out = true; }   // it comes out in front of the leader

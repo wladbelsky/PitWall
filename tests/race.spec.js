@@ -139,3 +139,17 @@ test('a car stopped behind a standing car, after a mistake, goes round it', () =
     expect(b.err).toBe(null); expect(by).toBeGreaterThan(0); expect(by).toBeLessThan(3.5);   // (4.1 s before, its mistake still on)
   } finally { RACE.K = K; RACE.alarm = A; }
 });
+/* the user, 2026-12-11: a local yellow stayed out over an empty stretch (seed 45959: a nose at rest 8 cm past the road's edge was the marshals'
+   and nobody swept it, 259 s). A part on the road or within RACE.REACH of its edge goes 60 s after it came to rest, each its own, a car stopped
+   far off meanwhile (its own 80 s) putting nothing back; one further off is nobody's; a car stopped on the safety car's last lap is fetched */
+test('a part lying by the road is swept in its own minute, on it or just past its edge', () => {
+  const p = TRACKGEN.roll(3), T = TRACKGEN.build(p); MAP.build(T, p); const R = RACE.start(T, ENTRY.roll(3, 26, [0.4, 0.4]), { seed: 3, mins: 10 });
+  while (R.t < R.go + 20) RACE.step(R);
+  const put = (k, o) => { const x = T.x[k] - T.tz[k] * o, z = T.z[k] + T.tx[k] * o, b = { bit: 1, car: 0, x, z, h: 0, at: [0, 0, 0], vx: 0, vz: 0, vh: 0, a: 0, b: 0, w: 0, wb: 0, rest: false, k, o, t: R.t }; R.deb.push(b); return b; };
+  const k = Math.floor(T.N / 3), edge = put(k, T.w[k] / 2 + 0.1), road = put(k + 40, 0.5), far = put(k + 80, T.w[k + 80] / 2 + 2.5);
+  RACE.step(R); expect([edge.rest, road.rest, far.rest]).toEqual([true, true, true]); expect(far.clr).toBeUndefined();
+  for (let t = 0; t < 30; t += RACE.dt) RACE.step(R); expect(R.deb.includes(edge) && R.deb.includes(road)).toBe(true);
+  if (R.flag === 'green') { RACE.alarm(R, { o: T.w[k] / 2 + 40, k }); expect(R.sweep).toBeGreaterThan(R.t + 79); }
+  for (let t = 0; t < 31; t += RACE.dt) RACE.step(R); expect(R.deb.includes(edge) || R.deb.includes(road)).toBe(false);
+  const fl = R.flag, sw = R.sweep; R.flag = 'in'; R.sweep = 0; RACE.alarm(R, { o: 0, k }); expect(R.sweep).toBeGreaterThan(R.t + 39); R.flag = fl; R.sweep = sw;
+});

@@ -57,9 +57,9 @@ const CAMS = {
       const d = Math.hypot(v.x - o.v.x, v.z - o.v.z), P = camera.position; this.from = F && F.u < 1 ? { P: P.clone(), A: this.aim.clone(), tg: VIEW.tgt.clone(), f: 2 * P.distanceTo(VIEW.tgt) * Math.tan(this.fov / 2 * DEG) } : { S: o };
       Object.assign(this.from, { u: 0, T: clamp(2.5 + d / 180, 2.5, 9), lift: Math.min(d * 0.3, 350), d }); this.shot.T += this.from.T; return;
     }
-    if (rec) {   // a recovery's scene: from a post 12–90 m off it, from the truck's or the crane's side (not end on: the truck hid the car; none so, the helicopter), framing the car and it, 6–9 s
+    if (rec) {   // a recovery's scene: from a post 12–90 m off it, from the truck's or the crane's side (not end on: the truck hid the car; none so, the helicopter), framing the car and it, RECOV.SHOT 2–5 s
       const V = RECOV.view(rec); let post = null, best = -9; for (const p of this.posts) { let g = p.s - c.s; if (g < -L / 2) g += L; if (g > L / 2) g -= L; if (Math.abs(g) > 90 || Math.abs(g) < 12) continue; const d = Math.hypot(V.x - p.x, V.z - p.z) || 1, end = Math.abs(((V.x - p.x) * V.ux + (V.z - p.z) * V.uz) / d), q = this.rng() * 0.4 - Math.abs(Math.abs(g) - 55) / 55 - 1.5 * end; if (end < 0.8 && q > best && this.clear(p, V.x, V.y + 0.5, V.z)) { best = q; post = p; } }
-      this.shot = Object.assign(post ? { k: 'post', v, post, T: 6 + this.rng() * 3, age: 0, rec: V } : hover(8 + this.rng() * 3), { rc: true }); return;
+      this.shot = Object.assign(post ? { k: 'post', v, post, T: lerp(RECOV.SHOT[0], RECOV.SHOT[1], this.rng()), age: 0, rec: V } : hover(lerp(RECOV.SHOT[0], RECOV.SHOT[1], this.rng())), { rc: true }); return;
     }
     if (!R.rolling && (R.flag === 'grid' || R.t < R.go + 1)) { this.shot = { k: 'grid', v: this.only ? v : A[0], T: R.go + 2.6 - R.t, age: 0 }; return; }
     if (c.mode === 'pit' && c.pit === 1) { this.shot = { k: 'pit', v, T: 16, age: 0 }; return; }

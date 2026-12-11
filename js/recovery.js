@@ -12,7 +12,9 @@
    one. When the race takes the car away (`gone`) all of it goes as soon as it is out of the picture. `?rec=truck2` (or crane1…3): the car
    nearest `?s=` put out there and held in that scene, for a look at it. ===== */
 const RECOV = {
-  MAX: 3, HOLD: [5, 10], WAIT: [6, 14], LATE: 30, SHOW: [1.5, 12],   /* SHOW: a scene shown s into it at the earliest, s after the last one shown */ TH: 0.205, BED: 6.6, OPEN: 1.75,   // sets at once; s a scene is kept; s before the first; the bed's tilt (rad) and length; a gate's panels open (rad)
+  /* the first scene 15–20 s after the car is out (the user, 2026-12-11: at 6–14 the crane seemed there in 5 s); a scene on the screen SHOT s (6–9 s of a still
+     picture caught the eye) */
+  MAX: 3, HOLD: [5, 10], WAIT: [15, 20], LATE: 30, SHOW: [1.5, 12], SHOT: [2, 5],   /* SHOW: a scene shown s into it at the earliest, s after the last one shown */ TH: 0.205, BED: 6.6, OPEN: 1.75,   // sets at once; s a scene is kept; s before the first; the bed's tilt (rad) and length; a gate's panels open (rad)
   sets: [], pool: [], R: null, none: new WeakSet(), shotT: -99, gates: [], leaves: null, men: null, ropes: null, dbg: false,
   F: new THREE.Frustum(), M: new THREE.Matrix4(), S: new THREE.Sphere(), X: new V3(), Y: new V3(), Z: new V3(), P: new V3(), Q: new V3(), up: new V3(0, 1, 0),
   /* ---- the models, in their own frame: x forward, y up, z to the right ---- */

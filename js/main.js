@@ -52,7 +52,7 @@ function init() {
   U.low.value = MAP.lowY; SKY.init(scene, sun); TERRAIN.build(scene); TRACKMESH.build(scene, TRACK); WATER.build(scene); TOWN.build(scene); BOATS.build(scene); PITS.build(scene, TRACK); STANDS.build(scene); FENCES.build(scene, TRACK); TVCAM.build(scene); WHEEL.build(scene); CAMP.build(scene); MARKS.build(scene); RECOV.build(scene); LIGHTS.build(scene, TRACK); WEATHER.init(scene); if (B.base) { HQV.build(scene); HUD.on = false; if (!QS.has('cam')) CFG.cam = 'base'; } ACTION.begin(scene, TRACK, B.ev); if (S) try { GAME.resume(S); } catch (e) { console.warn('resume', e); try { SAVE.setAside(Date.now()); } catch (q) { } } if (B.base) PADDOCK.open(); CAMS.build(TRACK);
   console.log(`track ${JSON.stringify(p)}: plan ${(t1 - t0).toFixed(0)} ms, land ${(t2 - t1).toFixed(0)} ms, meshes ${(performance.now() - t2).toFixed(0)} ms, ${MAP.trees.length / 5} trees, ${(MAP.houses.length + MAP.blocks.length + MAP.farBlocks.length) / 8} houses, ${LIGHTS.masts.length} masts, weather ${WEATHER.kind}`);
   PIPE.scene = THREE.TSL.pass(scene, camera, { samples: CFG.samples }); PIPE.rp = new THREE.RenderPipeline(renderer); PIPE.bloom = THREE.bloom(PIPE.scene, 0.16, 0.5, 1.4); const pic = CFG.dof ? LENS.build(PIPE.scene) : PIPE.scene; PIPE.rp.outputNode = CFG.bloom ? pic.add(PIPE.bloom) : pic;
-  ready = true; SOUND.level(); addEventListener('resize', resize); WEATHER.update(0); updateEnvironment(); resize(); step(0);
+  ready = true; SOUND.level(); addEventListener('resize', resize); WEATHER.update(0); updateEnvironment(); resize(); step(0); PERFUI.init();
   renderer.init().then(warm).catch(e => console.warn('shader warm-up', e)).then(() => { shadersReady = true; renderer.setAnimationLoop(frame); });
 }
 /* every shader is made under the splash, also those of what is not seen yet: a cut must not stutter */
@@ -254,12 +254,29 @@ function perfReport(sec = 30) {
   const r = { frame: [], sim: [], draw: [], calls: [], tris: [], res: [], gpu: [], last: 0 }; PERF.recs.push(r); console.log(`perfReport: measuring ${sec} s…`);
   return new Promise(done => setTimeout(() => {
     PERF.recs.splice(PERF.recs.indexOf(r), 1); const avg = a => a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2) : null, p95 = a => a.length ? +[...a].sort((x, y) => x - y)[Math.floor(a.length * 0.95)].toFixed(2) : null, top = a => a.length ? +Math.max(...a).toFixed(1) : null;
-    const out = { backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2', preset: CFG.low ? 'low' : 'high', samples: CFG.samples, shadowMap: CFG.shadowMap, size: `${renderer.domElement.width}x${renderer.domElement.height}`, resolution: avg(r.res), fpsLimit, cam: CFG.cam, mode: GAME.mode, cars: ACTION.R.cars.length, weather: WEATHER.cur ? WEATHER.cur.kind : '', night: +ENV.night.toFixed(2),
+    const out = { backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2', preset: CFG.low ? 'low' : 'high', samples: CFG.samples, shadowMap: CFG.shadowMap, size: `${renderer.domElement.width}x${renderer.domElement.height}`, resolution: avg(r.res), fpsLimit, cam: CFG.cam, mode: GAME.mode, cars: ACTION.R.cars.length, weather: WEATHER.kind || '', night: +ENV.night.toFixed(2),
       frames: r.frame.length, fps: r.frame.length ? +(1000 / avg(r.frame)).toFixed(1) : 0, frameMs: avg(r.frame), frameMsP95: p95(r.frame), frameMsMax: top(r.frame), hitches: r.frame.filter(t => t > Math.max(33.4, 1500 / (fpsLimit > 0 ? fpsLimit : 60))).length,
       simMs: avg(r.sim), simMsMax: top(r.sim), drawMs: avg(r.draw), drawMsP95: p95(r.draw), drawMsMax: top(r.draw), flags: JSON.stringify(PERF.flags), gpuMs: GPU.timing ? avg(r.gpu) : 'perfFlags({ gputime: true }) + reload', gpuMsP95: GPU.timing ? p95(r.gpu) : null, drawCalls: avg(r.calls), triangles: avg(r.tris), geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures };
     console.log('perfReport ' + JSON.stringify(out)); done(out);
   }, sec * 1000));
 }
+/* ?perf=60 (the user, 2026-12-11: a telephone's browser has no console): `WARM` s after the page is up perfReport runs by itself and its numbers
+   stand on the screen to be photographed, a tap takes them away; with &gputime=1 the card's own time too where WebGPU is.
+   TO COME OUT BEFORE THE RELEASE (the user: the release is when the Steam Workshop's address is given) */
+const PERFUI = { WARM: 5, el: null,
+  init() {
+    const sec = parseFloat(QS.get('perf')); if (!(sec > 0)) return; const el = this.el = document.createElement('div'); el.id = 'perfui'; el.onclick = () => el.remove(); document.body.appendChild(el);
+    let left = this.WARM + sec; const tick = setInterval(() => { left--; if (el.dataset.done) return clearInterval(tick); el.textContent = left > sec ? `perf: starting in ${Math.ceil(left - sec)} s…` : `perf: measuring… ${Math.max(0, Math.ceil(left))} s`; }, 1000); el.textContent = `perf: starting in ${this.WARM} s…`;
+    setTimeout(() => perfReport(sec).then(o => { clearInterval(tick); el.dataset.done = 1; this.show(o, sec); }), this.WARM * 1000);
+  },
+  show(o, sec) {
+    const ua = navigator.userAgent.replace(/^Mozilla\/5\.0 /, ''), gpu = typeof o.gpuMs === 'number' ? `${o.gpuMs} ms, p95 ${o.gpuMsP95}` : 'not measured (WebGPU and &gputime=1)';
+    this.el.textContent = [`PIT WALL perf — ${sec} s (tap to close)`, `${o.backend} · ${o.preset} · ${o.size} · resolution ${o.resolution} · limit ${o.fpsLimit}`,
+      `fps ${o.fps} · frame ${o.frameMs} ms, p95 ${o.frameMsP95}, max ${o.frameMsMax} · hitches ${o.hitches} of ${o.frames}`, `cpu: race ${o.simMs} ms (max ${o.simMsMax}) · drawing ${o.drawMs} ms, p95 ${o.drawMsP95}, max ${o.drawMsMax}`,
+      `gpu: ${gpu}`, `draw calls ${Math.round(o.drawCalls)} · triangles ${(o.triangles / 1e6).toFixed(2)} M`, `${o.cars} cars · camera ${o.cam} · ${o.mode} · ${o.weather} · night ${o.night}`,
+      `card: ${CFG.gpu || '(not probed)'}`, ua].join('\n');
+  }
+};
 function frame(ms) {
   if (paused) return;   // the race does not stop: the time is made up when the frames come back
   if (lastMs && ms - lastMs > 3000) { const gap = (ms - lastMs) / 1000 - 0.25; lastMs = ms - 250; AUTOQ.reset(); try { GAME.catchUp(gap); } catch (e) { console.warn('time away', e); } }

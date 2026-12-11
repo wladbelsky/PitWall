@@ -50,6 +50,14 @@ test('slow frames bring the resolution down, fast ones bring it back', async ({ 
   expect(r.a).toBe(1); expect(r.b).toBeLessThan(0.75); expect(r.b).toBeGreaterThanOrEqual(0.5); expect(r.w1).toBeLessThan(r.w0 * 0.8); expect(r.c).toBe(1); expect(r.w2).toBe(r.w0);
 });
 
+/* ?perf= (the user, 2026-12-11: a telephone's browser has no console): the measurement by itself, its numbers on the screen, a tap closes them —
+   to come out before the release */
+test('?perf= measures by itself and shows the numbers', async ({ wp }) => {
+  await wp.boot({ query: '?seed=5&len=3&hour=14&cam=tv&perf=1' }); await wp.page.waitForTimeout((5 + 1) * 1000 + 1500);
+  const t = await wp.run(() => { const e = document.getElementById('perfui'); return e ? e.textContent : ''; }); expect(t).toContain('PIT WALL perf'); expect(t).toContain('draw calls');
+  expect(await wp.run(() => { document.getElementById('perfui').click(); return !!document.getElementById('perfui'); })).toBe(false);
+});
+
 /* every instanced mesh draws a whole number of its instances (2026-12-11: the low preset's thinning set count undefined on what else sits in
    TERRAIN.veg — the campsites, the boats, the stands — and WebGPU drew nothing at all; WebGL 2 let it pass) */
 for (const q of ['?seed=11&len=4.4&biome=woods&mins=360&cam=fly&s=900', '?seed=61&len=3.4&biome=riviera&cam=at&s=744']) for (const k of ['low', 'high']) test(`instance counts are whole: ${q.split('&')[2]} ${k}`, async ({ wp }) => {

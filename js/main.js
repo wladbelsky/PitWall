@@ -14,7 +14,7 @@ window.wallpaperPropertyListener = {
     if (has('follow')) { CFG.follow = p.follow.value; if (typeof CAMS !== 'undefined') CAMS.shot = null; } if (has('labels')) CFG.labels = !!p.labels.value; if (has('start')) CFG.start = p.start.value;   // from the next race on
     if (has('hud')) { CFG.hud = !!p.hud.value; if (typeof HUD !== 'undefined' && HUD.el && !(typeof PADDOCK !== 'undefined' && PADDOCK.on)) HUD.el.style.display = CFG.hud ? '' : 'none'; }
     if (has('timemode')) CFG.timeMode = p.timemode.value; if (has('fixedhour')) CFG.fixedHour = p.fixedhour.value;
-    if (has('manager')) CFG.manager = p.manager.value; if (has('wait')) CFG.wait = p.wait.value; if (has('volume')) { CFG.volume = p.volume.value; if (typeof SOUND !== 'undefined') SOUND.level(); }
+    if (has('manager')) CFG.manager = p.manager.value; if (has('wait')) CFG.wait = p.wait.value;
     if (has('taskbar') && we) { CFG.tb = Math.max(0, +p.taskbar.value || 0); document.documentElement.style.setProperty('--tb', CFG.tb + 'px'); if (typeof HUD !== 'undefined' && HUD.el) HUD.fit(); if (typeof PADDOCK !== 'undefined' && PADDOCK.fit) PADDOCK.fit(); }   /* the HUD and the paddock fit themselves again (the review: the paddock's zoom stayed; a resize of its own set the renderer and the shadows going for nothing) */   // Windows' taskbar lies over the wallpaper: the graphics keep above it (the user); the picture stays full
     if (has('quality')) { let was = 'auto'; try { was = localStorage.getItem('pw.quality') || 'auto'; if (was !== p.quality.value) { localStorage.setItem('pw.quality', p.quality.value); if (typeof GAME !== 'undefined' && ready) GAME.save(); location.reload(); } } catch (e) { /* no storage: the quality stays as it is */ } }
   },
@@ -26,7 +26,7 @@ window.wallpaperPropertyListener = {
    again as the page starts (`apply`, from init once GAME knows the page: at the base the camera is the base's); what it sends later wins.
    Only Wallpaper Engine's own calls are written, so a browser never has them; under automation only with ?wecache; the address wins. */
 const WECACHE = {
-  URL: { camera: 'cam', follow: 'follow', labels: 'labels', start: 'start', hud: 'hud', manager: 'manager', wait: 'wait', timemode: 'hour', fixedhour: 'hour', volume: 'volume' },
+  URL: { camera: 'cam', follow: 'follow', labels: 'labels', start: 'start', hud: 'hud', manager: 'manager', wait: 'wait', timemode: 'hour', fixedhour: 'hour' },
   keep(key, p, skip = []) { if (!p) return; try { const o = JSON.parse(localStorage.getItem(key) || '{}') || {}; for (const k of Object.keys(p)) if (p[k] !== undefined && p[k] !== null && !skip.includes(k)) o[k] = p[k]; localStorage.setItem(key, JSON.stringify(o)); } catch (e) { /* no storage: lost on a reload, as before */ } },
   get(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } },
   apply() {
@@ -52,8 +52,8 @@ function init() {
   U.low.value = MAP.lowY; SKY.init(scene, sun); TERRAIN.build(scene); TRACKMESH.build(scene, TRACK); WATER.build(scene); TOWN.build(scene); BOATS.build(scene); PITS.build(scene, TRACK); STANDS.build(scene); FENCES.build(scene, TRACK); TVCAM.build(scene); WHEEL.build(scene); CAMP.build(scene); MARKS.build(scene); RECOV.build(scene); LIGHTS.build(scene, TRACK); WEATHER.init(scene); if (B.base) { HQV.build(scene); HUD.on = false; if (!QS.has('cam')) CFG.cam = 'base'; } ACTION.begin(scene, TRACK, B.ev); if (S) try { GAME.resume(S); } catch (e) { console.warn('resume', e); try { SAVE.setAside(Date.now()); } catch (q) { } } if (B.base) PADDOCK.open(); CAMS.build(TRACK);
   console.log(`track ${JSON.stringify(p)}: plan ${(t1 - t0).toFixed(0)} ms, land ${(t2 - t1).toFixed(0)} ms, meshes ${(performance.now() - t2).toFixed(0)} ms, ${MAP.trees.length / 5} trees, ${(MAP.houses.length + MAP.blocks.length + MAP.farBlocks.length) / 8} houses, ${LIGHTS.masts.length} masts, weather ${WEATHER.kind}`);
   PIPE.scene = THREE.TSL.pass(scene, camera, { samples: CFG.samples }); PIPE.rp = new THREE.RenderPipeline(renderer); PIPE.bloom = THREE.bloom(PIPE.scene, 0.16, 0.5, 1.4); const pic = CFG.dof ? LENS.build(PIPE.scene) : PIPE.scene; PIPE.rp.outputNode = CFG.bloom ? pic.add(PIPE.bloom) : pic;
-  ready = true; SOUND.level(); addEventListener('resize', resize); WEATHER.update(0); updateEnvironment(); resize(); step(0); PERFUI.init();
-  renderer.init().then(warm).catch(e => console.warn('shader warm-up', e)).then(() => { shadersReady = true; renderer.setAnimationLoop(frame); });
+  ready = true; addEventListener('resize', resize); WEATHER.update(0); updateEnvironment(); resize(); step(0); PERFUI.init();
+  renderer.init().then(warm).then(settle).catch(e => console.warn('shader warm-up', e)).then(() => { shadersReady = true; renderer.setAnimationLoop(frame); });
 }
 /* every shader is made under the splash, also those of what is not seen yet: a cut must not stutter */
 /* every shader before the splash goes (the user, 2026-12-09: the wallpaper hung once or twice just after it came up): what is hidden is shown
@@ -62,6 +62,11 @@ function init() {
    are only made by drawing. The things were hidden again before the compile got to them (it went on after the call returned) */
 async function warm() { const H = [], C = [], F = []; scene.traverse(o => { if (!o.visible) { H.push(o); o.visible = true; } if (o.isInstancedMesh && o.count === 0) { C.push(o); o.count = 1; } if (o.frustumCulled) { F.push(o); o.frustumCulled = false; } });   // (behind the camera too: the compile skips what it does not see)
   try { await PIPE.scene.compileAsync(renderer); placeCamera(0); paint(); } finally { for (const o of H) o.visible = false; for (const o of C) o.count = 0; for (const o of F) o.frustumCulled = true; } }
+/* then a few frames more under the splash, each waited for until the card has done it (the user, 2026-12-11: a hitch or two as the picture came up):
+   the card was still at the first frame's work — the driver's own compiling, the shadows' maps — and the fourth frame's write of the trees'
+   instances waited 400 ms on it (UHD 770; no shader was made after the warm-up) */
+async function settle() { const d = renderer.backend.device; if (!d) return; for (let i = 0; i < SETTLE; i++) { placeCamera(0); paint(); await d.queue.onSubmittedWorkDone(); } }   // WebGPU only: WebGL waits on each call as it goes (and the tests' SwiftShader takes seconds a frame)
+const SETTLE = 4;
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); VIEW.fit = VIEW.shT = 0; VIEW.shift = -1; placeCamera(0); }
 
 /* ---- the camera ---- */
@@ -282,7 +287,7 @@ function frame(ms) {
   if (lastMs && ms - lastMs > 3000) { const gap = (ms - lastMs) / 1000 - 0.25; lastMs = ms - 250; AUTOQ.reset(); try { GAME.catchUp(gap); } catch (e) { console.warn('time away', e); } }
   VSYNC.tick(ms); if (VSYNC.skip(ms)) return;
   const raw = (ms - lastMs) / 1000, el = clamp(raw, 0, 0.25), n = Math.max(1, Math.ceil(el / 0.05)), t0 = performance.now(); lastMs = ms; for (let i = 0; i < n; i++) step(el / n);
-  const t1 = performance.now(); RES.tick(el); AUTOQ.tick(raw); placeCamera(el); SOUND.update(el); paint(); if (PERF.recs.length) PERF.sample(ms, t1 - t0, performance.now() - t1); GPU.read(ms);
+  const t1 = performance.now(); RES.tick(el); AUTOQ.tick(raw); placeCamera(el); paint(); if (PERF.recs.length) PERF.sample(ms, t1 - t0, performance.now() - t1); GPU.read(ms);
 }
 /* Installed as an app, in a browser only (the user, 2026-12-05, as ../Motherbase): the manifest, the touch icon, the theme colour and the
    service worker (sw.js: the network first, a copy kept for no connection) are put in from here, so the page inside Wallpaper Engine

@@ -9,7 +9,7 @@
   if (CFG.we || window.wallpaperRegisterAudioListener || (navigator.webdriver && !QS.has('cfg'))) return;
   /* only what differs from the default is kept, so a new default reaches whoever never chose (v1 kept everything: the team manager stayed
      'all' after the default became 'off'); v1 is read once without its defaults and without that old one */
-  const KEY = 'pw.settings.v2', OLD = 'pw.settings.v1', SKIP = ['schemecolor', 'savecode', 'taskbar'], URLK = { camera: 'cam', follow: 'follow', labels: 'labels', start: 'start', hud: 'hud', manager: 'manager', wait: 'wait', quality: 'q', timemode: 'hour', fixedhour: 'hour', volume: 'volume' };
+  const KEY = 'pw.settings.v2', OLD = 'pw.settings.v1', SKIP = ['schemecolor', 'savecode', 'taskbar'], URLK = { camera: 'cam', follow: 'follow', labels: 'labels', start: 'start', hud: 'hud', manager: 'manager', wait: 'wait', quality: 'q', timemode: 'hour', fixedhour: 'hour' };
   const store = {
     load() { try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s) || {}; const o = JSON.parse(localStorage.getItem(OLD) || '{}') || {}, p = o.props || {}; for (const k of Object.keys(p)) if (!WE_PROPERTIES[k] || p[k] === WE_PROPERTIES[k].value || k === 'manager' && p[k] === 'all') delete p[k]; const o2 = { props: p }; localStorage.setItem(KEY, JSON.stringify(o2)); localStorage.removeItem(OLD); return o2; } catch (e) { return {}; } },
     save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* storage unavailable */ } },

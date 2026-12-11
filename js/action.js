@@ -120,7 +120,7 @@ const GAME = {
   }
 };
 addEventListener('visibilitychange', () => { if (document.hidden && ACTION.R) GAME.save(); }); addEventListener('pagehide', () => { if (ACTION.R) GAME.save(); });
-/* the gearbox seen and heard (ACTION.gearbox; the user, 2026-12-09: the revs, the gear and the speed of the car followed): n gears, the top one at
+/* the gearbox seen (ACTION.gearbox; the user, 2026-12-09: the revs, the gear and the speed of the car followed): n gears, the top one at
    its limit a little over the circuit's fastest (as a team gears a car for a circuit), each below it q of the one above; revs as a share of the
    limit; idle; how long a change up and one down hold the gear */
 const GEAR = { n: 6, q: 0.8, over: 1.03, idle: 0.16, up: 0.12, down: 0.2, cruise: 0.55 };
@@ -168,7 +168,7 @@ const ACTION = {
     });
     CARS.bits = R.deb; this.fx(dt); MARKS.update(R); this.lamps(); CREW.update(dt); MARSH.update(dt); TVCAM.update(dt); WHEEL.update(dt); RECOV.update(R, dt); this.beacon(); this.five.value = R.lights;
   },
-  /* the gear and the revs (`v.gear` 0 neutral … GEAR.n, `v.rpm` 0 … 1 of the limit), for the eye and the ear only: up at the limiter, down while
+  /* the gear and the revs (`v.gear` 0 neutral … GEAR.n, `v.rpm` 0 … 1 of the limit), for the eye only: up at the limiter, down while
      braking as soon as the gear below is under 90 % of its limit (a blip of the throttle; `v.down` for a pop from the pipes) or as the revs fall
      under 42 % without; off the line the clutch slips in first. Neutral in the box, the engine off parked or out; on the grid in first, held up
      while the lights come on */

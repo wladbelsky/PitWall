@@ -10,7 +10,7 @@ const CFG = {
   start: 'random',                        // the start: 'standing' | 'rolling' | 'random' (each event rolls its own: CAREER.start)
   az: 35, el: 0, zoom: 100, s: 0, dist: 160,
   timeMode: 'real', fixedHour: 12, lat: 46, lon: -new Date().getTimezoneOffset() / 4,
-  quality: 'auto', low: false, samples: 4, shadowMap: 2048, dpr: 1.5, shadows: true, bloom: true, dof: true, lodFov: 10, manager: 'off', wait: 90, volume: 0, hud: true, tb: 0,   // a lens longer than this many degrees asks for no finer models: what it brings near is soft anyway
+  quality: 'auto', low: false, samples: 4, shadowMap: 2048, dpr: 1.5, shadows: true, bloom: true, dof: true, lodFov: 10, manager: 'off', wait: 90, hud: true, tb: 0,   // a lens longer than this many degrees asks for no finer models: what it brings near is soft anyway
   we: typeof window.wallpaperRegisterAudioListener === 'function'
 };
 const QS = new URLSearchParams(location.search);
@@ -18,7 +18,7 @@ for (const [k, c] of [['seed', 'seed'], ['len', 'len'], ['elev', 'elev'], ['cx',
 if (QS.has('cam')) CFG.cam = QS.get('cam'); if (QS.has('biome')) CFG.biome = QS.get('biome');
 if (QS.has('hour')) { CFG.timeMode = 'fixed'; CFG.fixedHour = parseFloat(QS.get('hour')); }
 if (QS.get('dof') === '0') CFG.dof = false; if (QS.get('bloom') === '0') CFG.bloom = false; if (QS.get('shadows') === '0') CFG.shadows = false; if (QS.has('q')) CFG.quality = QS.get('q'); else try { CFG.quality = localStorage.getItem('pw.quality') || 'auto'; } catch (e) { /* no storage: auto */ }
-if (QS.has('start')) CFG.start = QS.get('start'); if (QS.has('follow')) CFG.follow = QS.get('follow'); if (QS.has('labels')) CFG.labels = QS.get('labels') !== '0'; if (QS.has('manager')) CFG.manager = QS.get('manager'); if (QS.has('wait')) CFG.wait = parseFloat(QS.get('wait')); if (QS.has('volume')) CFG.volume = parseFloat(QS.get('volume'));
+if (QS.has('start')) CFG.start = QS.get('start'); if (QS.has('follow')) CFG.follow = QS.get('follow'); if (QS.has('labels')) CFG.labels = QS.get('labels') !== '0'; if (QS.has('manager')) CFG.manager = QS.get('manager'); if (QS.has('wait')) CFG.wait = parseFloat(QS.get('wait'));
 /* Two presets until stage 13 gives the player the choice. low: a telephone (found by its coarse pointer and small screen; ?q=low anywhere):
    no multisampling — measured, it was more than half of every frame — smaller shadow maps, fewer pixels. ?q=high forces the full picture. */
 /* the graphics card by its name, where the browser tells it — asked as the renderer asks (high-performance): a PC with a graphics card and Intel

@@ -84,9 +84,9 @@ test('auto quality: guessed by the card, then measured in the first race', async
 /* stage 13: Wallpaper Engine's properties; ten minutes of a race drawn without anything piling up */
 test("Wallpaper Engine's properties are obeyed", async ({ wp }) => {
   await wp.boot({ query: '?seed=5&len=3&hour=14&cam=tv&hud=1&mins=10&t=60' }); await wp.sim(1);
-  const r = await wp.run(() => { wallpaperPropertyListener.applyUserProperties({ camera: { value: 'over' }, hud: { value: false }, manager: { value: 'off' }, wait: { value: 200 }, timemode: { value: 'fixed' }, fixedhour: { value: 22 }, volume: { value: 30 } }); for (let i = 0; i < 10; i++) step(0.05); __t.render(); PERF.recs.push({ frame: [], sim: [], draw: [], calls: [], tris: [], res: [], last: 0 }); PERF.sample(100, 1, 2); PERF.sample(116, 1, 2); const p = PERF.recs.pop();
-    return { cam: CFG.cam, hud: HUD.el.style.display, manager: CFG.manager, T: GAME.T(), hour: getNow().getHours(), sound: !!SOUND.ac, perf: p.frame.length === 1 && p.tris[0] > 1000 }; });
-  expect(r).toEqual({ cam: 'over', hud: 'none', manager: 'off', T: 200, hour: 22, sound: true, perf: true });
+  const r = await wp.run(() => { wallpaperPropertyListener.applyUserProperties({ camera: { value: 'over' }, hud: { value: false }, manager: { value: 'off' }, wait: { value: 200 }, timemode: { value: 'fixed' }, fixedhour: { value: 22 } }); for (let i = 0; i < 10; i++) step(0.05); __t.render(); PERF.recs.push({ frame: [], sim: [], draw: [], calls: [], tris: [], res: [], last: 0 }); PERF.sample(100, 1, 2); PERF.sample(116, 1, 2); const p = PERF.recs.pop();
+    return { cam: CFG.cam, hud: HUD.el.style.display, manager: CFG.manager, T: GAME.T(), hour: getNow().getHours(), perf: p.frame.length === 1 && p.tris[0] > 1000 }; });
+  expect(r).toEqual({ cam: 'over', hud: 'none', manager: 'off', T: 200, hour: 22, perf: true });
 });
 test('five minutes of a race, drawn: nothing piles up', async ({ wp }) => {
   // a small picture and the low preset: what is counted here does not hang on the size, and SwiftShader took 5-38 s a frame at 1280 × 720

@@ -1,5 +1,7 @@
 # Pit Wall
 
+[![tests](https://github.com/wladbelsky/PitWall/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/wladbelsky/PitWall/actions/workflows/tests.yml)
+
 An idle manager of a GT racing team, as a live wallpaper for [Wallpaper Engine](https://www.wallpaperengine.io/) — and a page any
 modern browser can open: **[play it in the browser](https://wladbelsky.github.io/PitWall/)**.
 
@@ -69,11 +71,10 @@ There is no keyboard and no scrolling: everything is a click (a panel too tall f
 | Manager waits, s | how long you have to pick before the manager does |
 | Picture | auto · high · low (for integrated graphics; no multisampling, smaller shadows) — reloads |
 | Time of day | your clock, or a fixed hour |
-| Sound, % | 0 is silent (the default); engines, wind and rain are synthesised, nothing is loaded |
 | Taskbar space, px | kept clear at the bottom for Windows' taskbar (48 by default; the picture stays full) |
 | Import save code | a save to import: a code pasted (asked about on the wallpaper first) |
 
-In a browser the same settings are behind the gear at the top right (kept by the browser), and more can be given in the address: `?q=low`, `?cam=tv|heli|car|over`, `?follow=mine`, `?labels=0`, `?hud=0`, `?manager=off`, `?volume=40`,
+In a browser the same settings are behind the gear at the top right (kept by the browser), and more can be given in the address: `?q=low`, `?cam=tv|heli|car|over`, `?follow=mine`, `?labels=0`, `?hud=0`, `?manager=off`,
 `?hour=21`, `?fresh` (ignore the save), `?seed=7` (a free race on one track, nothing saved).
 
 ## How fast it runs

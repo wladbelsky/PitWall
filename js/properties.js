@@ -157,14 +157,6 @@ const WE_PROPERTIES = {
   "precision": 1,
   "condition": "timemode.value == 'fixed'"
  },
- "volume": {
-  "order": 30,
-  "text": "Sound, %",
-  "type": "slider",
-  "min": 0,
-  "max": 100,
-  "value": 0
- },
  "taskbar": {
   "order": 31,
   "text": "Taskbar space, px",

@@ -6,8 +6,14 @@ on:
 
 jobs:
   tests:
+    # the suite in six parts at once, each on a runner of its own (the user, 2026-12-11: one runner took 55 min and once ran out of its hour)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    name: tests ${{ matrix.shard }}/6
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
     # the same image tools/test.ps1 uses locally (tag = the @playwright/test version in package.json); WebGL and WebGPU on SwiftShader
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-noble
@@ -19,12 +25,12 @@ jobs:
       - name: Run the tests
         env:
           HOME: /root   # the browser in the container expects root's home
-        run: npx playwright test
+        run: npx playwright test --shard=${{ matrix.shard }}/6
       - name: Upload the report on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/

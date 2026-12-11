@@ -16,16 +16,47 @@ const RECOV = {
   sets: [], pool: [], R: null, none: new WeakSet(), shotT: -99, gates: [], leaves: null, men: null, ropes: null, dbg: false,
   F: new THREE.Frustum(), M: new THREE.Matrix4(), S: new THREE.Sphere(), X: new V3(), Y: new V3(), Z: new V3(), P: new V3(), Q: new V3(), up: new V3(0, 1, 0),
   /* ---- the models, in their own frame: x forward, y up, z to the right ---- */
-  wheel(K, x, z, r, w) { const s = Math.sign(z); K.rod([x, r, z - w / 2], [x, r, z + w / 2], r, r, 12, 0x1b1c1f, KIND.tyre, true); K.rod([x, r, z + s * w / 2], [x, r, z + s * (w / 2 + 0.012)], r * 0.56, r * 0.56, 10, 0xb9bec4, KIND.steel, true); },
+  /* a loft: an outline (x, z) at y0 to one of as many points at y1, each wall its colour and kind (one, or a list), capped on top and under; the
+     outline runs forward along the right side first (the walls face out); glass inside one of KIT's panes (they are a building's, 1.5 m: one
+     crossed the windscreen), never one lit at night */
+  loft(K, P, y0, Q, y1, col, kind, top, under) {
+    const n = P.length, cl = i => Array.isArray(col) ? col[i] : col, kd = i => Array.isArray(kind) ? kind[i] : kind || 0, corners = A => A.filter((p, i) => { const a = A[(i + n - 1) % n], b = A[(i + 1) % n]; return Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) > 1e-6; });
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; K.face([[P[i][0], y0, P[i][1]], [P[j][0], y0, P[j][1]], [Q[j][0], y1, Q[j][1]], [Q[i][0], y1, Q[i][1]]], cl(i), kd(i), kd(i) === KIND.glass ? this.PANE : null); }
+    if (top) K.face(corners(Q).map(([x, z]) => [x, y1, z]), cl(0)); if (under) K.face(corners(P).map(([x, z]) => [x, y0, z]).reverse(), cl(0));
+  },
+  /* a wheel (the user, 2026-12-11: they were flat): the tyre a shade off black so its tread shows, a band on its side, the rim, its dish with six
+     holes, eight nuts round the hub — each a few cm out from the one under it */
+  PANE: [[0.15, 0.2], [1.35, 0.2], [1.35, 3.0], [0.15, 3.0]],
+  wheel(K, x, z, r, w) {
+    const s = Math.sign(z), o = z + s * w / 2, at = d => o + s * d, St = 0xb9bec4, ring = (d, R0, R1, n, col, kind = 0) => K.rod([x, r, at(0)], [x, r, at(d)], R0, R1, n, col, kind, true);
+    K.rod([x, r, z - w / 2], [x, r, z + w / 2], r, r, 20, 0x26272b, KIND.tyre, true); ring(0.012, r * 0.88, r * 0.86, 20, 0x313338); ring(0.03, r * 0.6, r * 0.6, 18, St, KIND.steel); ring(0.045, r * 0.36, r * 0.32, 12, 0x8d9297, KIND.steel); ring(0.09, r * 0.17, r * 0.13, 10, St, KIND.steel);
+    for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; K.box(x + Math.cos(a) * r * 0.24, r + Math.sin(a) * r * 0.24 - 0.018, at(0.055), 0.036, 0.036, 0.03, 0x6c7176, KIND.steel); }
+    for (let k = 0; k < 6; k++) { const a = (k + 0.5) / 6 * TAU, cx = x + Math.cos(a) * r * 0.47, cy = r + Math.sin(a) * r * 0.47, h = r * 0.07, f = at(0.042), P = [[cx - h, cy - h, f], [cx + h, cy - h, f], [cx + h, cy + h, f], [cx - h, cy + h, f]]; K.face(s > 0 ? P : P.reverse(), 0x15161a); }
+  },
   /* the truck under its bed: a cab of white with an orange band, three axles, the frame, tool boxes; the bed (`bed`) rests on the frame at 1.25 */
   truck(K) {
     const Wh = 0xf2f2f0, O = 0xff7a1a, D = 0x2a2d31, G = 0x2a3640, St = 0x8e949a;
     for (const s of [-1, 1]) { this.wheel(K, 3.05, s * 1.02, 0.5, 0.32); for (const x of [-1.45, -2.8]) this.wheel(K, x, s * 0.98, 0.5, 0.56); }
     for (const z of [-0.45, 0.45]) K.box(-0.2, 0.62, z, 8.6, 0.28, 0.16, D);
-    K.box(3.33, 0.95, 0, 2.05, 1.1, 2.44, Wh); K.box(3.33, 1.5, 0, 2.08, 0.2, 2.47, O); K.box(3.15, 2.05, 0, 1.7, 0.9, 2.36, Wh); K.box(3.15, 2.95, 0, 1.4, 0.06, 2.0, Wh);
-    K.box(4.005, 2.12, 0, 0.03, 0.74, 2.16, G, KIND.glass); for (const s of [-1, 1]) K.box(3.5, 2.17, s * 1.185, 0.8, 0.62, 0.03, G, KIND.glass);
-    K.box(4.37, 1.02, 0, 0.04, 0.62, 1.5, 0x1d2024); K.box(4.28, 0.5, 0, 0.32, 0.42, 2.46, 0x1d2024); for (const s of [-1, 1]) { K.box(4.37, 1.18, s * 0.92, 0.05, 0.16, 0.34, 0xfff6d8, KIND.lamp); K.beam([3.95, 2.25, s * 1.18], [4.12, 2.25, s * 1.42], 0.04, D); K.box(4.12, 1.85, s * 1.44, 0.07, 0.36, 0.06, D); }
-    K.box(2.19, 0.9, 0, 0.22, 1.55, 2.2, D); K.box(3.15, 3.01, 0, 0.3, 0.08, 1.75, 0x1d2024);
+    /* the cab (the user, 2026-12-11: it was flat and square): its body with the front corners cut, the orange band round it, the glass over it
+       raked back and drawn in, the roof rounded over; arches over the front wheels, steps, the doors' lines and handles, a grille, lamps and
+       indicators in the bumper, a visor, wipers, markers, the mirrors */
+    const Bk = 0x1d2024, Sl = 0x9aa0a6, A = 0xffa21f, body = [[2.3, 1.22], [4.18, 1.22], [4.36, 1.04], [4.36, -1.04], [4.18, -1.22], [2.3, -1.22]], grow = (P, e) => P.map(([x, z]) => [x + (x > 2.31 ? e : -e), z + Math.sign(z) * e]);
+    this.loft(K, body, 1.05, body, 2.05, Wh, null, true, true); this.loft(K, grow(body, 0.015), 1.48, grow(body, 0.015), 1.66, O, null, true, true);
+    const U0 = [[2.3, 1.2], [3.05, 1.2], [3.95, 1.2], [4.2, 0.98], [4.2, -0.98], [3.95, -1.2], [3.05, -1.2], [2.3, -1.2]], U1 = [[2.33, 1.13], [3.05, 1.13], [3.68, 1.13], [3.9, 0.92], [3.9, -0.92], [3.68, -1.13], [3.05, -1.13], [2.33, -1.13]], Rf = [[2.37, 1.04], [3.05, 1.04], [3.62, 1.04], [3.8, 0.86], [3.8, -0.86], [3.62, -1.04], [3.05, -1.04], [2.37, -1.04]];
+    this.loft(K, U0, 2.05, U1, 2.82, [Wh, G, Wh, G, Wh, G, Wh, Wh], [0, KIND.glass, 0, KIND.glass, 0, KIND.glass, 0, 0]); this.loft(K, U1, 2.82, Rf, 3.0, Wh, null, true);
+    K.box(4.33, 0.55, 0, 0.36, 0.5, 2.42, Bk); K.box(4.37, 1.58, 0, 0.03, 0.4, 1.3, Bk); for (let k = 0; k < 3; k++) K.box(4.4, 1.64 + k * 0.11, 0, 0.02, 0.035, 1.22, Sl, KIND.steel); K.box(3.95, 2.79, 0, 0.24, 0.05, 1.86, Bk);
+    for (const s of [-1, 1]) {
+      K.box(4.52, 0.78, s * 0.74, 0.02, 0.18, 0.4, 0xfff6d8, KIND.lamp); K.box(4.52, 0.78, s * 1.04, 0.02, 0.18, 0.14, A, KIND.lamp); K.beam([4.2, 2.09, s * 0.82], [4.07, 2.47, s * 0.14], 0.025, Bk);
+      // the arch over the front wheel: its top and its lip; before it the bumper's side, behind it two steps up to the door
+      const n = 9, at = (k, R) => { const a = 0.15 + (Math.PI - 0.75) * k / n; return [3.05 + Math.cos(a) * R, 0.5 + Math.sin(a) * R]; }; for (let k = 0; k < n; k++) { const p = [at(k, 0.6), at(k + 1, 0.6), at(k + 1, 0.68), at(k, 0.68)];
+        K.face(s > 0 ? p.map(([x, y]) => [x, y, 1.235]).reverse() : p.map(([x, y]) => [x, y, -1.235]), Bk); K.face(s > 0 ? [[p[3][0], p[3][1], 0.86], [p[2][0], p[2][1], 0.86], [p[2][0], p[2][1], 1.235], [p[3][0], p[3][1], 1.235]] : [[p[3][0], p[3][1], -1.235], [p[2][0], p[2][1], -1.235], [p[2][0], p[2][1], -0.86], [p[3][0], p[3][1], -0.86]], Bk); }
+      K.box(3.945, 0.6, s * 1.12, 0.41, 0.45, 0.2, Bk); for (const y of [0.42, 0.78]) K.box(2.3, y, s * 1.08, 0.16, 0.05, 0.3, Sl, KIND.steel); K.box(2.3, 0.42, s * 1.2, 0.16, 0.41, 0.04, Bk);
+      // the door: its lines, its handle; a marker before it; the mirror on its arm from the windscreen's pillar, a small one under it
+      for (const x of [2.42, 3.93]) K.box(x, 1.06, s * 1.244, 0.02, 0.98, 0.012, Bk); K.box(2.62, 1.86, s * 1.243, 0.18, 0.04, 0.014, Bk); K.box(3.75, 1.14, s * 1.242, 0.1, 0.05, 0.012, A, KIND.lamp);   /* 2 cm off the cab's side, over the band */
+      K.beam([4.02, 2.32, s * 1.12], [4.16, 2.36, s * 1.47], 0.04, Bk); K.box(4.16, 1.9, s * 1.49, 0.06, 0.46, 0.18, Bk); K.beam([4.16, 1.72, s * 1.49], [4.16, 1.92, s * 1.49], 0.03, Bk); K.box(4.16, 1.56, s * 1.47, 0.05, 0.2, 0.14, Bk);
+    }
+    K.box(2.19, 0.9, 0, 0.22, 1.55, 2.2, D); K.box(3.15, 3.0, 0, 0.3, 0.08, 1.75, Bk);
     for (const s of [-1, 1]) { K.box(0.55, 0.42, s * 1.0, 1.6, 0.5, 0.4, St, KIND.steel); K.box(-2.12, 1.04, s * 1.0, 2.6, 0.06, 0.62, D); }
     K.box(-4.45, 0.32, 0, 0.12, 0.14, 2.2, O); for (const s of [-1, 1]) K.beam([-4.4, 0.46, s * 0.45], [-4.4, 0.75, s * 0.45], 0.08, D); K.box(-4.3, 0.9, 0, 0.3, 0.06, 1.2, D);
   },
@@ -191,7 +222,7 @@ const RECOV = {
   },
   take(S) { S.slot = this.pool.find(p => !p.used); S.slot.used = true; this.sets.push(S); },
   stage(S, st) {
-    S.st = st; S.t = 0; S.hold = lerp(this.HOLD[0], this.HOLD[1], S.rng()); S.shot = 0; const sc = S.sc[st], P = S.slot;
+    S.st = st; S.t = 0; S.hold = lerp(this.HOLD[0], this.HOLD[1], S.rng()); S.shot = S.asked = 0; const sc = S.sc[st], P = S.slot;
     for (const k of ['truck', 'bed', 'bT', 'carrier', 'turret', 'b0', 'b1', 'b2', 'hook', 'ram', 'bC', 'bU']) P[k].visible = false; for (const [k, M] of sc.mesh) { P[k].matrix.copy(M); P[k].matrixWorldNeedsUpdate = true; P[k].visible = true; }
     if (S.kind === 'truck' && S.gate >= 0) this.gWant[S.gate] = 1;
   },
@@ -211,9 +242,16 @@ const RECOV = {
   hold(v) {
     const S = this.sets.find(q => q.v === v); if (!S || S.st < 1) return; const sc = S.sc[S.st], e = sc.car.elements; v.m.copy(sc.car); v.b.copy(sc.car); v.x = e[12]; v.y = e[13]; v.z = e[14]; v.lift = sc.lift; v.gone = false;
   },
-  /* CAMS: a scene not looked at yet is worth a look, more while the race is slow (a yellow, the safety car); `view`: where a post's camera aims and how wide */
-  worth(v, R, rnd) { const S = this.sets.find(q => q.v === v); if (!S || S.st < 1 || S.shot || S.t < this.SHOW[0] || R.t - this.shotT < this.SHOW[1]) return -9; return (R.flag === 'sc' || R.flag === 'fcy' || R.flag === 'in' ? 4.5 : 2.6) + rnd * 1.3; },
-  took(v, R) { const S = this.sets.find(q => q.v === v); if (S) { S.shot = 1; this.shotT = R.t; } return S; },
+  /* CAMS: a scene not looked at yet is worth a look, more while the race is slow (a yellow, the safety car: about a story of our car's) — the user,
+     2026-12-11: a car out, a full-course yellow of a minute, and no scene seen (the yellow over in 32–50 s, the cuts 10–15 s apart, a shot of the
+     wreck held on; at 7, over every story, nearly every scene was shown, which the user found a little much: each about one cut in two now);
+     `ready`: under a yellow one may be shown now, so the shot on the screen ends for it (once a scene); `view`: where a post's camera aims and how wide */
+  slow: R => R.flag === 'sc' || R.flag === 'fcy' || R.flag === 'in',
+  showable(S, R) { return S.c.mode === 'out' && S.st >= 1 && !S.shot && S.t >= this.SHOW[0] && R.t - this.shotT >= this.SHOW[1]; },
+  worth(v, R, rnd) { const S = this.sets.find(q => q.v === v); if (!S || !this.showable(S, R)) return -9; return (this.slow(R) ? 4.5 : 2.6) + rnd * 1.3; },
+  ready(R, only) { if (!this.slow(R)) return false; const S = this.sets.find(S => !S.asked && (!only || S.c.mine) && this.showable(S, R)); if (S) S.asked = 1; return !!S; },   /* once a scene: the cut may go elsewhere */
+  waiting(v) { const S = this.sets.find(q => q.v === v); return !S || S.st < 1; },   /* a car out and no scene of it yet: only the wreck */
+  took(v, R) { const S = this.sets.find(q => q.v === v); if (!S || S.st < 1) return null; S.shot = 1; this.shotT = R.t; return S; },
   view(S) { const sc = S.sc[S.st], c = this.at(sc.car, 0, 0.6, 0); let x = c.x, z = c.z, k = 1, ux = 1, uz = 0; for (const [key, M] of sc.mesh) if (key === 'truck' || key === 'carrier') { x += M.elements[12]; z += M.elements[14]; k++; ux = M.elements[0]; uz = M.elements[2]; } x /= k; z /= k; const l = Math.hypot(ux, uz) || 1; return { x, y: c.y, z, w: Math.max(14, Math.hypot(x - c.x, z - c.z) * 2 + 10), ux: ux / l, uz: uz / l }; },   /* ux, uz: the truck's or the crane's way, best seen from its side */
   /* ?rec=truck2 / crane3: the car nearest ?s= put out there, on the barrier's side (?side=-1 the left), in that scene for good */
   debug(R) {

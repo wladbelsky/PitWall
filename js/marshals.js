@@ -71,12 +71,13 @@ const MARSH = {
     list.forEach((m, i) => { q.setFromAxisAngle(up, m.h); im.setMatrixAt(i, M.compose(P.set(m.x, m.y, m.z), q, one)); Hd.setXY(i, Math.cos(m.h), Math.sin(m.h)); C.setHex(m.skin); Sk.setXYZ(i, C.r, C.g, C.b); Wv.setXYZW(i, m.p, m.k, m.b, m.ph); });
     im.count = list.length; im.castShadow = im.receiveShadow = true; im.frustumCulled = false; root.add(im); this.mesh = im; this.list = list; return im;
   },
-  /* the posts' light panels: one a post that has one, before its dark box (FENCES.panel), lit as the post shows (`lit`: colour, flashing) */
+  /* the posts' light panels: one a post that has one (FENCES.lampAt), lit as the post shows (`lit`: colour, flashing) — hung over the run-off, 1 m,
+     seen from both ways along the track; on its pole, 0.84 m before its dark box, facing the track */
   lamps(root, posts) {
     const { attribute, vec3, float, mix, step, sin } = THREE.TSL, n = Math.max(1, posts.length), g = new THREE.PlaneGeometry(0.84, 0.84), L = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); L.setUsage(THREE.DynamicDrawUsage); g.setAttribute('lit', L);
-    const m = new THREE.MeshBasicNodeMaterial(), lit = attribute('lit', 'vec4'), on = step(0.01, lit.x.add(lit.y).add(lit.z)), blink = mix(float(1), step(0, sin(U.T.mul(8.5))), lit.w); m.colorNode = mix(vec3(0.008, 0.02, 0.01), lit.xyz.mul(3.2), on.mul(blink));
-    const im = new THREE.InstancedMesh(g, m, n), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0), P = new V3(), one = new V3(1, 1, 1);
-    posts.forEach((p, i) => { const c = Math.cos(p.a), s = Math.sin(p.a), [u, v, h] = FENCES.panel(p); q.setFromAxisAngle(up, Math.atan2(c, s)); im.setMatrixAt(i, M.compose(P.set(p.x + c * (u + 0.11) - s * v, p.y + h + 0.5, p.z + s * (u + 0.11) + c * v), q, one)); });
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), lit = attribute('lit', 'vec4'), on = step(0.01, lit.x.add(lit.y).add(lit.z)), blink = mix(float(1), step(0, sin(U.T.mul(8.5))), lit.w); m.colorNode = mix(vec3(0.008, 0.02, 0.01), lit.xyz.mul(3.2), on.mul(blink));
+    const im = new THREE.InstancedMesh(g, m, n), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0), P = new V3(), one = new V3(1, 1, 1), big = new V3(1, 1, 1).multiplyScalar(1 / 0.84);
+    posts.forEach((p, i) => { const c = Math.cos(p.a), s = Math.sin(p.a), [u, v, y, hung] = FENCES.lampAt(p); q.setFromAxisAngle(up, hung ? Math.atan2(-s, c) : Math.atan2(c, s)); im.setMatrixAt(i, M.compose(P.set(p.x + c * u - s * v, p.y + y, p.z + s * u + c * v), q, hung ? big : one)); });
     im.count = posts.length; im.frustumCulled = false; root.add(im); this.lamp = im; return im;
   },
   /* a marshal by a post (FENCES.post's frame: u towards the track, v across), looking at the track: on the ground before it, between it and the

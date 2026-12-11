@@ -8,7 +8,7 @@ const STAND = { tread: 0.82, rise: 0.44, front: 1.5, back: 2.2 };
 Object.assign(MAP, {
   stands: [], walls: [], posts: [], spans: [], screens: [], marks: [], parks: [], svc: [], gates: [], wallRoom: null,
   venue(T, p) {
-    const rng = mulberry32(p.seed ^ 0x57a4d); this.wallRoom = Float32Array.from(this.room); this.flyTake(T); this.stands = []; this.parks = []; this.pitPad(T); this.screens = []; this.spans = []; if (!p.base) this.seats(T, mulberry32(p.seed ^ 0x5ea75)); this.trace(T); if (!p.base) this.bridges(T, rng); this.posted(T, rng); if (!p.base) this.boards(T, rng); this.cams = []; if (!p.base) this.cameras(T); this.hq = []; if (p.base) this.plots(T, p);   // the team's base: its buildings instead of stands
+    const rng = mulberry32(p.seed ^ 0x57a4d); this.wallRoom = Float32Array.from(this.room); this.flyTake(T); this.stands = []; this.parks = []; this.pitPad(T); this.screens = []; this.spans = []; if (!p.base) this.seats(T, mulberry32(p.seed ^ 0x5ea75)); this.trace(T); if (!p.base) this.bridges(T, rng); this.posted(T, rng); if (!p.base) this.boards(T, rng); else this.marks = []; this.arms(T); this.cams = []; if (!p.base) this.cameras(T); this.hq = []; if (p.base) this.plots(T, p);   // the team's base: its buildings instead of stands
   },
   /* an eight's bridge and the ground under it taken (nothing stands there; the barriers, from the room before it, still run under it) */
   flyTake(T) { const X = T.cross; if (!X || X.up === undefined) return; const i = X.up, tx = T.tx[i], tz = T.tz[i], e = T.w[i] / 2 + 3; this.take(T.x[i] + tz * e, T.z[i] - tx * e, tx, tz, -tz, tx, 2 * X.half + 16, 2 * e, 0, false); },
@@ -165,6 +165,20 @@ Object.assign(MAP, {
     /* what a post has (the user, 2026-12-08): 0 a shelter, its marshals and a light panel; 1 the shelter and marshals with flags only; 2 a light panel
        on a pole by the barrier and nobody. A circuit is more modern or older (more panels, or more flags), from a stream of its own */
     const r = mulberry32(T.seed ^ 0x5017), m = r(); for (const q of this.posts) { const u = r(); q.kind = u < 0.35 * m ? 2 : u < 0.35 * m + 0.35 * (1 - m) ? 1 : 0; }
+  },
+  /* a post's light panel's pole in its frame (u to the track, v across): beside the shelter, or alone 0.8 m behind the barrier */
+  poleAt: p => p.kind === 2 ? [1.3, 0] : [0.7, 1.75],
+  /* the light panels hung over the run-off from an arm, as the countdown boards are (the user, 2026-12-11: on the far posts the panel by the barrier
+     was hard to see): the panel's middle where a hung board's would be — just past the kerb — 15 m from its pole at the most. L the arm from the pole,
+     H its height over the post's ground (5.1 over the higher of it and the ground under the panel: over the catch fence); L 0, on its pole by the
+     barrier as before, near a bridge over the track, an eight's crossing or a board hung within 4 m */
+  arms(T) {
+    const { N, ds } = T; for (const p of this.posts) {
+      p.L = 0; p.H = 0; if (p.kind === 1) continue; const i = ((p.i % N) + N) % N, sg = (p.z - T.z[i]) * T.tx[i] - (p.x - T.x[i]) * T.tz[i] > 0 ? 1 : -1, at = q => [T.x[i] - T.tz[i] * sg * q, T.z[i] + T.tx[i] * sg * q], h = T.w[i] / 2;
+      if (this.xnear(T, i, 30) || this.spans.some(s => Math.min(Math.abs(s.i - i), N - Math.abs(s.i - i)) * ds < 9) || this.marks.some(m => m.hang && m.sg === sg && Math.abs((m.x - p.x) * T.tx[i] + (m.z - p.z) * T.tz[i]) < 4 && Math.hypot(m.x - p.x, m.z - p.z) < 30)) continue;
+      let w = h; while (w < h + 40 && this.sample(this.wallRoom, ...at(w)) > -WALL_OUT) w += 0.5; const qs = Math.max(h - 0.8, Math.min(h + (T.kerbW ? T.kerbW[sg > 0 ? 1 : 0][i] : 0) + 1, w - 1)), back = 2.1 - this.poleAt(p)[0];
+      p.L = clamp(back + w - qs, back + 0.9, 15); const c = Math.cos(p.a), s = Math.sin(p.a), [pu, pv] = this.poleAt(p), g = this.sample(this.h, p.x + c * (pu + p.L) - s * pv, p.z + s * (pu + p.L) + c * pv); p.H = Math.max(p.y, g) + 5.1 - p.y;
+    }
   },
   /* the broadcast's camera stands (the user, 2026-12-10): where the director's posts shoot from (CAMS.build takes them) — every ~150 m, on the outside of
      a bend (by the pits the far side), behind the barrier: a scaffold tower, its deck a man's height under the camera, or over a corner where the barrier is

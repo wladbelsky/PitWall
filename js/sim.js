@@ -191,7 +191,7 @@ const SIM = {
         if (Math.floor(c.p / L) > Math.floor(was / L)) this.lap(R, c, was, R.t - dt * (c.p - Math.floor(c.p / L) * L) / (c.p - was));   // when in the step it crossed the line
         if (this.crossed(T, was, c.p, (T.corners[Math.floor(rnd() * T.corners.length)] || { ia: 0 }).ia * T.ds) && f === 'green') {   // now and then a mistake, about as often as on the screen
           const k = (1.5 - c.rating) * this.risk(R, c) * RACE.K.spin, x = rnd(); if (x < 0.02 * k) { const m = mulberry32((R.mkN || 0) * 7919 + c.i * 31 + 7), sl = RACE.at(T, T.line, c.s), off = x < 0.0016 * k ? 1 : 0; RACE.mark(R, c.s, sl, RACE.at(T, T.v, c.s) * 0.9, (m() - 0.5) * 0.6, (m() < 0.5 ? -1 : 1) * (off ? 0.4 + m() * 0.6 : 1.6 + m() * 1.8), off, 1); }   // its marks (the user, 2026-12-10: back after hours, the track should show what happened), from a stream of their own
-          if (x < 0.0016 * k) { c.mode = 'out'; c.v = 0; c.o = (Math.sign(c.o) || 1) * (RACE.at(T, T.w, c.s) / 2 + 5); RACE.say(R, 'out', c);   /* off the road, where a car that went off stands */ if (rnd() < 0.5 && !R.test) { R.flag = 'sc'; R.clearT = R.t + T.lap * 1.6; } else { R.flag = 'fcy'; R.clearT = R.t + 45; } } else if (x < 0.02 * k) c.lost = 4 + rnd() * 14;
+          if (x < 0.0016 * k) { c.mode = 'out'; c.v = 0; c.o = (Math.sign(c.o) || 1) * (RACE.at(T, T.w, c.s) / 2 + 5); RACE.say(R, 'out', c);   /* off the road, where a car that went off stands */ if (rnd() < 0.5 && !R.test) { R.flag = 'sc'; R.clearT = R.t + T.lap * 1.6; } else { R.flag = 'fcy'; R.clearT = R.t + 57; } } else if (x < 0.02 * k) c.lost = 4 + rnd() * 14;
         }
       }
       RACE.order(R); if (R.flag === 'end' && RACE.flagged(R)) R.over = true;

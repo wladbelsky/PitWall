@@ -23,7 +23,7 @@
 
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const condFn = c => { try { return new Function('v', 'return (' + c.replace(/(\w+)\.value/g, 'v["$1"]') + ');'); } catch (e) { return () => true; } };
-  const GROUPS = [[1, 9, 'The race'], [10, 19, 'The team'], [20, 29, 'Picture and time'], [30, 39, 'Sound']];
+  const GROUPS = [[1, 9, 'The race'], [10, 19, 'The team'], [20, 29, 'Picture and time']];
 
   /* ---- the drawer ---- */
   document.body.classList.add('web');

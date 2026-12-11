@@ -9,7 +9,7 @@
    The whole track (over) and the two for looking about (fly, at) are in js/main.js. */
 const CAMS = {
   CRANE: [70, 0.4],   // the shot of a car under a long crane: s apart at the least, the chance at a cut that finds one
-  posts: [], shot: null, from: null, story: null, moT: -1, want: 0, aim: new V3(), off: new V3(), fov: 30, near: 1, sh: 400, far: 60, long: 0.5, rng: Math.random, last: -1, hot: 0, turn: 0, stage: null,   // stage: the place before the garage the paint is looked at in (ACTION.showcase)
+  posts: [], shot: null, from: null, story: null, moT: -1, want: 0, moCut: -99, aim: new V3(), off: new V3(), fov: 30, near: 1, sh: 400, far: 60, long: 0.5, rng: Math.random, last: -1, hot: 0, turn: 0, stage: null,   // stage: the place before the garage the paint is looked at in (ACTION.showcase)
   /* the paint at the base: the arrows turn the camera round the car an eighth at a time */
   spin(d) { this.turn += d * Math.PI / 4; }, R: 7.6,
   /* a lens is chosen for a wide screen: on one held upright the same shot shows nearly as much from side to side (a wider lens: what
@@ -59,7 +59,7 @@ const CAMS = {
     }
     if (rec) {   // a recovery's scene: from a post 12–90 m off it, from the truck's or the crane's side (not end on: the truck hid the car; none so, the helicopter), framing the car and it, 6–9 s
       const V = RECOV.view(rec); let post = null, best = -9; for (const p of this.posts) { let g = p.s - c.s; if (g < -L / 2) g += L; if (g > L / 2) g -= L; if (Math.abs(g) > 90 || Math.abs(g) < 12) continue; const d = Math.hypot(V.x - p.x, V.z - p.z) || 1, end = Math.abs(((V.x - p.x) * V.ux + (V.z - p.z) * V.uz) / d), q = this.rng() * 0.4 - Math.abs(Math.abs(g) - 55) / 55 - 1.5 * end; if (end < 0.8 && q > best && this.clear(p, V.x, V.y + 0.5, V.z)) { best = q; post = p; } }
-      this.shot = post ? { k: 'post', v, post, T: 6 + this.rng() * 3, age: 0, rec: V } : hover(8 + this.rng() * 3); return;
+      this.shot = Object.assign(post ? { k: 'post', v, post, T: 6 + this.rng() * 3, age: 0, rec: V } : hover(8 + this.rng() * 3), { rc: true }); return;
     }
     if (!R.rolling && (R.flag === 'grid' || R.t < R.go + 1)) { this.shot = { k: 'grid', v: this.only ? v : A[0], T: R.go + 2.6 - R.t, age: 0 }; return; }
     if (c.mode === 'pit' && c.pit === 1) { this.shot = { k: 'pit', v, T: 16, age: 0 }; return; }
@@ -77,6 +77,10 @@ const CAMS = {
   /* is it time for another picture? */
   over(S, dt) {
     const R = ACTION.R, c = S.v.c; S.age += dt; if (S.age > S.T || S.k === 'own' || S.v.gone) return true; if (c.sc && S.age > 1 && !this.scSeen(R, c)) return true;
+    /* a car stopped out with no scene of it yet: the wreck alone 2.5 s, no more (a post's shot of it held on to its end, 22 s, and a scene is put
+       in place only out of the picture); under a yellow a recovery's scene that may be shown takes the broadcast 5 s into a shot (RECOV.ready) */
+    if (c.mode === 'out' && RECOV.waiting(S.v) && (!this.from || this.from.u >= 1) && (S.wr = (S.wr || 0) + dt) > 2.5) return true;   /* the helicopter's: once it is there */
+    if (CFG.cam === 'tv' && S.age > 5 && !S.rc && !S.cr && !(S.k === 'pit' && c.mine) && R.t - this.moCut > 8 && RECOV.ready(R, this.only)) return true;   /* not our stop, a car under a crane, a moment's shot */
     if (S.k === 'post' && S.age > 0.8 && !S.cr) { S.lost = this.clear(S.post, S.v.x, S.v.y + 0.9, S.v.z) ? 0 : (S.lost || 0) + dt; if (S.lost > 0.3) return true; }   // it has gone out of sight
     if (S.k === 'post' && S.age > 3 && !S.cr) { const g = RACE.apart(R.T, S.post.s, c.s); if (g > 95 && c.mode !== 'free' || c.mode === 'back' && S.age > 8) return true; }
     if (S.k === 'pit' && (c.mode !== 'pit' || c.pit === 2 && S.age > 3 && c.ss > RACE.box(R, c) + 18)) return true;
@@ -84,7 +88,7 @@ const CAMS = {
     /* a moment said on the radio about other cars (the user, 2026-12-09: the log said a fight for a place and the picture showed other cars): the
        broadcast goes there 1.5 s into a shot (MOMENTS.hot weighs the cut); the helicopter takes it at its next one */
     const L = R.mo && R.mo.list, m = L && L[L.length - 1]; if (m && m.t > this.moT) { this.moT = m.t; if (m.cars.length && !m.cars.includes(c.i) && (!this.only || m.cars.some(i => R.cars[i].mine))) this.want = R.t; }
-    if (this.want && CFG.cam === 'tv' && S.age > 1.5 && R.t - this.want < 8) { this.want = 0; this.story = null; return true; }
+    if (this.want && CFG.cam === 'tv' && S.age > 1.5 && R.t - this.want < 8) { this.want = 0; this.story = null; this.moCut = R.t; return true; }
     return this.mine() !== !!this.only;   // "only your cars" asked for, or one of them back on the road
   },
   /* a shot's following of its car: its height eased, how fast the car turns, the heading behind a spring — the sharper the car turns the softer, so a
@@ -110,7 +114,7 @@ const CAMS = {
      instead lags behind by speed × time: at every blow, and with every uneven frame, the car then jumps about in the picture.) */
   update(dt) {
     const R = ACTION.R, T = R.T, cam = camera, t = VIEW.tgt, p = cam.position; let S = this.shot;
-    if (R !== this.Rwas) { this.Rwas = R; this.moT = -1; this.want = 0; this.story = null; this.hot = 0; this.craneT = 0; }   // a new race on the same page (a free race again, the base's test): its clock starts again (the review: moments under the last race's time took no camera)
+    if (R !== this.Rwas) { this.Rwas = R; this.moT = -1; this.want = 0; this.moCut = -99; this.story = null; this.hot = 0; this.craneT = 0; }   // a new race on the same page (a free race again, the base's test): its clock starts again (the review: moments under the last race's time took no camera)
     if (CFG.cam === 'car') { const m = ACTION.shown(R), v = m ? CARS.list[m.i] : CARS.list[0]; if (!S || S.k !== 'own') this.shot = { k: 'own', v, age: 0 }; else if (S.v !== v) { if (this.stage) S.v = v; else this.shot = { k: 'own', v, age: 0 }; } } else if (!S || this.over(S, dt)) this.cut();   // the paint's other car: the camera stays where it is (this.stage)
     S = this.shot; const v = S.v, c = v.c, N = this.track(S, dt), k = r => N ? 1 : 1 - Math.exp(-dt * r), O = this.off, heli = CFG.cam === 'heli'; t.set(v.x, S.y + 0.7, v.z); let fov = 34, near = 1;
     // the paint's place, taken from the car the first time it stands there (RACE.show): kept while one car leaves it and the other comes in

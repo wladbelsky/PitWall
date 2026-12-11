@@ -68,16 +68,24 @@ const FENCES = {
     const K = KIT, A = K.at(m, 0, v), B = K.at(m + 2, 0, v), nx = W.nx[m], nz = W.nz[m], right = (B[0] - A[0]) * nz - (B[2] - A[2]) * nx > 0, [u0, v0, u1, v1] = KIT.board(cell).map((q, k) => q + (k < 2 ? 0.002 : -0.002)), U = t => lerp(u0, u1, right ? t : 1 - t), h = 0.28, t = 0.78;
     for (const k of [0, 1]) { const P = [[m + k, h, v], [m + k + 1, h, v], [m + k + 1, h + t, v], [m + k, h + t, v]], Q = [[U(k / 2), v0], [U((k + 1) / 2), v0], [U((k + 1) / 2), v1], [U(k / 2), v1]]; if (!right) { P.reverse(); Q.reverse(); } K.face(P, 0xffffff, KIND.sign, Q); }
   },
-  /* a marshals' post (MAP.posts, its kind): 0 a platform with a roof, the corner's number, the box of its light panel on a pole; 1 the same without the
-     panel (flags only); 2 the panel alone on a pole by the barrier, the number under it. u looks at the track (the marshals, the panel's light: MARSH) */
-  panel: p => p.kind === 2 ? [1.3, 0, 2.3] : [0.7, 1.75, 2.3],   // where its panel's box stands: u, v, the box's foot
+  /* a marshals' post (MAP.posts, its kind): 0 a platform with a roof, the corner's number, its light panel on a pole; 1 the same without the
+     panel (flags only); 2 the panel alone on a pole by the barrier, the number under it. u looks at the track (the marshals, the panel's light: MARSH).
+     The panel hangs over the run-off from an arm (MAP.arms; the user, 2026-12-11: on the far posts it was hard to see by the barrier), its two faces
+     along the track; with no arm (L 0) a box on its pole facing the track as before. The showroom's: an arm of 4.5 m */
+  arm: p => p.L === undefined ? [4.5, 5.1] : [p.L, p.H],
+  /* where the panel's light is (MARSH.lamps): u, v, its middle's height, hung */
+  lampAt(p) { const [pu, pv] = MAP.poleAt(p), [L, H] = this.arm(p); return L ? [pu + L, pv, H - 1.45, true] : [pu + 0.11, pv, 2.8, false]; },
   post(p) {
-    const K = KIT; K.turn(p.x, p.y, p.z, p.a); const o = 0xff7a1a, h = 0.95, d = [Math.cos(p.a), Math.sin(p.a)], [pu, pv, ph] = this.panel(p);
+    const K = KIT; K.turn(p.x, p.y, p.z, p.a); const o = 0xff7a1a, h = 0.95, d = [Math.cos(p.a), Math.sin(p.a)], [pu, pv] = MAP.poleAt(p);
     if (p.kind !== 2) { K.box(0, h, 0, 2, 0.12, 2.6, 0x9a9ea2); for (const [u, v] of [[-0.95, -1.2], [0.95, -1.2], [-0.95, 1.2], [0.95, 1.2]]) K.beam([u, -0.6, v], [u, h + 2.35, v], 0.09, 0xd8dcde); K.box(0, h + 2.35, 0, 2.5, 0.12, 3.1, o); K.box(0.95, h + 0.12, 0, 0.06, 0.95, 2.5, o); K.box(-0.2, h + 0.12, -1.25, 1.5, 0.95, 0.05, 0xe4e6e8); K.box(-0.2, h + 0.12, 1.25, 1.5, 0.95, 0.05, 0xe4e6e8);
       if (p.no) K.poster([0.99, h + 0.16, -0.43], [0.99, h + 0.16, 0.43], 0.86, d, K.MARK.no(Math.min(30, p.no)), true);
       for (let k = 0; k < 3; k++) K.rod([-0.5 + k * 0.28, h + 0.12, -0.9], [-0.5 + k * 0.28, h + 0.62, -0.9], 0.09, 0.09, 7, 0xc8201c, 0, true); }
     else if (p.no) K.poster([pu + 0.11, 1.35, pv - 0.36], [pu + 0.11, 1.35, pv + 0.36], 0.72, d, K.MARK.no(Math.min(30, p.no)), true);
-    if (p.kind !== 1) { K.beam([pu, -0.4, pv], [pu, 3.2, pv], 0.1, 0x2a2d31); K.box(pu, ph, pv, 0.18, 1, 1, 0x17191d); }
+    if (p.kind === 1) return; const [L, H] = this.arm(p), D = 0x17191d; if (!L) { K.beam([pu, -0.4, pv], [pu, 3.2, pv], 0.1, 0x2a2d31); K.box(pu, 2.3, pv, 0.18, 1, 1, D); return; }
+    // the arm as a hung board's: a pole, two chords and their diagonals out over the barrier; the panel's frame under its end on two hangers
+    const c = 0x8e969b, B = H - 0.55, e = pu + L, f = e + 0.6, n = Math.max(2, Math.round((f - pu) / 1.1)), top = B - 0.32, bot = top - 1.16;
+    K.beam([pu, -0.4, pv], [pu, H + 0.3, pv], 0.13, c); for (const y of [H, B]) K.beam([pu, y, pv], [f, y, pv], 0.06, c); for (let k = 0; k < n; k++) K.beam([lerp(pu, f, k / n), k % 2 ? H : B, pv], [lerp(pu, f, (k + 1) / n), k % 2 ? B : H, pv], 0.04, c);
+    for (const du of [-0.48, 0.48]) K.beam([e + du, B, pv], [e + du, top, pv], 0.035, c); K.box(e, top - 0.08, pv, 1.16, 0.08, 0.12, D); K.box(e, bot, pv, 1.16, 0.08, 0.12, D); for (const du of [-0.54, 0.54]) K.box(e + du, bot, pv, 0.08, 1.16, 0.12, D);
   },
   mark(m) {
     // the circuit's kind of board (VENUE.boards `st`): black or white; square, wide on two posts, or wide standing on the ground — a block 0.4 m deep on a plinth

@@ -229,12 +229,15 @@ const RACE = {
      at its end back as a car off the track comes back (`back`: a gap, then the track) */
   escape(R, c, g) { const E = R.T.esc[g], dx = E.x[1] - E.x[0], dz = E.z[1] - E.z[0], l = Math.hypot(dx, dz) || 1, rx = c.x - E.x[0], rz = c.z - E.z[0]; Object.assign(c, { mode: 'esc', eg: g, eu: Math.max(0, (rx * dx + rz * dz) / l), eo: (rz * dx - rx * dz) / l, err: null, att: -1, D: 0, u: 0, wait: 0 }); this.say(R, 'esc', c); },
   esc(R, c, dt) {
-    const T = R.T, E = T.esc[c.eg], m = E.x.length, f = Math.min(c.eu / T.ds, m - 1.001), q = Math.floor(f), u = f - q, hx = E.x[q + 1] - E.x[q], hz = E.z[q + 1] - E.z[q], l = Math.hypot(hx, hz) || 1, fade = Math.max(0, 1 - c.eu / 30);
-    const ox = lerp(E.q[q], E.q[q + 1], u) + c.eo * fade, dq = (E.q[q + 1] - E.q[q]) / T.ds - c.eo * (fade > 0 ? 1 / 30 : 0), ub = E.bol.length ? E.bol[0][4] : 1e9;
+    const T = R.T, E = T.esc[c.eg], m = E.x.length, f = Math.min(c.eu / T.ds, m - 1.001), q = Math.floor(f), u = f - q, [X, hx] = this.cr(E.x, q, u), [Z, hz] = this.cr(E.z, q, u), [Q, dQ] = this.cr(E.q, q, u), l = Math.hypot(hx, hz) || 1, fade = Math.max(0, 1 - c.eu / 30);
+    const ox = Q + c.eo * fade, dq = dQ / T.ds - c.eo * (fade > 0 ? 1 / 30 : 0), ub = E.bol.length ? E.bol[0][4] : 1e9;
     const vt = c.eu > ub - 50 && c.eu < ub + 45 ? 11 : c.eu < E.L - 30 ? 22 : 15, was = c.v; c.v = c.v > vt ? Math.max(vt, c.v - 9.5 * dt) : Math.min(vt, c.v + 3 * dt); c.brk = c.v < was - 0.01 ? 1 : 0; c.ax = (c.v - was) / dt; c.ay = 0; c.eu += c.v * dt;
-    c.x = lerp(E.x[q], E.x[q + 1], u) - hz / l * ox; c.z = lerp(E.z[q], E.z[q + 1], u) + hx / l * ox; c.a = Math.atan2(hz, hx) + Math.atan(dq); c.st = clamp(dq * 3, -0.5, 0.5); c.skid = c.brk && c.v > 22 ? 0.6 : 0; c.surf = 0; this.find(R, c);
+    c.x = X - hz / l * ox; c.z = Z + hx / l * ox; c.a = Math.atan2(hz, hx) + Math.atan(dq); c.st = clamp(dq * 3, -0.5, 0.5); c.skid = c.brk && c.v > 22 ? 0.6 : 0; c.surf = 0; this.find(R, c);
     if (c.eu >= E.L - 0.5) { c.mode = 'back'; c.wait = 0; c.eb = 1; }
   },
+  /* a smooth way through samples A (Catmull-Rom) at q + u: [its value, its change per sample] — the escape road's way is a line of points every ds, and a
+     heading from one pair to the next turned the car in jerks round its blocks (the user, 2026-12-11) */
+  cr(A, q, u) { const n = A.length - 1, a = A[Math.max(0, q - 1)], b = A[q], c = A[Math.min(n, q + 1)], d = A[Math.min(n, q + 2)], u2 = u * u; return [0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u2 + (3 * b - a - 3 * c + d) * u2 * u), 0.5 * ((c - a) + 2 * (2 * a - 5 * b + 4 * c - d) * u + 3 * (3 * b - a - 3 * c + d) * u2)]; },
   /* how far a car reaches across the track from its middle: it is longer than wide */
   reach(T, c) { const h = c.a - Math.atan2(T.tz[c.k], T.tx[c.k]); return 2.3 * Math.abs(Math.sin(h)) + 0.95 * Math.abs(Math.cos(h)) + 0.12; },
   /* a blow of vn m/s from the direction ang of the car's nose: what comes off */

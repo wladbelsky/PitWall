@@ -3,7 +3,7 @@
    The ground's colour is worked out in the shader from distances (the texture `field`: m from the road's edge, the gravel's,
    the asphalt run-off's, a lane's), so every edge stays sharp however near the camera comes. Colours: the biome's `pal`.  */
 const FAR_BAND = 900;   // m of trees past the map's edge
-const TREE_PX = [5, 2.2];   // pixels a metre takes: cards of leaves above the first, clumps above the second
+const TREE_PX = [CFG.low ? 8 : 5, 2.2];   // pixels a metre takes: cards of leaves above the first, clumps above the second (the low preset: cards only close by — 467 such trees → 32 in a picture by the woods, 3.3 ms of the UHD 770's 31, 2026-12-11)
 const TERRAIN = {
   group: null, chunks: [], veg: [], field: null, mask: null, mat: null, farH: null,
   build(scene) { const g = this.group = new THREE.Group(); scene.add(g); this.textures(); this.ground(g); this.horizon(g); this.woods(g); this.farWoods(g); },
@@ -61,9 +61,9 @@ const TERRAIN = {
         // Lambert would light it against flat ground, the hollows darker, what catches the sun a little warmer; each goes as a pixel grows past
         // its size. Seen along the ground the blades show their sides: lighter and warmer than seen from above
         const p = positionWorld.xz, fw = fwidth(p.x).add(fwidth(p.y)), L = U.sunDir, up = ss(0.02, 0.3, L.y), Ly = mix(float(1), L.y.max(0.12), up), Lx = L.x.mul(up), Lz = L.z.mul(up);
-        const lay = (d, ch, A, dl, f) => { const t = q => texture(TEX.noise, p.add(q).div(d))[ch], h0 = t(vec2(0, 0)), gx = t(vec2(dl, 0)).sub(h0).mul(A / dl), gz = t(vec2(0, dl)).sub(h0).mul(A / dl), lit = Ly.sub(gx.mul(Lx)).sub(gz.mul(Lz)).div(Ly.mul(gx.mul(gx).add(gz.mul(gz)).add(1).sqrt())).clamp(0.45, 1.5); return { k: mix(float(1), lit.mul(h0.mul(0.34).add(0.83)), f.mul(gm)), lit }; };
-        const fa = one(ss(0.06, 0.32, fw)), a = lay(60, 'r', 0.25, 0.1, fa), b = lay(40, 'g', 1.6, 0.6, one(ss(0.3, 2.2, fw))), side = one(cameraPosition.sub(positionWorld).normalize().y.abs()).pow(3).mul(gm);
-        g.mulAssign(a.k.mul(b.k)); g.assign(mix(g, g.mul(vec3(1.1, 1.07, 0.86)), ss(1.08, 1.35, a.lit).mul(fa).mul(gm).mul(0.6))); g.assign(mix(g, g.mul(vec3(1.16, 1.14, 0.94)), side.mul(0.6)));
+        const lay = (d, ch, A, dl, f, lo, hi, dk) => { const t = q => texture(TEX.noise, p.add(q).div(d))[ch], h0 = t(vec2(0, 0)), gx = t(vec2(dl, 0)).sub(h0).mul(A / dl), gz = t(vec2(0, dl)).sub(h0).mul(A / dl), lit = Ly.sub(gx.mul(Lx)).sub(gz.mul(Lz)).div(Ly.mul(gx.mul(gx).add(gz.mul(gz)).add(1).sqrt())).clamp(lo, hi); return { k: mix(float(1), lit.mul(h0.mul(dk).add(1 - dk / 2)), f.mul(gm)), lit }; };
+        const fa = one(ss(0.06, 0.32, fw)), a = lay(60, 'r', 0.25, 0.1, fa.mul(0.6), 0.75, 1.25, 0.12), b = lay(40, 'g', 0.6, 0.6, one(ss(0.3, 2.2, fw)).mul(0.5), 0.85, 1.15, 0.06), side = one(cameraPosition.sub(positionWorld).normalize().y.abs()).pow(3).mul(gm);
+        g.mulAssign(a.k.mul(b.k)); g.assign(mix(g, g.mul(vec3(1.1, 1.07, 0.86)), ss(1.05, 1.25, a.lit).mul(fa).mul(gm).mul(0.3))); g.assign(mix(g, g.mul(vec3(1.16, 1.14, 0.94)), side.mul(0.6)));
       }
       const steep = one(ss(0.72, 0.86, normalWorld.y)), w = positionWorld, rk = far ? texture(TEX.noise, vec2(w.x.add(w.z), w.y.mul(1.4)).div(230)).r.mul(0.6).add(texture(TEX.noise, vec2(w.x.sub(w.z), w.y.mul(1.4)).div(71)).r.mul(0.4)) : n2.r;   // rock by its height too: a cliff seen from above has no width
       g.assign(mix(g, mix(col3(P.soil), col3(P.rock), far ? rk : n0.g).mul(rk.mul(far ? 0.9 : 0.5).add(far ? 0.5 : 0.7)), steep.mul(B.mesa || far ? 0.95 : 0.75)));
@@ -139,14 +139,14 @@ const TERRAIN = {
     const kinds = MAP.B.veg.map(k => PLANT.get(k)), N = kinds.length, nC = Math.ceil(MAP.n / CHUNK_CELLS), B = Array.from({ length: nC * nC * N }, () => []), t = MAP.trees, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0), S = new V3(), P = new V3(), C = new THREE.Color(), mats = PLANT.materials(), cell = x => clamp(Math.floor((x + MAP.half) / CHUNK_M), 0, nC - 1);
     for (let k = 0; k < t.length; k += 5) B[(cell(t[k + 1]) * nC + cell(t[k])) * N + t[k + 2]].push(k);
     for (let b = 0; b < B.length; b++) {
-      const list = B[b], K = kinds[b % N], tint = this.tint(K, b % N); if (!list.length) continue; let lo = 1e9, hi = -1e9; const cb = Math.floor(b / N), cx = -MAP.half + (cb % nC + 0.5) * CHUNK_M, cz = -MAP.half + (Math.floor(cb / nC) + 0.5) * CHUNK_M;
+      const list = B[b].sort((p, q) => (t[p + 4] * 977.31) % 1 - (t[q + 4] * 977.31) % 1), K = kinds[b % N], tint = this.tint(K, b % N); if (!list.length) continue;   /* in no order of place: the low preset draws the first part of a square far off (`lod`) */ let lo = 1e9, hi = -1e9; const cb = Math.floor(b / N), cx = -MAP.half + (cb % nC + 0.5) * CHUNK_M, cz = -MAP.half + (Math.floor(cb / nC) + 0.5) * CHUNK_M;
       const lod = K.geo.map((g, L) => { if (L < 2) return null; const im = new THREE.InstancedMesh(g, mats[K.mat[L]], list.length); im.visible = false; root.add(im); return im; }), all = lod.filter(m => m);
       list.forEach((k, i) => {
         const x = t[k], z = t[k + 1], e = t[k + 3], g = t[k + 4], y = groundH(x, z), s = lerp(K.size[0], K.size[1], e); lo = Math.min(lo, y); hi = Math.max(hi, y); q.setFromAxisAngle(up, g * TAU);
         m4.compose(P.set(x, y - 0.15, z), q, S.set(s * lerp(0.9, 1.12, g * 7 % 1), s * lerp(0.88, 1.2, g * 13 % 1), s)); C.setHex(tint[Math.floor(g * 977) % tint.length]).multiplyScalar(lerp(0.82, 1.16, e * 31 % 1)); for (const im of all) { im.setMatrixAt(i, m4); im.setColorAt(i, C); }
       });
       const sp = new THREE.Sphere(new V3(cx, (lo + hi) / 2 + 6, cz), Math.hypot(CHUNK_M * 0.71 + 8, (hi - lo) / 2 + 14)); for (const im of all) { im.boundingSphere = sp; im.castShadow = CFG.perf.treesh !== false; im.receiveShadow = true; }
-      this.veg.push({ c: sp.center, r: CHUNK_M * 0.6, lod, small: b % N === 2, slot: b % N, src: all[0], open: false });
+      this.veg.push({ c: sp.center, r: CHUNK_M * 0.6, lod, small: b % N === 2, slot: b % N, src: all[0], n: list.length, open: false });
     }
     this.pools = kinds.map(K => [0, 1, 2].map(L => ({ g: K.geo[L], m: mats[K.mat[L]], im: null, n: 0, L }))); this.root = root;
     // the low preset: the near trees' shadows from their third grain, a crown of 66 triangles, drawn only into the shadows (layer 30) — the leaves' cards
@@ -159,7 +159,7 @@ const TERRAIN = {
   gather(cam, k) {
     const e = camera.matrixWorld.elements, tan = Math.tan(camera.fov / 2 * DEG) * camera.aspect, W = this.was, { key, id, of } = this; let c = 0; W.p.copy(cam); W.d.set(e[8], e[9], e[10]); W.k = k; for (const p of this.every()) p.n = 0;
     for (const v of this.veg) {
-      if (!v.open) continue; const M = v.src.instanceMatrix.array, n = v.src.count;
+      if (!v.open) continue; const M = v.src.instanceMatrix.array, n = v.n;
       for (let i = 0; i < n && c < 65536; i++) {
         const o = i * 16, x = M[o + 12] - cam.x, y = M[o + 13] - cam.y, z = M[o + 14] - cam.z, d = Math.sqrt(x * x + y * y + z * z); if (d > 70) { const f = -(x * e[8] + y * e[9] + z * e[10]); if (f < -70 || Math.abs(x * e[0] + y * e[1] + z * e[2]) > Math.max(0, f) * tan + 70) continue; }   // out of the picture, and so is its shadow
         key[c] = Math.ceil(d * 8) * 65536 + c; id[c] = i; of[c++] = v;
@@ -183,7 +183,7 @@ const TERRAIN = {
   lod(cam, H, f) {
     const k = H / f; for (const c of this.chunks) if (c.rough) { const r = k / Math.max(1, c.c.distanceTo(cam) - 180) < 1.6; c.rough.visible = r; c.fine.visible = !r; }
     const W = this.was, e = camera.matrixWorld.elements; let turn = cam.distanceToSquared(W.p) > 64 || e[8] * W.d.x + e[9] * W.d.y + e[10] * W.d.z < 0.996 || Math.abs(k / W.k - 1) > 0.06, now = cam.distanceToSquared(W.p) > 1600; this.gf = (this.gf || 0) + 1;
-    for (const v of this.veg) { const px = k * (v.k || 1) / Math.max(1, v.c.distanceTo(cam) - v.r), L = Math.min(v.lod.length - 1, px > 9 ? 0 : px > 3.2 ? 1 : px > 1.15 ? 2 : 3), open = v.src !== undefined && px > TREE_PX[1]; if (v.src && open !== v.open) { v.open = open; turn = now = true; } v.lod.forEach((m, i) => { if (m) m.visible = !open && i === L && !(v.small && px < 0.45); }); }
+    for (const v of this.veg) { const px = k * (v.k || 1) / Math.max(1, v.c.distanceTo(cam) - v.r), L = Math.min(v.lod.length - 1, px > 9 ? 0 : px > 3.2 ? 1 : px > 1.15 ? 2 : 3), open = v.src !== undefined && px > TREE_PX[1]; if (v.src && open !== v.open) { v.open = open; turn = now = true; } const keep = v.n && (CFG.low ? Math.ceil(v.n * clamp(0.25 + px * 0.35, 0.45, 1)) : v.n); v.lod.forEach((m, i) => { if (m) { m.visible = !open && i === L && !(v.small && px < 0.45); if (keep) m.count = keep; } }); }   /* only the woods' squares have n: the campsites' models are in veg too */   /* the low preset: the far woods thinner with the distance, to 45 % — a tree there costs the UHD 770 for itself, not for its triangles or pixels (half of them: −2.2 ms; a coarser grain: nothing) */
     // a long lens that follows the cars turns and zooms all the time: the trees are gathered again at most five times a second,
     // at once only after a cut or when a square of them opens or shuts
     if (turn && (now || this.gf >= 12)) { this.gf = 0; this.gather(cam, k); }

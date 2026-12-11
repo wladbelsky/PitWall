@@ -50,6 +50,29 @@ test('slow frames bring the resolution down, fast ones bring it back', async ({ 
   expect(r.a).toBe(1); expect(r.b).toBeLessThan(0.75); expect(r.b).toBeGreaterThanOrEqual(0.5); expect(r.w1).toBeLessThan(r.w0 * 0.8); expect(r.c).toBe(1); expect(r.w2).toBe(r.w0);
 });
 
+/* every instanced mesh draws a whole number of its instances (2026-12-11: the low preset's thinning set count undefined on what else sits in
+   TERRAIN.veg — the campsites, the boats, the stands — and WebGPU drew nothing at all; WebGL 2 let it pass) */
+for (const q of ['?seed=11&len=4.4&biome=woods&mins=360&cam=fly&s=900', '?seed=61&len=3.4&biome=riviera&cam=at&s=744']) for (const k of ['low', 'high']) test(`instance counts are whole: ${q.split('&')[2]} ${k}`, async ({ wp }) => {
+  await wp.boot({ query: q + '&q=' + k }); await wp.sim(1);
+  expect(await wp.run(() => { const bad = []; scene.traverse(o => { if (o.isInstancedMesh && !(Number.isInteger(o.count) && o.count >= 0 && o.count <= o.instanceMatrix.count)) bad.push(o.count); }); return bad; })).toEqual([]);
+});
+
+/* `auto` (the user, 2026-12-11): the first guess by the card's name; a card it does not know measured in its first race — too slow, the low
+   preset from then on, kept for that card; on time, the full picture kept */
+test('auto quality: guessed by the card, then measured in the first race', async ({ wp }) => {
+  await wp.boot({ query: '?seed=5&len=3&hour=14&cam=tv&autoq' }); const r = await wp.run(() => {
+    const names = { 'ANGLE (Intel, Intel(R) UHD Graphics 770 (0x00004680) Direct3D11 vs_5_0 ps_5_0, D3D11)': true, 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11)': true, 'ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics Direct3D11)': false,
+      'ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 (0x00002C02) Direct3D11 vs_5_0 ps_5_0, D3D11)': false, 'ANGLE (NVIDIA, NVIDIA A100-SXM4-40GB Direct3D11)': false, 'ANGLE (AMD, AMD Radeon(TM) Graphics (0x0000164E) Direct3D11)': true,
+      'ANGLE (AMD, AMD Radeon 780M Graphics Direct3D11)': true, 'ANGLE (AMD, AMD Radeon(TM) Vega 8 Graphics Direct3D11)': true, 'ANGLE (AMD, AMD Radeon RX 7800 XT Direct3D11)': false, 'ANGLE (AMD, Radeon RX Vega 56 Direct3D11)': false,
+      'Mali-G78': true, 'Adreno (TM) 740': true, 'Apple M2': false, 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))': false };
+    const wrong = Object.keys(names).filter(n => weakGPU(n) !== names[n]); AUTOQ.restart = () => { AUTOQ.again = (AUTOQ.again || 0) + 1; }; RES.auto = false; RES.hz = 60; fpsLimit = 60;
+    const go = dt => { AUTOQ.done = false; AUTOQ.age = 0; AUTOQ.d.length = AUTOQ.k.length = 0; localStorage.removeItem('pw.autoq'); for (let t = 0; t < 45; t += dt) AUTOQ.tick(dt); return JSON.parse(localStorage.getItem('pw.autoq')); };
+    const fast = go(1 / 60), after = AUTOQ.again || 0, slow = go(1 / 30); return { wrong, low: CFG.low, fast: fast && fast.q, after, slow: slow && slow.q, again: AUTOQ.again || 0, gpu: slow && slow.gpu === CFG.gpu };
+  });
+  expect(r).toEqual({ wrong: [], low: false, fast: 'high', after: 0, slow: 'low', again: 1, gpu: true });
+  await wp.boot({ query: '?seed=5&len=3&hour=14&cam=tv&autoq' }); expect(await wp.run(() => [CFG.low, CFG.autoq && CFG.autoq.q, AUTOQ.on()])).toEqual([true, 'low', false]);
+});
+
 /* stage 13: Wallpaper Engine's properties; ten minutes of a race drawn without anything piling up */
 test("Wallpaper Engine's properties are obeyed", async ({ wp }) => {
   await wp.boot({ query: '?seed=5&len=3&hour=14&cam=tv&hud=1&mins=10&t=60' }); await wp.sim(1);

@@ -217,6 +217,20 @@ const RES = {
     else if (fps > want * 0.93 && this.k < 1) { if (++this.calm >= this.wait) { this.set(Math.min(1, this.k + 0.1)); this.up = this.age; this.calm = 0; } } else this.calm = 0;
   }
 };
+/* `auto` measured (the user, 2026-12-11: by the card's name alone an unusual card is a guess): a card `weakGPU` does not know starts on the full
+   picture, and in its first race, 20 s in, the frames of 20 s more are looked at — the page hidden, paused or stalled (over half a second) starts
+   them again. Slow (the median frame over 1.25 of the rate held, or RES drew it at 0.8 or less all that time): the low preset, kept for that card in
+   pw.autoq, and the page starts again with it. On time: the full picture is kept for it, not measured again. Not under the tests but ?autoq. */
+const AUTOQ = { d: [], k: [], age: 0,
+  on() { return CFG.quality === 'auto' && !CFG.low && !CFG.autoq && (!navigator.webdriver || QS.has('autoq')) && typeof GAME !== 'undefined' && GAME.mode === 'race'; },
+  tick(dt) {
+    if (this.done || !this.on()) return; if (paused || document.hidden || !(dt > 0) || dt > 0.5) { this.age = 0; this.d.length = this.k.length = 0; return; } this.age += dt; if (this.age < 20) return; this.d.push(dt); this.k.push(RES.k); if (this.age < 40) return;
+    const D = this.d.sort((a, b) => a - b), med = D[D.length >> 1], hold = 1 / Math.min(RES.hz, fpsLimit > 0 ? fpsLimit : 60), slow = med > hold * 1.25 || RES.auto && Math.max(...this.k) <= 0.8; this.done = true;
+    const rec = { gpu: CFG.gpu, q: slow ? 'low' : 'high', med: +(med * 1000).toFixed(1), res: RES.k }; console.log('auto quality: ' + JSON.stringify(rec)); try { localStorage.setItem('pw.autoq', JSON.stringify(rec)); } catch (e) { return; }
+    if (slow) { GAME.save(); this.restart(); }
+  },
+  restart() { location.reload(); }
+};
 /* ---- How fast it runs: for the developer tools (in Wallpaper Engine: Settings → General → CEF devtools port, open it in Chrome) ----
      perfReport(60)   measures 60 s and logs a summary: frame times (average, 95th percentile, the longest), hitches (frames over two
                       vsyncs, and over 1.5 frames of the limit: at 30 every frame is one at 60), the processor's part in a frame (the race's steps, the drawing's commands), draw calls, triangles, the
@@ -248,7 +262,7 @@ function frame(ms) {
   if (lastMs && ms - lastMs > 3000) { const gap = (ms - lastMs) / 1000 - 0.25; lastMs = ms - 250; try { GAME.catchUp(gap); } catch (e) { console.warn('time away', e); } }
   VSYNC.tick(ms); if (VSYNC.skip(ms)) return;
   const el = clamp((ms - lastMs) / 1000, 0, 0.25), n = Math.max(1, Math.ceil(el / 0.05)), t0 = performance.now(); lastMs = ms; for (let i = 0; i < n; i++) step(el / n);
-  const t1 = performance.now(); RES.tick(el); placeCamera(el); SOUND.update(el); paint(); if (PERF.recs.length) PERF.sample(ms, t1 - t0, performance.now() - t1); GPU.read(ms);
+  const t1 = performance.now(); RES.tick(el); AUTOQ.tick(el); placeCamera(el); SOUND.update(el); paint(); if (PERF.recs.length) PERF.sample(ms, t1 - t0, performance.now() - t1); GPU.read(ms);
 }
 /* Installed as an app, in a browser only (the user, 2026-12-05, as ../Motherbase): the manifest, the touch icon, the theme colour and the
    service worker (sw.js: the network first, a copy kept for no connection) are put in from here, so the page inside Wallpaper Engine

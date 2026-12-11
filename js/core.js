@@ -21,11 +21,17 @@ if (QS.get('dof') === '0') CFG.dof = false; if (QS.get('bloom') === '0') CFG.blo
 if (QS.has('start')) CFG.start = QS.get('start'); if (QS.has('follow')) CFG.follow = QS.get('follow'); if (QS.has('labels')) CFG.labels = QS.get('labels') !== '0'; if (QS.has('manager')) CFG.manager = QS.get('manager'); if (QS.has('wait')) CFG.wait = parseFloat(QS.get('wait')); if (QS.has('volume')) CFG.volume = parseFloat(QS.get('volume'));
 /* Two presets until stage 13 gives the player the choice. low: a telephone (found by its coarse pointer and small screen; ?q=low anywhere):
    no multisampling — measured, it was more than half of every frame — smaller shadow maps, fewer pixels. ?q=high forces the full picture. */
-/* the graphics card by its name, where the browser tells it: integrated graphics get the low preset too (the user's basic PC is an Intel UHD 770) */
-/* asked as the renderer asks (high-performance): a PC with a graphics card and Intel graphics in its processor is judged by the card, not by
-   the processor's (the review of 2026-12-05: the RTX 5080's PC could have got the low preset); the probe's context is let go at once */
-function integratedGPU() { try { const g = document.createElement('canvas').getContext('webgl', { powerPreference: 'high-performance' }), e = g && g.getExtension('WEBGL_debug_renderer_info'), n = e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; const lose = g && g.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); return /Intel/i.test(n) && /(UHD|HD Graphics|Iris)/i.test(n) && !/Arc/i.test(n); } catch (q) { return false; } }
-CFG.low = CFG.quality === 'low' || CFG.quality === 'auto' && (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900 || integratedGPU());
+/* the graphics card by its name, where the browser tells it — asked as the renderer asks (high-performance): a PC with a graphics card and Intel
+   graphics in its processor is judged by the card, not by the processor's (the review of 2026-12-05: the RTX 5080's PC could have got the low
+   preset); the probe's context is let go at once */
+function gpuName() { try { const g = document.createElement('canvas').getContext('webgl', { powerPreference: 'high-performance' }), e = g && g.getExtension('WEBGL_debug_renderer_info'), n = e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : g ? String(g.getParameter(g.RENDERER)) : ''; const lose = g && g.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); return n; } catch (q) { return ''; } }
+/* the first guess of `auto` (the user's basic PC is an Intel UHD 770): graphics in the processor — Intel's but Arc, AMD's Radeon … Graphics / Vega
+   (not an RX), a telephone's — and drawing without a card at all (not under the tests: they all run on SwiftShader, as the full picture).
+   What it does not know (a card of an unusual kind: the user, 2026-12-11, such as one made for neural networks) starts on the full picture and
+   is measured in its first race (AUTOQ, js/main.js): too slow, and it gets the low preset from then on — kept by the card's name in pw.autoq */
+function weakGPU(n) { return /Intel/i.test(n) && /(UHD|HD Graphics|Iris)/i.test(n) && !/Arc/i.test(n) || /AMD|ATI/i.test(n) && /Radeon/i.test(n) && /(Radeon\(TM\) (R\d |Vega \d+ )?Graphics|Vega \d+|\d{3}M\b)/i.test(n) && !/\bRX\b/i.test(n) || /Mali|Adreno|PowerVR|Apple GPU/i.test(n) || !navigator.webdriver && /SwiftShader|llvmpipe|softpipe|Basic Render/i.test(n); }
+CFG.gpu = gpuName(); CFG.autoq = (() => { try { const a = JSON.parse(localStorage.getItem('pw.autoq') || 'null'); return a && a.gpu === CFG.gpu ? a : null; } catch (e) { return null; } })();
+CFG.low = CFG.quality === 'low' || CFG.quality === 'auto' && (CFG.autoq ? CFG.autoq.q === 'low' : typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900 || weakGPU(CFG.gpu));
 // one thing off for a measurement (perfFlags, js/main.js: Wallpaper Engine passes no address): the shadows, the bloom, the lens's blur
 CFG.perf = {}; try { const f = CFG.perf = JSON.parse(localStorage.getItem('pw.perf') || '{}') || {}; for (const k of ['shadows', 'bloom', 'dof']) if (f[k] === false) CFG[k] = false; } catch (e) { /* no storage */ }   // and in the shadows: far, treesh
 if (QS.get('marks') === '0') CFG.perf.marks = false;   // ?marks=0 (or perfFlags({ marks: false })): no tyre marks, to measure what they cost

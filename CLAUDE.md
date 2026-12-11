@@ -251,7 +251,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 - `auto`: slow is over 15 % of the frames longer than 1.5 of the frame limit's step (`AUTOQ.LATE`), measured a minute past the green (`AFTER`), the raw frame time (a stall over `STALL` starts again; time away too); `weakGPU` takes no Radeon Pro nor Apple GPU (an Ultra says that too); the card is probed only for auto.
 - The low preset: the far woods' share in eighths, changed past one and a half (it blinked as the lens zoomed); a square's trees shuffled only there, keyed once (`TERRAIN.shuffle`); the cars' paint one read of the view that weighs most (three on the high); no shadow from the camera towers, the big wheel's gondolas, the campsites. The camera stands are a mesh each (`KIT.lod`, gone under 0.35 px a metre; one for the lap was drawn in every pass).
 - The paddock lays an eight's outline out over frames (`TRACKGEN.planner`, a generator; `outlineJob`, `PADDOCK.SLICE` 8 ms a frame), a spinner in its card meanwhile (up to 400 tries, ~0.3 s, froze the wallpaper).
-- Durations named where they are set (`CAMS.CRANE`, `RECOV.SHOW`, `AUTOQ`). Left: time away does not slow a badly hurt car (`SIM.pace`; the user: not critical).
+- Durations named where they are set (`CAMS.CRANE`, `RECOV.SHOW`, `AUTOQ`). Measured against the version before them, served beside it (a worktree in `.old/`, the same address but the folder), each page 30 s from the race's same second (3612: the same race, the same picture), in turn twice: the card 28.4 / 28.5 ms before, 29.9 / 28.1 after; hitches 7 / 30 against 36 / 0 — the same within the noise. On that frame the paint, the stands and the rings cost little; they matter where cars fill the picture, the towers are near, a car slides. Two separate runs minutes apart differ by 3 ms: compare only runs from the same second of the same race. Left: time away does not slow a badly hurt car (`SIM.pace`; the user: not critical).
 
 ### What the review of 2026-12-10 put right (keep it so)
 - The helicopter's heading spring is stepped in pieces of 0.05 s at the most over the whole frame (`CAMS.track`): one step of 0.05 s a frame left a telephone's camera at 4 fps five times slow. A new race on the same page clears the director's story, the moment it waits for and its cut (`CAMS.update`, `Rwas`).
@@ -434,7 +434,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=209`.
+  (WE's CEF caches aggressively). Current: `v=211`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

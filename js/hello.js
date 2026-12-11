@@ -35,7 +35,7 @@ const HELLO = {
       + '<li><b>Between races</b> everything is in the strip at the top:<ul class="in"><li><b>NEXT RACE</b> — choose the next event</li><li><b>TEAM</b> — hire, train and seat your drivers, pit crew, engineers and manager</li>'
       + '<li><b>CARS</b> — buy, upgrade and paint your cars</li><li><b>BASE</b> — build up your headquarters</li><li><b>SERIES</b> — the championship table and your save</li></ul></li>'
       + '<li><b>Licences</b> unlock longer races, all the way up to 24 hours. Earn the reputation, pay the fee, and the next one is yours.</li>'
-      + '<li><b>In a race</b> your two cars stand out in the timing tower, and their cards at the bottom show the gaps, tyres and fuel. The pit wall calls them in and keeps you posted on the radio.</li>'
+      + '<li><b>In a race</b> sit back, watch and cheer your two cars on. The director cuts to the action: fights for a place, a spin into the gravel, a crash into the barrier. The races follow real racing rules — yellow flags, the safety car, pit stops, the weather — and anything can happen. Your pit wall calls the stops and tells you on the radio how it is going.</li>'
       + `<li><b>While you are away</b> the team waits for your word — or let the team manager take over, from picking the next race to running everything. Choose under <i>Team manager</i> in ${set}.</li>`
       + `<li><b>Your career</b> is kept on this computer (${we ? 'in Wallpaper Engine' : 'in this browser'}); SERIES → the save code or its QR code moves it.</li></ul>`
       + '<div class="tag">Build the team. Race the clock. <span>Win the title.</span></div><div class="two"><button data-h="go">LET’S GO</button></div>';

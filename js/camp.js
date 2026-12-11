@@ -43,7 +43,7 @@ const CAMP = {
         if (rng() < 0.45) { const e = rng() * TAU; man(stand, u + (rng() - 0.5) * 2, v + f * (0.2 + rng()), Math.cos(e), Math.sin(e)); }
       }
     }
-    const c = new V3(C.x + C.vx * C.D / 2, G(C.x + C.vx * C.D / 2, C.z + C.vz * C.D / 2) + 1.5, C.z + C.vz * C.D / 2), R = Math.hypot(C.L, C.D) / 2 + 6, lod = [near, far].map((b, i) => { if (!b.pos.length || show && i) return null; const m = new THREE.Mesh(KIT.geo(b), KIT.mat()); m.castShadow = i === 0; m.receiveShadow = true; m.visible = !!show; root.add(m); return m; });
+    const c = new V3(C.x + C.vx * C.D / 2, G(C.x + C.vx * C.D / 2, C.z + C.vz * C.D / 2) + 1.5, C.z + C.vz * C.D / 2), R = Math.hypot(C.L, C.D) / 2 + 6, lod = [near, far].map((b, i) => { if (!b.pos.length || show && i) return null; const m = new THREE.Mesh(KIT.geo(b), KIT.mat()); m.castShadow = i === 0 && !CFG.low; m.receiveShadow = true; m.visible = !!show; root.add(m); return m; });
     if (!show) TERRAIN.veg.push({ c, r: R * 0.6, lod: [lod[0], lod[1], null], k: 2.4 });   // near within ~550 m, coarse to ~1500 (a 30° lens)
     this.crowd(root, sit, [STANDS.man(), STANDS.man2()], rng, show, 0.4); this.crowd(root, stand, [this.stander()], rng, show, 0.9);
   },

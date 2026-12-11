@@ -8,6 +8,7 @@
    car  behind the player's car: a camera of its own (the user: not one of the broadcast's), and the paint at the base.
    The whole track (over) and the two for looking about (fly, at) are in js/main.js. */
 const CAMS = {
+  CRANE: [70, 0.4],   // the shot of a car under a long crane: s apart at the least, the chance at a cut that finds one
   posts: [], shot: null, from: null, story: null, moT: -1, want: 0, aim: new V3(), off: new V3(), fov: 30, near: 1, sh: 400, far: 60, long: 0.5, rng: Math.random, last: -1, hot: 0, turn: 0, stage: null,   // stage: the place before the garage the paint is looked at in (ACTION.showcase)
   /* the paint at the base: the arrows turn the camera round the car an eighth at a time */
   spin(d) { this.turn += d * Math.PI / 4; }, R: 7.6,
@@ -64,11 +65,11 @@ const CAMS = {
     if (c.mode === 'pit' && c.pit === 1) { this.shot = { k: 'pit', v, T: 16, age: 0 }; return; }
     // now and then a car about to pass under a long crane, from a post near it, the crane in the picture (the user, 2026-12-10: from its own
     // camera the crane is never seen): a frame 34 m wide held on its boom, the car comes in and passes under it; 70 s apart at the least
-    if (CFG.cam === 'tv' && c.mode === 'race' && R.t > (this.craneT || 0) && this.rng() < 0.4) for (const q of this.posts) {
+    if (CFG.cam === 'tv' && c.mode === 'race' && R.t > (this.craneT || 0) && this.rng() < this.CRANE[1]) for (const q of this.posts) {
       const C = q.stand; if (!C || C.kind !== 2) continue; let g = q.s - c.s; if (g < -L / 2) g += L; if (g > L / 2) g -= L; if (g < 40 || g > 160 + c.v * 1.5) continue;
       const cr = new V3(lerp(q.x, C.x, 0.35), lerp(q.y, C.g + 5, 0.35) - 2.5, lerp(q.z, C.z, 0.35)), yr = groundH(q.x, q.z) + 1; let pv = null, bq = -9;   // aimed at the boom a third of the way back from its camera: its tip over the road, the road under it
       for (const p of this.posts) { if (p === q) continue; const d = Math.hypot(p.x - cr.x, p.z - cr.z); if (d < 25 || d > 220 || !this.sees(p, q.x, q.y, q.z) || !this.sees(p, q.x, yr, q.z) || !this.sees(p, cr.x, cr.y, cr.z) || !this.sees(p, C.x, C.g + 5, C.z) || this.fan(p, cr, 34) > 1 || this.leafy(p, cr, 34)) continue;   /* its tip, the road under it, where the picture aims, its column's top; the frame across (a tree by the camera filled half of it) */ const sc = this.rng() * 0.3 - Math.abs(d - 80) / 80; if (sc > bq) { bq = sc; pv = p; } }
-      if (pv) { this.craneT = R.t + 70; this.shot = { k: 'post', v, post: pv, T: clamp(g / Math.max(c.v, 20) + 3.5, 5, 12), age: 0, cr }; return; }
+      if (pv) { this.craneT = R.t + this.CRANE[0]; this.shot = { k: 'post', v, post: pv, T: clamp(g / Math.max(c.v, 20) + 3.5, 5, 12), age: 0, cr }; return; }
     }
     const busy = c.mode === 'free' || c.err && c.err.k === 'spin', from = busy ? 15 : 60, to = 130 + c.v * 2.2; let post = null, best = -9; for (const p of this.posts) { let g = p.s - c.s; if (g < -L / 2) g += L; if (g > L / 2) g -= L; if (g < from || g > to || this.shot && this.shot.post === p) continue; const q = g / to + this.rng() * 0.5; if (q > best && this.clear(p, v.x, v.y + 1, v.z)) { best = q; post = p; } }
     if (post && (busy || was === 'heli' || this.rng() < 0.66)) this.shot = { k: 'post', v, post, T: 22, age: 0 }; else this.shot = hover(10 + this.rng() * 7);

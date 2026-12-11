@@ -21,7 +21,7 @@ const MARKS = {
     // over KEEP, the small ones' over AGE: the rubber worn off by the cars, the grass grown back), w across (−1 … 1: soft edges)
     m.colorNode = mix(mix(col3(0x0b0b0c), col3(0x3a3020), step(0.5, A.y)), col3(0x6a5e50), step(1.5, A.y));
     const kept = step(A.z, -0.5), age = clamp(float(1).sub(U.mkT.sub(mix(A.z, A.z.negate().sub(1), kept)).div(mix(float(this.AGE), float(this.KEEP), kept))), 0, 1).sqrt(); m.opacityNode = A.x.mul(ss(1, 0.4, abs(A.w))).mul(mix(float(1), float(0.55), U.wet.mul(step(A.y, 0.5)))).mul(age);
-    const o = this.mesh = new THREE.Mesh(g, m); o.frustumCulled = false; o.receiveShadow = true; o.renderOrder = 2; scene.add(o); this.ring = [{ at: 0, N: this.NB, k: 0, n: 0 }, { at: this.NB, N: this.NC, k: 0, n: 0 }]; this.clear();
+    const o = this.mesh = new THREE.Mesh(g, m); o.frustumCulled = false; o.receiveShadow = true; o.renderOrder = 2; scene.add(o); this.ring = [{ at: this.NC, N: this.NB, k: 0, n: 0, lo: 1e9, hi: -1 }, { at: 0, N: this.NC, k: 0, n: 0, lo: 1e9, hi: -1 }];   /* the small ones first: drawn alone (the common case) only their ring is (the review, 2026-12-11: every note's 30 000 quads, most of them empty, were drawn with them) */ this.clear();
   },
   clear() {
     this.last.clear(); this.seen = 0; this.all = true; if (!this.mesh) return; for (const r of this.ring) r.k = r.n = 0; this.pa.array.fill(0); this.ma.array.fill(0);
@@ -31,7 +31,7 @@ const MARKS = {
   ground(T, s, o, x, z) { const L = T.L, c = this.gc, ss = ((s % L) + L) % L; c.k = MAP.si(T, ss); c.o = o; c.ss = ss > L / 2 ? ss - L : ss; c.x = x; c.z = z; return RACE.ground(T, c); },
   /* each frame after the poses: the notes not drawn yet, then a quad from where each marking wheel was to where it is */
   update(R) {
-    if (!this.mesh) return; this.lo = 1e9; this.hi = -1; this.sync(R); const T = R.T;
+    if (!this.mesh) return; for (const G of this.ring) { G.lo = 1e9; G.hi = -1; } this.sync(R); const T = R.T;
     for (const v of CARS.list) {
       const c = v.c; if (!c || !v.wp || v.gone) continue; const free = c.mode === 'free', slip = free ? Math.abs(Math.sin(c.a - Math.atan2(c.vz, c.vx))) : 0, L = this.last.get(v) || (this.last.set(v, [null, null, null, null]), this.last.get(v));
       for (let k = 0; k < 4; k++) {
@@ -63,10 +63,10 @@ const MARKS = {
   quad(r, A, B, dark, ground, born) {
     const G = this.ring[r], q = G.at + G.k, P = this.pa.array, M = this.ma.array, dx = B.x - A.x, dz = B.z - A.z, l = Math.hypot(dx, dz) || 1, nx = -dz / l * this.W / 2, nz = dx / l * this.W / 2, y0 = A.y + 0.02, y1 = B.y + 0.02;
     P.set([A.x - nx, y0, A.z - nz, A.x + nx, y0, A.z + nz, B.x + nx, y1, B.z + nz, B.x - nx, y1, B.z - nz], q * 12); M.set([dark, ground, born, -1, dark, ground, born, 1, dark, ground, born, 1, dark, ground, born, -1], q * 16);
-    if (q < this.lo) this.lo = q; if (q > this.hi) this.hi = q; G.k = (G.k + 1) % G.N; G.n++;
+    if (q < G.lo) G.lo = q; if (q > G.hi) G.hi = q; G.k = (G.k + 1) % G.N; G.n++;
   },
   flush() {
-    if (this.hi < 0) return; this.pa.clearUpdateRanges(); this.pa.addUpdateRange(this.lo * 12, (this.hi - this.lo + 1) * 12); this.ma.clearUpdateRanges(); this.ma.addUpdateRange(this.lo * 16, (this.hi - this.lo + 1) * 16); this.pa.needsUpdate = this.ma.needsUpdate = true;
-    const [b, c] = this.ring; this.mesh.geometry.setDrawRange(0, (c.n ? c.at + Math.min(c.n, c.N) : Math.min(b.n, b.N)) * 6);
+    if (this.ring.every(G => G.hi < 0)) return; this.pa.clearUpdateRanges(); this.ma.clearUpdateRanges(); for (const G of this.ring) if (G.hi >= 0) { this.pa.addUpdateRange(G.lo * 12, (G.hi - G.lo + 1) * 12); this.ma.addUpdateRange(G.lo * 16, (G.hi - G.lo + 1) * 16); } this.pa.needsUpdate = this.ma.needsUpdate = true;   /* a range a ring: one over both sent all between them, 3 MB a frame (the review) */
+    const [b, c] = this.ring; this.mesh.geometry.setDrawRange(0, (b.n ? b.at + Math.min(b.n, b.N) : Math.min(c.n, c.N)) * 6);
   }
 };

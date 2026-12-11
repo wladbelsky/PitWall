@@ -8,8 +8,8 @@ const TVCAM = {
   STEEL: 0xb8bec4, DECK: 0x7d8288, TOE: 0xd4a62a, BODY: 0x2b2e33, LENS: 0x1b1d20,
   build(scene) {
     this.list = (MAP.cams || []).filter(c => c.kind >= 0).map(c => ({ c, yaw: c.a, pitch: -0.05, by: c.a, tg: null, post: null })); this.linked = false; if (!this.list.length) return;
-    const g = new THREE.Group(); scene.add(g); KIT.open(); for (const s of this.list) [this.tower, this.crane, this.crane2][s.c.kind].call(this, s.c); KIT.mesh(g);
-    const mk = (geo, n) => { const im = new THREE.InstancedMesh(geo, KIT.mat(), n); im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.add(im); return im; };
+    const g = new THREE.Group(); scene.add(g); for (const s of this.list) { KIT.open(); [this.tower, this.crane, this.crane2][s.c.kind].call(this, s.c); const m = KIT.mesh(g, { shadow: !CFG.low || s.c.kind > 0 }); if (m) KIT.lod(m, null, 0.35, 0); }   /* a mesh a stand, culled by itself and gone when small (the review, 2026-12-11: one mesh for the whole lap was drawn in every pass); the low preset: the towers cast no shadow, the cranes do */
+    const mk = (geo, n) => { const im = new THREE.InstancedMesh(geo, KIT.mat(), n); im.castShadow = !CFG.low; im.receiveShadow = true; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.add(im); return im; };
     this.heads = mk(this.headGeo(), this.list.length); const nb = this.list.filter(s => s.c.kind === 1).length, nl = this.list.filter(s => s.c.kind === 2).length; this.booms = nb ? mk(this.boomGeo(), nb) : null; for (const s of this.list) if (s.c.kind === 2) s.boom = mk(this.longGeo(s.c.LL || this.LL), 1); this.update(0);   // each long crane its own boom, as long as its place asks
   },
   /* a camera on its pan head, +x forward, the pivot at the origin */

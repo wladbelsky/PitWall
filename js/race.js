@@ -21,7 +21,8 @@ const RACE = {
     T.ks = smoothLoop(T.k, 2.5); Q.bend = new Float64Array(N); for (let i = 0; i < N; i++) Q.bend[i] = (line[(i + 1) % N] - 2 * line[i] + line[(i + N - 1) % N]) / (ds * ds);   // how the line moves across the road, how that changes
     for (let i = 0; i < N; i++) for (const sg of [-1, 1]) {
       const h = T.w[i] / 2, s = (i > N / 2 ? i - N : i) * ds; let o = h + 0.5; for (; o < h + 70; o += 0.5) if (MAP.sample(MAP.wallRoom, T.x[i] - T.tz[i] * o * sg, T.z[i] + T.tx[i] * o * sg) < -WALL_OUT) break;
-      if (sg === P.side && s > P.s0 - 28 && s < P.s1 + 28) o = h + PIT.wall; Q.wall[sg > 0 ? 1 : 0][i] = o;
+      if (sg === P.side && s > P.s0 - 28 && s < P.s1 + 28) o = h + PIT.wall; if (MAP.deck(T, i)) o = h + (sg > 0 ? T.runR[i] : T.runL[i]);   /* a figure of eight's bridge: its parapet (FENCES.flyover) — the land under it is the lower road's, so the room found a barrier 19–70 m off and a car slid off the bridge (the review, 2026-12-11) */
+      Q.wall[sg > 0 ? 1 : 0][i] = o;
     }
     let b0 = 0; while (b0 < N - 1 && T.brk[b0] < 0.3) b0++; Q.brk0 = b0 * ds;   // where the first braking after the line begins: the start's lanes have merged by then
     const C = T.corners; for (let i = 0; i < N; i++) { let b = 0, bd = 1e9; C.forEach((c, n) => { const d = (c.i0 + c.n - i + N) % N; if (d < bd) { bd = d; b = n; } }); Q.corner[i] = b; } return Q;   // the corner a car is in, or comes to next

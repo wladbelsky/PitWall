@@ -12,7 +12,7 @@
    one. When the race takes the car away (`gone`) all of it goes as soon as it is out of the picture. `?rec=truck2` (or crane1…3): the car
    nearest `?s=` put out there and held in that scene, for a look at it. ===== */
 const RECOV = {
-  MAX: 3, HOLD: [5, 10], WAIT: [6, 14], LATE: 30, TH: 0.205, BED: 6.6, OPEN: 1.75,   // sets at once; s a scene is kept; s before the first; the bed's tilt (rad) and length; a gate's panels open (rad)
+  MAX: 3, HOLD: [5, 10], WAIT: [6, 14], LATE: 30, SHOW: [1.5, 12],   /* SHOW: a scene shown s into it at the earliest, s after the last one shown */ TH: 0.205, BED: 6.6, OPEN: 1.75,   // sets at once; s a scene is kept; s before the first; the bed's tilt (rad) and length; a gate's panels open (rad)
   sets: [], pool: [], R: null, none: new WeakSet(), shotT: -99, gates: [], leaves: null, men: null, ropes: null, dbg: false,
   F: new THREE.Frustum(), M: new THREE.Matrix4(), S: new THREE.Sphere(), X: new V3(), Y: new V3(), Z: new V3(), P: new V3(), Q: new V3(), up: new V3(0, 1, 0),
   /* ---- the models, in their own frame: x forward, y up, z to the right ---- */
@@ -212,7 +212,7 @@ const RECOV = {
     const S = this.sets.find(q => q.v === v); if (!S || S.st < 1) return; const sc = S.sc[S.st], e = sc.car.elements; v.m.copy(sc.car); v.b.copy(sc.car); v.x = e[12]; v.y = e[13]; v.z = e[14]; v.lift = sc.lift; v.gone = false;
   },
   /* CAMS: a scene not looked at yet is worth a look, more while the race is slow (a yellow, the safety car); `view`: where a post's camera aims and how wide */
-  worth(v, R, rnd) { const S = this.sets.find(q => q.v === v); if (!S || S.st < 1 || S.shot || S.t < 1.5 || R.t - this.shotT < 12) return -9; return (R.flag === 'sc' || R.flag === 'fcy' || R.flag === 'in' ? 4.5 : 2.6) + rnd * 1.3; },
+  worth(v, R, rnd) { const S = this.sets.find(q => q.v === v); if (!S || S.st < 1 || S.shot || S.t < this.SHOW[0] || R.t - this.shotT < this.SHOW[1]) return -9; return (R.flag === 'sc' || R.flag === 'fcy' || R.flag === 'in' ? 4.5 : 2.6) + rnd * 1.3; },
   took(v, R) { const S = this.sets.find(q => q.v === v); if (S) { S.shot = 1; this.shotT = R.t; } return S; },
   view(S) { const sc = S.sc[S.st], c = this.at(sc.car, 0, 0.6, 0); let x = c.x, z = c.z, k = 1, ux = 1, uz = 0; for (const [key, M] of sc.mesh) if (key === 'truck' || key === 'carrier') { x += M.elements[12]; z += M.elements[14]; k++; ux = M.elements[0]; uz = M.elements[2]; } x /= k; z /= k; const l = Math.hypot(ux, uz) || 1; return { x, y: c.y, z, w: Math.max(14, Math.hypot(x - c.x, z - c.z) * 2 + 10), ux: ux / l, uz: uz / l }; },   /* ux, uz: the truck's or the crane's way, best seen from its side */
   /* ?rec=truck2 / crane3: the car nearest ?s= put out there, on the barrier's side (?side=-1 the left), in that scene for good */

@@ -127,7 +127,7 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 #paddock .ev { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 12px; background: var(--slab2); position: relative; }
 #paddock .ev .len { position: absolute; right: 10px; top: 10px; background: #eef1f4; color: #111; font-weight: 800; padding: 2px 7px; }
 #paddock .ev.club .len { background: #5a6470; color: #fff; }
-#paddock .ev > svg { width: 100%; height: 96px; } #paddock .ev > svg path { fill: none; stroke: #eef1f4; stroke-width: 2.6; stroke-linejoin: round; } #paddock .ev > svg circle { fill: var(--acc); }   /* the track's map, not the forecast's icons */
+#paddock .ev > svg { width: 100%; height: 96px; } #paddock .ev > svg path { fill: none; stroke: #eef1f4; stroke-width: 2.6; stroke-linejoin: round; } #paddock .ev > svg path.wait { stroke: var(--acc); stroke-linecap: round; transform-origin: 85px 48px; animation: lapwait .9s linear infinite; } @keyframes lapwait { to { transform: rotate(360deg); } } #paddock .ev > svg circle { fill: var(--acc); }   /* the track's map, not the forecast's icons */
 #paddock .sky { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 4px; } #paddock .sky > span { color: var(--dim); font-size: 12px; font-weight: 500; }
 #paddock .wxs { display: flex; gap: 4px; }   /* the forecast's small cards: the sky's icon, when it comes */
 #paddock .wx { flex: 1 1 0; min-width: 0; max-width: 58px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 2px 3px; background: rgba(255,255,255,.05); border-top: 2px solid var(--w, #8a929c); }

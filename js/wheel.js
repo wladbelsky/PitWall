@@ -10,7 +10,7 @@ const WHEEL = {
     g.matrixAutoUpdate = false; g.matrix.makeBasis(X, Y, Z).setPosition(W.x, W.y + W.h, W.z); scene.add(g);
     KIT.open(); KIT.frame(0, 0, 0, 1, 0, 0, 1); this.frame(W, KIT); KIT.mesh(g);
     const s = this.spin = new THREE.Group(); g.add(s); KIT.open(); KIT.frame(0, 0, 0, 1, 0, 0, 1); this.rim(W, KIT); KIT.mesh(s);
-    KIT.open(); KIT.frame(0, 0, 0, 1, 0, 0, 1); this.cabin(W, KIT); const im = this.cabins = new THREE.InstancedMesh(KIT.geo(), KIT.mat(), W.n); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.add(im);
+    KIT.open(); KIT.frame(0, 0, 0, 1, 0, 0, 1); this.cabin(W, KIT); const im = this.cabins = new THREE.InstancedMesh(KIT.geo(), KIT.mat(), W.n); im.castShadow = !CFG.low; im.receiveShadow = true; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.add(im);
     this.a = (W.x * 0.37 + W.z * 0.11) % TAU; this.update(0);
   },
   /* what stands: two A-frames (u ±9 on the ground to the hub, z ±4.5 → ±1.7), the axle, the platform under the rim, its rails, the stairs, a booth */

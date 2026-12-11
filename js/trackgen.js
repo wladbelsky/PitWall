@@ -304,13 +304,15 @@ const TRACKGEN = {
     return true;
   },
   /* the plan: the best of the first good ones (an eight that does not come out in 400 tries is a plain circuit) */
-  plan(seed, len, cx, eight) {
+  plan(seed, len, cx, eight) { const G = this.planner(seed, len, cx, eight); for (;;) { const r = G.next(); if (r.done) return r.value; } },
+  /* the plan's tries one by one, a yield after each: the paddock lays an eight's out over frames (up to 400 tries, ~0.3 s: the review, 2026-12-11) */
+  *planner(seed, len, cx, eight) {
     let best = null, bs = 1e9, good = 0;
     for (let t = 0; t < (eight ? 400 : TG.tries * 4) && (good < TG.good || !best); t++) {
-      const s = Math.imul(seed + 1, 2654435761) + Math.imul(t, 40503) >>> 0, T = this.attempt(s, len, cx, eight); if (!T) continue;
+      const s = Math.imul(seed + 1, 2654435761) + Math.imul(t, 40503) >>> 0, T = this.attempt(s, len, cx, eight); yield; if (!T) continue;
       const q = this.score(T, len, cx); good++; if (q < bs) { bs = q; best = T; } if (t > TG.tries && best) break;
     }
-    if (!best && eight) return this.plan(seed, len, cx, false); if (!best) throw new Error(`no track for seed ${seed}`);
+    if (!best && eight) return yield* this.planner(seed, len, cx, false); if (!best) throw new Error(`no track for seed ${seed}`);
     best.score = bs; return best;
   },
   /* the start line on the longest straight; sample 0 is the line */
@@ -456,7 +458,9 @@ const TRACKGEN = {
     for (const k of ['trapL', 'trapR', 'tarL', 'tarR']) { const a = smoothLoop(T[k], 7 / ds); for (let i = 0; i < N; i++) a[i] = a[i] < 5 ? a[i] * 2 - 5 : a[i]; T[k] = a; }   // a strip too thin to stop anything is none
   },
   /* the circuit's outline alone, its start line at sample 0 and its corners — no widths, line or speeds (the paddock's small maps) */
-  outline(p) { const T = this.plan(p.seed, p.len, p.cx, !!p.eight && !p.base && !(p.biome && BIOMES[p.biome].street)); this.start(T); return T; },
+  outline(p) { const J = this.outlineJob(p); let T = null; while (!(T = J.run(1e9))); return T; },
+  /* the outline in pieces: run(ms) works on for so long and gives the track once it is done (null till then) */
+  outlineJob(p) { const G = this.planner(p.seed, p.len, p.cx, !!p.eight && !p.base && !(p.biome && BIOMES[p.biome].street)); return { run: ms => { const t0 = Date.now(); for (;;) { const r = G.next(); if (r.done) { this.start(r.value); return r.value; } if (Date.now() - t0 > ms) return null; } } }; },
   build(p) {
     const T = this.outline(p), vary = p.vary === undefined ? this.vary(p.seed) : p.vary; this.dress(T, p.seed, !!(p.biome && BIOMES[p.biome].street), vary);
     T.seed = p.seed; T.params = { seed: p.seed, len: p.len, elev: p.elev, cx: p.cx, vary }; T.light = this.lit(p); this.lights(T);

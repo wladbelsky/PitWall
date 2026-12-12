@@ -274,3 +274,29 @@ test('escape', async ({ wp }) => {
   let n = 0; for (const k of [1.2, 2.5, 2.5]) { await wp.sim(k); await page2(wp, `review/escape-${n++}.jpg`); }
   console.log('mode', at);
 });
+
+/* an eight on the HUD's map (… -g "eight map"): the bridge drawn over the road under it, on a desktop's map and a telephone's (upright, sideways),
+   plain and with a local yellow on the lower road and on the upper one; the full map and the crossing ×4 → review/eight-map-<DO>.png */
+test('eight map', async ({ wp }) => {
+  test.setTimeout(600000); await wp.page.setViewportSize({ width: 1440, height: 810 }); fs.mkdirSync('review', { recursive: true }); const rows = [], real = [];
+  for (const seed of (process.env.SHOT || '286|61|212|405|891').split('|')) {
+    await wp.boot({ query: `?seed=${seed}&mins=20&t=200&cam=tv&hour=13&weather=clear&hud=1&labels=0&q=low&fresh` }); await wp.sim(0.5);
+    if (!real.length) for (const under of [false, true]) {   // the map as it is on the screen, over the picture: the first circuit, plain and with a yellow under the bridge
+      const r = await wp.run(under => { const R = ACTION.R, T = R.T, X = T.cross, P = MARSH.posts, L = T.L; MARSH.think = () => {}; P.forEach(q => { q.y = 0; }); if (under) { const s = X.lo * T.ds; let k = 0, best = 1e9; P.forEach((q, j) => { const d = ((s - q.s) % L + L) % L; if (d > 15 && d < best) { best = d; k = j; } }); P[k].y = 1; P[k].at = ((s - P[k].s) % L + L) % L + 20; P[(k - 1 + P.length) % P.length].y = 2; } HUD.map(R); __t.render(); const b = HUD.mapC.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; }, under);
+      real.push('data:image/png;base64,' + (await wp.page.screenshot({ clip: r })).toString('base64'));
+    }
+    rows.push(await wp.run(seed => {
+      const R = ACTION.R, T = R.T, X = T.cross, C = HUD.mapC, P = MARSH.posts, L = T.L, TL = 240, out = document.createElement('canvas'), o = out.getContext('2d');
+      const yellow = i => { P.forEach(q => { q.y = 0; }); if (i < 0) return; const s = i * T.ds, k = P.reduce((b, q, j) => { const d = ((s - q.s) % L + L) % L; return d > 15 && (b < 0 || d < ((s - P[b].s) % L + L) % L) ? j : b; }, -1), q = P[k]; q.y = 1; q.at = ((s - q.s) % L + L) % L + 20; P[(k - 1 + P.length) % P.length].y = 2; };
+      const draw = (w, h, px, i) => { Object.defineProperty(window, 'devicePixelRatio', { value: px, configurable: true }); C.style.width = w + 'px'; C.style.height = h + 'px'; yellow(i); HUD.lap = null; HUD.map(R); return HUD.lap; };
+      out.width = 250 + 6 * (TL + 8) + 8; out.height = TL + 30; o.fillStyle = '#1b1f26'; o.fillRect(0, 0, out.width, out.height); o.imageSmoothingEnabled = false; o.font = '13px sans-serif';
+      const put = (x, label, crop) => { o.fillStyle = '#0b0e13'; o.fillRect(x, 24, crop ? TL : 250, crop ? TL : 200); if (crop) { const M = HUD.lap, cx = X.x * M.k + M.ox, cz = X.z * M.k + M.oz, r = crop; o.drawImage(C, cx - r, cz - r, 2 * r, 2 * r, x, 24, TL, TL); } else o.drawImage(C, x, 24); o.fillStyle = '#cfd6de'; o.fillText(label, x + 2, 16); };
+      draw(250, 200, 1, -1); put(4, `seed ${seed} · ${T.L.toFixed(0)} m · ${(X.ang * 180 / Math.PI).toFixed(0)}° · ${R.flag}`);
+      const cases = [[250, 200, 1, -1, 'desktop'], [250, 200, 1, X.lo, 'desktop, yellow under'], [250, 200, 1, X.up, 'desktop, yellow over'], [176, 150, 2, -1, 'phone'], [150, 104, 2, -1, 'phone sideways'], [150, 104, 2, X.lo, 'sideways, yellow under']];
+      cases.forEach(([w, h, px, i, label], n) => { draw(w, h, px, i); put(262 + n * (TL + 8), label, 30 * px); });
+      return out.toDataURL('image/png');
+    }, seed));
+  }
+  const sheet = await wp.run(async ([rows, real]) => { const load = u => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = u; }), im = await Promise.all(rows.map(load)), re = await Promise.all(real.map(load)), c = document.createElement('canvas'); c.width = im[0].width; c.height = im.reduce((a, i) => a + i.height, 0) + 3 * re[0].height + 8; const g = c.getContext('2d'); g.fillStyle = '#1b1f26'; g.fillRect(0, 0, c.width, c.height); let y = 0; for (const i of im) { g.drawImage(i, 0, y); y += i.height; } g.imageSmoothingEnabled = false; re.forEach((i, n) => g.drawImage(i, 4 + n * (3 * i.width + 8), y + 4, 3 * i.width, 3 * i.height)); return c.toDataURL('image/png'); }, [rows, real]);
+  fs.writeFileSync(`review/eight-map-${process.env.DO || 'x'}.png`, Buffer.from(sheet.split(',')[1], 'base64'));
+});

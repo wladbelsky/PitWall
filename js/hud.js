@@ -263,21 +263,41 @@ const HUD = {
     if (!this.lap || this.lap.T !== T || C.width !== Math.round(W * px)) {
       C.width = Math.round(W * px); C.height = Math.round(H * px); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.x[i]); x1 = Math.max(x1, T.x[i]); z0 = Math.min(z0, T.z[i]); z1 = Math.max(z1, T.z[i]); }
       const k = Math.min((W - 24) / (x1 - x0), (H - 24) / (z1 - z0)) * px, ox = (W * px - (x1 - x0) * k) / 2 - x0 * k, oz = (H * px - (z1 - z0) * k) / 2 - z0 * k, P = new Path2D(); for (let i = 0; i <= T.N; i += 2) { const j = i % T.N; P[i ? 'lineTo' : 'moveTo'](T.x[j] * k + ox, T.z[j] * k + oz); } P.closePath();
-      let O = null; const X = T.cross; if (X && X.up !== undefined) { O = new Path2D(); const m = Math.round(Math.max(40, X.half + 12) / T.ds); for (let q = -m; q <= m; q++) { const j = ((X.up + q) % T.N + T.N) % T.N; O[q > -m ? 'lineTo' : 'moveTo'](T.x[j] * k + ox, T.z[j] * k + oz); } }   // an eight's bridge, drawn again over the road under it
+      /* an eight's bridge, the upper road drawn again over the road under it — as long as that road and the bridge's dark edges ask on this map
+         (the user, 2026-12-12: it was 40 m each way, and on a long circuit or a telephone's small map the road under it showed through its
+         edges); `band` the dark edges' outline, which a local yellow on the road under it keeps out of */
+      let O = null; const X = T.cross; if (X && X.up !== undefined) {
+        const sn = Math.max(0.3, Math.sin(X.ang)), need = px * ((4.5 * Math.abs(Math.cos(X.ang)) + 1.5) / sn + 2) / k, m = Math.ceil(Math.max(40, X.half + 12, need) / T.ds), at = q => ((X.up + q) % T.N + T.N) % T.N;
+        const run = (a, b) => { const p = new Path2D(); for (let q = a; q <= b; q++) p[q > a ? 'lineTo' : 'moveTo'](T.x[at(q)] * k + ox, T.z[at(q)] * k + oz); return p; }, h = 4.5 * px / k, band = new Path2D();
+        band.rect(0, 0, C.width, C.height); for (let q = -m; q <= m; q++) { const i = at(q); band[q > -m ? 'lineTo' : 'moveTo']((T.x[i] - T.tz[i] * h) * k + ox, (T.z[i] + T.tx[i] * h) * k + oz); }
+        for (let q = m; q >= -m; q--) { const i = at(q); band.lineTo((T.x[i] + T.tz[i] * h) * k + ox, (T.z[i] - T.tx[i] * h) * k + oz); } band.closePath();
+        O = { dark: run(-m, m), lit: run(-m - 2, m + 2), band, m: m + 2 };
+      }
       this.lap = { T, k, ox, oz, P, O, bg: document.createElement('canvas'), y: null };
     }
     const g = C.getContext('2d'), M = this.lap, y = R.flag === 'fcy' || R.flag === 'sc' || R.flag === 'in'; g.clearRect(0, 0, C.width, C.height);
-    if (M.y !== y || M.bg.width !== C.width) {   // the lap itself: drawn again only when the flag or the size changes
-      const B = M.bg, b = B.getContext('2d'); B.width = C.width; B.height = C.height; M.y = y; b.lineJoin = 'round'; b.strokeStyle = 'rgba(8,10,14,0.85)'; b.lineWidth = 9 * px; b.stroke(M.P); b.strokeStyle = y ? '#f4c534' : 'rgba(236,240,244,0.9)'; b.lineWidth = 3 * px; b.stroke(M.P); if (M.O) { b.lineCap = 'butt'; b.strokeStyle = 'rgba(8,10,14,1)'; b.lineWidth = 9 * px; b.stroke(M.O); b.strokeStyle = y ? '#f4c534' : 'rgba(236,240,244,0.9)'; b.lineWidth = 3 * px; b.stroke(M.O); b.lineCap = 'butt'; }
+    /* the lap itself: drawn again only when the flag or the size changes. Opaque, so the bridge drawn over it meets it with no seam (the dark
+       edge was 0.85, the line 0.9 of white over it: the bridge's ends showed a step of shade) */
+    if (M.y !== y || M.bg.width !== C.width) {
+      const B = M.bg, b = B.getContext('2d'), line = y ? '#f4c534' : '#d5d9dd'; B.width = C.width; B.height = C.height; M.y = y; b.lineJoin = 'round'; b.strokeStyle = '#080a0e'; b.lineWidth = 9 * px; b.stroke(M.P); b.strokeStyle = line; b.lineWidth = 3 * px; b.stroke(M.P);
+      if (M.O) { b.lineCap = 'butt'; b.strokeStyle = '#080a0e'; b.lineWidth = 9 * px; b.stroke(M.O.dark); b.strokeStyle = line; b.lineWidth = 3 * px; b.stroke(M.O.lit); }
       const sx = T.x[0] * M.k + M.ox, sz = T.z[0] * M.k + M.oz; b.translate(sx, sz); b.rotate(Math.atan2(T.tz[0], T.tx[0])); b.fillStyle = '#ef4a3c'; b.fillRect(-1.5 * px, -7 * px, 3 * px, 14 * px);
     }
     g.drawImage(M.bg, 0, 0);
     // a local yellow (the user, 2026-12-10): the lap's line drawn yellow as under a full-course yellow (the user: it looked another thing), from the post
     // holding it still, past the one waving it, to past the incident — as long as they show it (MARSH.think)
-    if (!y && MARSH.R === R) { const P = MARSH.posts, n = P.length; g.lineCap = 'butt'; g.lineJoin = 'round'; g.strokeStyle = '#f4c534'; g.lineWidth = 3 * px;
-      P.forEach((q, k) => { if (q.y !== 1) return; const b = P[(k - 1 + n) % n], s0 = b.y === 2 ? b.s : q.s, len = Math.min(900, ((q.s - s0) % T.L + T.L) % T.L + q.at + 40), i0 = Math.round(s0 / T.ds), m = Math.round(len / T.ds); g.beginPath(); for (let j = 0; j <= m; j += 2) { const i = (i0 + j) % T.N; g[j ? 'lineTo' : 'moveTo'](T.x[i] * M.k + M.ox, T.z[i] * M.k + M.oz); } g.stroke(); }); }
+    // On an eight it keeps out of the bridge's edges (the user, 2026-12-12: yellow under it was drawn over it), and the bridge's own stretch is
+    // drawn again over that, yellow if the yellow takes it in
+    if (!y && MARSH.R === R) { const P = MARSH.posts, n = P.length, O = M.O; g.lineCap = 'butt'; g.lineJoin = 'round'; g.strokeStyle = '#f4c534'; g.lineWidth = 3 * px;
+      P.forEach((q, k) => { if (q.y !== 1) return; const b = P[(k - 1 + n) % n], s0 = b.y === 2 ? b.s : q.s, len = Math.min(900, ((q.s - s0) % T.L + T.L) % T.L + q.at + 40), i0 = Math.round(s0 / T.ds), m = Math.round(len / T.ds);
+        if (!O) return this.trace(g, M, i0, 0, m); g.save(); g.clip(O.band, 'evenodd'); this.trace(g, M, i0, 0, m); g.restore(); const u = this.span(T.N, i0, m, T.cross.up, O.m); if (u) this.trace(g, M, i0, u[0], u[1]); }); }
     const L = CARS.list; for (let pass = 0; pass < 2; pass++) for (const v of L) { const c = v.c; if (!c || v.gone || v.x === undefined || (c.sc && c.mode === 'pit') || (pass === 1) !== !!c.mine) continue; const r = (c.mine ? 5.5 : 3.6) * px; g.beginPath(); g.arc(v.x * M.k + M.ox, v.z * M.k + M.oz, r, 0, TAU); g.fillStyle = this.hue(c); g.fill(); g.lineWidth = (c.mine ? 2 : 1.2) * px; g.strokeStyle = c.mine ? '#fff' : 'rgba(0,0,0,0.7)'; g.stroke(); }
   },
+
+  /* the lap's line through the samples a + j0 … a + j1, every second one counted from a (so a piece of it lies on the whole as drawn) */
+  trace(g, M, a, j0, j1) { const T = M.T, s = j0 - j0 % 2; g.beginPath(); for (let j = s; j <= j1; j += 2) { const i = (a + j) % T.N; g[j > s ? 'lineTo' : 'moveTo'](T.x[i] * M.k + M.ox, T.z[i] * M.k + M.oz); } g.stroke(); },
+  /* of the samples a … a + n along the lap, the ones within c ± w: [from, to] counted from a, or null */
+  span(N, a, n, c, w) { const d = ((c - w - a) % N + N) % N; if (d <= n) return [d, Math.min(n, d + 2 * w)]; const e = ((a - c + w) % N + N) % N; return e <= 2 * w ? [0, Math.min(n, 2 * w - e)] : null; },
 
   /* markup put in by changing what differs (Motherbase's UI.morph) */
   /* the series' name on top, now and then sliding away to a sponsor of the series and back (the user, 2026-12-08): every BRAND[0] s of the race's

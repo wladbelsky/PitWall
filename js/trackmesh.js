@@ -71,15 +71,19 @@ const TRACKMESH = {
     this.kout = [new Float32Array(T.N), new Float32Array(T.N)];   // where each side's kerb ends, its green strip with it: the painted run-off begins there
     const x = k.x.div(2 * L), f = fwidth(x), w = abs(fract(x).sub(0.5)).sub(0.25), st = mix(c(w.div(f.max(1e-4)).add(0.5), 0, 1), float(0.5), ss(0.35, 0.9, f)), mat = new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: 0.75 }), gr = texture(TEX.noise, positionWorld.xz.div(2.3));   // stripes 1.3 m long; far away they melt into one tone
     mat.colorNode = mix(mix(col3(look[0]), col3(look[1]), st), col3(0x2f6b3c), k.z).mul(gr.b.mul(0.22).add(gr.r.mul(0.2)).add(0.72)).mul(float(1).sub(k.y.mul(0.18)));
-    for (const q of T.kerbs) {
-      const position = [], normal = [], kerb = [], n = q.n, sg = q.side;
-      for (let j = 0; j <= n; j++) {   // rising outwards, tapering at both ends; a green strip behind the ones cars run over
+    // none under the pit lane's slab where it parts from the track and joins it (PITS.slab paints its verge striped there): a kerb under it showed
+    // through at a low angle, two stripes over each other (the user, 2026-12-12, seed 24425 from the helicopter)
+    const P = T.pit, under = (q, j) => q.side === P.side && (s => s > P.a0 - 1 && s < P.a1 + 1)(MAP.sAt(T, (q.i0 + j) % T.N));
+    for (const q of T.kerbs) for (let j0 = 0; j0 <= q.n;) {
+      while (j0 <= q.n && under(q, j0)) j0++; let j1 = j0; while (j1 < q.n && !under(q, j1 + 1)) j1++; if (j1 - j0 < 2) { j0 = j1 + 1; continue; }
+      const position = [], normal = [], kerb = [], n = q.n, sg = q.side, from = j0; j0 = j1 + 1;
+      for (let j = from; j <= j1; j++) {   // rising outwards, tapering at both ends; a green strip behind the ones cars run over
         const i = (q.i0 + j) % T.N, h = T.w[i] / 2, e = Math.min(j, n - j) * T.ds, t = smoothstep(0, 7, e), W = lerp(0.25, q.wide, t), green = (q.inner ? 0 : 1.5) * smoothstep(3, 12, e);
         const row = [[-0.05, 0.006, 0], [0.14, 0.04 * t, 0], [W * 0.75, 0.095 * t + 0.005, 0], [W, 0.07 * t, 0], [W + 0.02, 0.045 * t - 0.01, 1], [W + 0.04 + green, 0.02 * t - 0.03, 1], [W + 0.14 + green, -0.4, 1]];
         const ko = this.kout[sg > 0 ? 1 : 0]; ko[i] = Math.max(ko[i], W + 0.04 + green);
         if (sg < 0) row.reverse(); for (const [o, dy, z] of row) { this.at(T, i, sg * (h + o), dy, position); this.normal(T, i, normal); kerb.push((q.i0 + j) * T.ds, clamp(1 - o / 0.4, 0, 1), z); }
       }
-      const m = new THREE.Mesh(this.strip(n + 1, 7, { position, normal, kerb }), mat); m.receiveShadow = true; root.add(m);
+      const m = new THREE.Mesh(this.strip(j1 - from + 1, 7, { position, normal, kerb }), mat); m.receiveShadow = true; root.add(m);
     }
   },
   /* the asphalt run-off painted beyond the kerbs (the user, 2026-12-08: more kinds of it, in colours that go with the kerbs, now and then a sponsor's

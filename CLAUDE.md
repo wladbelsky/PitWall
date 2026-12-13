@@ -149,7 +149,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 | `js/main.js` | scene, cameras, time of day, the loop |
 | `models.html`, `js/show.js` | the showroom: every model on its own, built by the same code |
 | `tracks.html`, `js/sheet.js` | many circuits at once, flat, with their height profiles and numbers |
-| `docs/screens/`, `tools/readme-tracks.html` | the README's screenshots, shot again by `tools/preview.spec.js -g readme` (`DO='1-race|night'` some of them); the track generator's picture is that page |
+| `docs/screens/`, `tools/readme-tracks.html` | the README's screenshots, shot again by `tools/preview.spec.js -g readme` (`DO='1-race|night'` some of them), 1920 × 1080 on the high preset at full resolution (`q=high&res=1`: the user, 2026-12-13 — the first set looked lower); the track generator's picture is that page |
 | `favicon.svg`, `icons/` | the game's mark (the wipe's two corners, P and W of Titillium Web Black, SIL Open Font License, as outlines — no font is loaded; the user picked it from twelve after two hand-drawn sets looked badly drawn) and the app's icons drawn from it (`tools/preview.spec.js -g icons`) |
 | `manifest.webmanifest`, `sw.js` | installed as an app in a browser (`appInit` in js/main.js), never in Wallpaper Engine |
 

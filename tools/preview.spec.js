@@ -300,3 +300,28 @@ test('eight map', async ({ wp }) => {
   const sheet = await wp.run(async ([rows, real]) => { const load = u => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = u; }), im = await Promise.all(rows.map(load)), re = await Promise.all(real.map(load)), c = document.createElement('canvas'); c.width = im[0].width; c.height = im.reduce((a, i) => a + i.height, 0) + 3 * re[0].height + 8; const g = c.getContext('2d'); g.fillStyle = '#1b1f26'; g.fillRect(0, 0, c.width, c.height); let y = 0; for (const i of im) { g.drawImage(i, 0, y); y += i.height; } g.imageSmoothingEnabled = false; re.forEach((i, n) => g.drawImage(i, 4 + n * (3 * i.width + 8), y + 4, 3 * i.width, 3 * i.height)); return c.toDataURL('image/png'); }, [rows, real]);
   fs.writeFileSync(`review/eight-map-${process.env.DO || 'x'}.png`, Buffer.from(sheet.split(',')[1], 'base64'));
 });
+
+/* the README's screenshots (… -g readme; DO='race|night' takes some): docs/screens/, 1600 × 900, the HUD over the picture as a player sees it */
+test('readme', async ({ wp }) => {
+  test.setTimeout(1800000); fs.mkdirSync('docs/screens', { recursive: true }); await wp.page.setViewportSize({ width: 1600, height: 900 });
+  const want = k => !process.env.DO || process.env.DO.split('|').some(d => k.includes(d)), jpg = async k => { await wp.run(() => __t.render()); await wp.page.screenshot({ path: `docs/screens/${k}.jpg`, type: 'jpeg', quality: 86 }); };
+  /* a camera held in a car's own frame (x ahead, y up, z to its right): eye and aim; the car the one racing with another close behind it */
+  const chase = (eye, aim, fov) => wp.run(([eye, aim, fov]) => { const R = ACTION.R, P = RACE.order ? R.cars : R.cars; let c = null; for (const a of R.cars) if (a.mode === 'race' && R.cars.some(b => b !== a && b.mode === 'race' && Math.abs(RACE.apart(R.T, a.s, b.s) + 9) < 7 && Math.abs(a.o - b.o) < 3)) { c = a; break; } window.__pc = c || R.cars.find(a => a.mode === 'race');
+    const pc = placeCamera, V = new V3(), W = (v, p, o) => o.set(v.x + Math.cos(v.a) * p[0] - Math.sin(v.a) * p[2], v.y + p[1], v.z + Math.sin(v.a) * p[0] + Math.cos(v.a) * p[2]);
+    placeCamera = dt => { pc(dt); const v = CARS.list[__pc.i]; W(v, eye, camera.position); W(v, aim, V); camera.lookAt(V); camera.fov = fov; camera.near = 0.2; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); CARS.update(camera.position, innerHeight / (2 * Math.tan(fov / 2 * DEG))); LABELS.place && LABELS.place(); }; return __pc.no; }, [eye, aim, fov]);
+  const pair = async () => { for (let k = 0; k < 400 && !(await wp.run(() => { const R = ACTION.R, c = window.__pc; return R.cars.some(b => b !== c && b.mode === 'race' && Math.abs(RACE.apart(R.T, c.s, b.s) + 9) < 8); })); k++) await wp.sim(0.25); };
+  if (want('1-race')) { await wp.boot({ query: '?seed=5&mins=20&t=260&cam=tv&hud=1&labels=0&hour=14&weather=clear&fresh' }); await chase([-1, 3.4, 10], [-6, 0.3, 0], 50); await pair(); await wp.sim(2.5); await jpg('1-race'); }
+  if (want('2-weather')) { await wp.boot({ query: '?seed=9&mins=20&t=260&cam=tv&hud=1&labels=0&hour=15&weather=rain&wet=1&fresh' }); await chase([-1, 3, 9], [-6, 0.4, 0], 50); await pair(); await wp.sim(2.5); await jpg('2-weather'); }
+  if (want('6-night')) { await wp.boot({ query: '?seed=2&mins=20&t=300&cam=tv&hud=1&labels=0&hour=22.5&weather=clear&fresh' }); await chase([-9, 3.2, 6.5], [-3, 0.4, 0], 44); await pair(); await wp.sim(2.5); await jpg('6-night'); }
+  if (want('3-base') || want('4-paint')) {
+    await wp.boot({ query: '?hour=15&weather=fair' }); await wp.run(() => { const t = GAME.team; for (const k of Object.keys(HQ)) t.hq[k] = 3; t.build = null; t.money = 1250000; t.rep = 640; t.lic = 2; SAVE.use(localStorage); SAVE.write(GAME.state(), Date.now(), true); GAME.save = () => {}; }); await wp.boot({ query: '?hour=15&weather=fair' }); await wp.sim(6);
+    if (want('3-base')) await jpg('3-base');
+    if (want('4-paint')) { await wp.run(() => { document.querySelector('#paddock [data-act=tab][data-tab=cars]').click(); for (let j = 0; j < 4; j++) PADDOCK.idle(); PADDOCK.draw(); }); await wp.sim(6); await jpg('4-paint'); }
+  }
+  if (want('7-eight')) { await wp.boot({ query: '?seed=212&mins=20&t=420&cam=at&s=470&az=-60&el=24&d=150&hud=0&labels=0&hour=17&weather=fair&fresh' }); await wp.sim(1); await jpg('7-eight'); }
+  if (want('8-city')) { await wp.boot({ query: '?seed=12&biome=city&mins=20&t=300&cam=at&s=300&el=30&d=260&hud=0&labels=0&hour=19.5&weather=clear&fresh' }); await wp.sim(1); await jpg('8-city'); }
+  if (want('9-recovery')) { await wp.boot({ query: '?seed=2&mins=30&t=30&start=standing&rec=crane2&s=548&on=rec&cam=at&az=-40&el=20&d=48&hud=0&labels=0&hour=13&weather=fair&fresh' }); await wp.sim(1); await jpg('9-recovery'); }
+  if (want('10-wheel')) { await wp.boot({ query: '?seed=61&mins=20&t=300&on=wheel&cam=at&el=8&d=120&hud=0&labels=0&hour=20.6&weather=clear&fresh' }); await wp.sim(1); await jpg('10-wheel'); }
+  if (want('11-over')) { await wp.boot({ query: '?seed=61&mins=20&t=400&cam=over&hud=1&labels=1&hour=12&weather=fair&fresh' }); await wp.sim(2); await jpg('11-over'); }
+  if (want('5-tracks')) { await wp.page.setViewportSize({ width: 1560, height: 900 }); await wp.page.goto('/tools/readme-tracks.html'); await wp.page.waitForFunction(() => document.title === 'ready', null, { timeout: 120000 }); await wp.page.screenshot({ path: 'docs/screens/5-tracks.png', fullPage: true }); }
+});

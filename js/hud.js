@@ -42,8 +42,9 @@ const HUD = {
     swap: ['{n} and {m} swap places — {n} now {p}', 'Our cars change places: {n} ahead, {p}', '{n} gets by {m} for {p}. Clean racing, both of you', 'Easy, you two — {n} through on {m}, {p}. Bring both cars home'],
     box: ['{d}, box this lap — {why}', 'Box, box, {d} — {why}', '{d}, pit this lap for {why}', 'We want you in this lap, {d} — {why}'],
     /* at the flag, by the place against the start (the user, 2026-12-08): a win the loudest, a podium, places won, the place kept, places lost */
-    win: ['{d}, YOU WON IT! P1! Unbelievable — the whole garage is going mad!', 'WINNERS! We are the winners, {d}! What a drive, what a drive!', 'P1, {d}! P1! {from} to the top step — get in there!', 'YES! YES! {d}, you have won it! Massive job — thank you, thank you!', 'That is the win, {d}! Everybody on the pit wall is jumping — bring it home, champion!'],
-    podium: ['{p}, {d}! A podium — fantastic job!', 'Podium! {p}, {d}. Brilliant drive, well done!', 'That is a podium, {d}! {p} — the team is proud of you', '{d}, {p} — on the podium! Great work, enjoy that one', 'On the podium, {d}! {p} {from} — superb'],
+    /* where the start is said, only when it was further back (the user, 2026-12-13: "P2 from P2 — superb") */
+    win: ['{d}, YOU WON IT! P1! Unbelievable — the whole garage is going mad!', 'WINNERS! We are the winners, {d}! What a drive, what a drive!', 'P1, {d}! P1! {From} to the top step — get in there!', 'YES! YES! {d}, you have won it! Massive job — thank you, thank you!', 'That is the win, {d}! Everybody on the pit wall is jumping — bring it home, champion!'],
+    podium: ['{p}, {d}! A podium — fantastic job!', 'Podium! {p}, {d}. Brilliant drive, well done!', 'That is a podium, {d}! {p} — the team is proud of you', '{d}, {p} — on the podium! Great work, enjoy that one', 'On the podium, {d}! {p}{up} — superb'],
     gained: ['{p}, {d} — {k} up on the start. Good job', 'Good drive, {d}: {p}, {from}. Well done', 'Nice work, {d}. {p}, {k} better than we started', '{d}, {p}. {k} gained — solid race, thank you', 'Well driven, {d}! {p} at the flag, {k} up'],
     held: ['{p}, {d}. Where we started — a clean, solid race', 'That is {p}, {d}. We kept our place — good, tidy job', '{p} at the flag, {d}. No mistakes, we will take it', 'We hold {p}, {d}. Steady drive — thank you'],
     lost: ['{p}, {d}. Not our day — it happens. We go again next time', 'That is {p}, {d}. A tough one, but that is racing. Bring it in', '{d}, {p}. Not what we wanted, but the car is home. We will look at it together', '{p} at the flag. Head up, {d} — we will be back stronger', 'A hard race, {d}. {p} — these things happen. Thanks for bringing it home'],
@@ -59,7 +60,7 @@ const HUD = {
   /* one of a line's ways, not the one just said; {x} filled from v */
   line(key, v = {}) { const L = this.LINES[key], last = this.said.get(key); let k = Math.floor(Math.random() * L.length); if (L.length > 1 && k === last) k = (k + 1 + Math.floor(Math.random() * (L.length - 1))) % L.length; this.said.set(key, k); return L[k].replace(/\{(\w+)\}/g, (_, x) => v[x] === undefined ? '' : v[x]); },
   /* the pit wall at the flag: the place against where the car started (`c.i` is its place on the grid) */
-  flagged(c, d) { const p = c.pos, g = c.i + 1, k = Math.abs(g - p); return this.line(p === 1 ? 'win' : p <= 3 ? 'podium' : p < g ? 'gained' : p === g ? 'held' : 'lost', { d, p: 'P' + p, from: g === 1 ? 'from pole' : 'from P' + g, k: k + (k === 1 ? ' place' : ' places') }); },
+  flagged(c, d) { const p = c.pos, g = c.i + 1, k = Math.abs(g - p); return this.line(p === 1 ? 'win' : p <= 3 ? 'podium' : p < g ? 'gained' : p === g ? 'held' : 'lost', { d, p: 'P' + p, from: g === 1 ? 'from pole' : 'from P' + g, From: g === 1 ? 'From pole' : 'From P' + g, up: p < g ? ' from P' + g : '', k: k + (k === 1 ? ' place' : ' places') }); },
   name(c) { return this.who(c, true).split(' ')[0] + ' (#' + c.no + ')'; },   // a driver as the pit wall calls them: the first name, the car's number with it (the user)
 
   build() {

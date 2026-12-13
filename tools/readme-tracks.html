@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pit Wall — the track generator, for the README</title>
+<!-- docs/screens/5-tracks.png (tools/preview.spec.js -g readme): nine circuits, easy to hard, in the game's own look -->
+<style>
+  body { margin: 0; background: #0e1115; color: #e8ecef; font: 13px/1.35 Bahnschrift, 'Segoe UI', system-ui, sans-serif; width: 1560px; }
+  header { background: #161b21; border-top: 4px solid #e0322b; padding: 18px 22px; font-size: 27px; font-weight: 700; font-style: italic; letter-spacing: 3px; }
+  .row { display: grid; grid-template-columns: 150px repeat(3, 1fr); gap: 14px; padding: 18px 22px 0 22px; }
+  .lvl { border-left: 3px solid #e0322b; padding: 0 0 0 14px; display: flex; flex-direction: column; justify-content: center; }
+  .lvl b { font-size: 22px; font-style: italic; letter-spacing: 2px; } .lvl span { color: #b7c0c8; font-size: 12px; margin-top: 6px; }
+  .c { background: #1b2027; position: relative; height: 352px; }
+  .c canvas { display: block; width: 444px; height: 180px; } .c canvas.pr { height: 40px; }
+  .km { position: absolute; right: 12px; top: 12px; background: #eef1f3; color: #14161a; font-weight: 700; font-size: 12px; padding: 2px 8px; }
+  .nm { position: absolute; left: 14px; top: 186px; font-size: 17px; font-weight: 700; } .sub { position: absolute; left: 14px; top: 212px; color: #9aa6b1; font-size: 12px; }
+  .kv { position: absolute; left: 14px; right: 14px; top: 238px; display: grid; grid-template-columns: 1fr auto 1fr auto; column-gap: 18px; row-gap: 3px; font-size: 13px; }
+  .kv span { color: #9aa6b1; } .kv b { text-align: right; font-weight: 600; }
+  .pr { position: absolute; left: 0; right: 0; bottom: 0; }
+  footer { padding: 14px 22px 16px; color: #b7c0c8; font-size: 12px; } footer i { display: inline-block; vertical-align: middle; margin: 0 6px 0 0; }
+</style>
+</head>
+<body>
+<header>TRACK GENERATOR</header>
+<div id="rows"></div>
+<footer><i style="width:16px;height:4px;background:#e0322b"></i>start line &nbsp; &nbsp; <i style="width:7px;height:7px;border-radius:50%;background:#f1c232"></i>corners &nbsp; &nbsp; <i style="width:16px;height:4px;background:#14181d;outline:1px solid #e8ecef"></i>a figure of eight's bridge</footer>
+<script src="../js/noise.js"></script>
+<script src="../js/biomes.js"></script>
+<script src="../js/trackgen.js"></script>
+<script src="../js/mapgen.js"></script>
+<script src="../js/places.js"></script>
+<script src="../js/city.js"></script>
+<script src="../js/venue.js"></script>
+<script src="../js/brands.js"></script>
+<script src="../js/people.js"></script>
+<script src="../js/career.js"></script>
+<script>
+'use strict';
+/* three rows by the dials; the last of the hard ones a figure of eight (the seed rolls it) */
+const ROWS = [
+  ['EASY', 'Short, gentle, flowing', [[11, 'woods', 2.7], [24, 'coast', 3.05], [37, 'desert', 3.4]], 0.15, 0.15],
+  ['MEDIUM', 'Longer, hillier, more to brake for', [[52, 'med', 4.1], [63, 'autumn', 4.45], [78, 'north', 4.8]], 0.45, 0.5],
+  ['HARD', 'Long, steep, one corner after another', [[91, 'alpine', 6], [104, 'riviera', 6.45], [212]], 0.8, 0.85]];
+const W = 444, HM = 180, HP = 40;
+function card(p) {
+  const T = TRACKGEN.build(p); MAP.seat(T, p); const S = TRACKGEN.stats(T), el = document.createElement('div'), cv = document.createElement('canvas'), k = 2; el.className = 'c';
+  const lit = TRACKGEN.litName(TRACKGEN.lit(p)), lap = `${Math.floor(S.lap / 60)}:${String(Math.round(S.lap % 60)).padStart(2, '0')}`;
+  el.innerHTML = `<div class="km">${S.km.toFixed(2)} KM</div><div class="nm">${CAREER.name(p.seed, p.biome)}</div><div class="sub">${BIOMES[p.biome].name} · seed ${p.seed}${T.cross ? ' · a figure of eight' : ''}</div>`
+    + `<div class="kv"><span>Turns</span><b>${S.corners}</b><span>Slow ones</span><b>${S.slow}</b><span>Elevation</span><b>${S.drop.toFixed(0)} m</b><span>Lap</span><b>${lap}</b><span>Top speed</span><b>${S.vmax.toFixed(0)} km/h</b><span>Floodlights</span><b>${lit}</b></div>`;
+  cv.width = W * k; cv.height = HM * k; const g = cv.getContext('2d'); g.scale(k, k); g.lineJoin = g.lineCap = 'round';
+  const m = Math.min((W - 60) / (2 * T.hx), (HM - 30) / (2 * T.hz)), X = i => W / 2 + T.x[i] * m, Z = i => HM / 2 + 4 + T.z[i] * m, path = (a, b) => { g.beginPath(); for (let q = a; q <= b; q++) { const i = ((q % T.N) + T.N) % T.N; g.lineTo(X(i), Z(i)); } };
+  for (const [c, w] of [['#0b0d10', 6.5], ['#eef1f3', 2.6]]) { g.strokeStyle = c; g.lineWidth = w; path(0, T.N); g.closePath(); g.stroke(); }
+  const XC = T.cross; if (XC && XC.up !== undefined) { const n = Math.round((XC.half + 60) / T.ds); g.lineCap = 'butt'; for (const [c, w] of [['#0b0d10', 6.5], ['#eef1f3', 2.6]]) { g.strokeStyle = c; g.lineWidth = w; path(XC.up - n, XC.up + n); g.stroke(); } g.lineCap = 'round'; }
+  g.fillStyle = '#f1c232'; for (const c of T.corners) { g.beginPath(); g.arc(X(c.ia), Z(c.ia), 2.6, 0, Math.PI * 2); g.fill(); }
+  const nx = -T.tz[0], nz = T.tx[0]; g.strokeStyle = '#e0322b'; g.lineWidth = 3.5; g.lineCap = 'butt'; g.beginPath(); g.moveTo(X(0) - nx * 9, Z(0) - nz * 9); g.lineTo(X(0) + nx * 9, Z(0) + nz * 9); g.stroke();
+  const pr = document.createElement('canvas'); pr.className = 'pr'; pr.width = W * k; pr.height = HP * k; const h = pr.getContext('2d'); h.scale(k, k); let lo = 1e9, hi = -1e9; for (const y of T.y) { lo = Math.min(lo, y); hi = Math.max(hi, y); }
+  const py = y => HP - 3 - (y - lo) / 130 * (HP - 8); h.beginPath(); h.moveTo(0, HP); for (let i = 0; i <= T.N; i += 3) h.lineTo(i / T.N * W, py(T.y[i % T.N])); h.lineTo(W, HP); h.closePath(); h.fillStyle = 'rgba(224,50,43,0.32)'; h.fill();
+  h.beginPath(); for (let i = 0; i <= T.N; i += 3) h.lineTo(i / T.N * W, py(T.y[i % T.N])); h.strokeStyle = '#e0322b'; h.lineWidth = 1.4; h.stroke();
+  el.prepend(cv); el.append(pr); return el;
+}
+const R = document.getElementById('rows');
+for (const [lvl, say, list, elev, cx] of ROWS) {
+  const row = document.createElement('div'); row.className = 'row'; row.innerHTML = `<div class="lvl"><b>${lvl}</b><span>${say}</span></div>`; R.append(row);
+  for (const [seed, biome, len] of list) row.append(card(biome ? { seed, biome, len, elev, cx, vary: 0.5, eight: false } : TRACKGEN.roll(seed)));
+}
+document.title = 'ready';
+</script>
+</body>
+</html>

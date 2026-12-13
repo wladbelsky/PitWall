@@ -149,6 +149,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 | `js/main.js` | scene, cameras, time of day, the loop |
 | `models.html`, `js/show.js` | the showroom: every model on its own, built by the same code |
 | `tracks.html`, `js/sheet.js` | many circuits at once, flat, with their height profiles and numbers |
+| `docs/screens/`, `tools/readme-tracks.html` | the README's screenshots, shot again by `tools/preview.spec.js -g readme` (`DO='1-race|night'` some of them); the track generator's picture is that page |
 | `favicon.svg`, `icons/` | the game's mark (the wipe's two corners, P and W of Titillium Web Black, SIL Open Font License, as outlines — no font is loaded; the user picked it from twelve after two hand-drawn sets looked badly drawn) and the app's icons drawn from it (`tools/preview.spec.js -g icons`) |
 | `manifest.webmanifest`, `sw.js` | installed as an app in a browser (`appInit` in js/main.js), never in Wallpaper Engine |
 
@@ -438,7 +439,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=224`.
+  (WE's CEF caches aggressively). Current: `v=225`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

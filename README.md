@@ -22,6 +22,13 @@ Everything in it is made up: no real marques, circuits, teams, drivers or logos.
 
 ![The track generator: nine circuits, easy to hard](docs/screens/5-tracks.png)
 
+| | | |
+|---|---|---|
+| ![Night: floodlights, hot brake discs, lit numbers](docs/screens/6-night.jpg) | ![A figure of eight with its bridge](docs/screens/7-eight.jpg) | ![A city circuit at sunset](docs/screens/8-city.jpg) |
+| *Night races under floodlights: brake discs glow, the numbers are lit, the pit wall talks to your drivers.* | *Now and then the generator twists a circuit into a figure of eight, one road over the other.* | *City circuits: the streets meet a road round the track, towers behind it.* |
+| ![A crane lifting a car out over the barrier](docs/screens/9-recovery.jpg) | ![The big wheel in the fan zone, lit at night](docs/screens/10-wheel.jpg) | ![The whole track from above, the field as dots](docs/screens/11-over.jpg) |
+| *A car stopped off the track is fetched: a crane over the barrier or a truck through a gate.* | *A fan zone with a big wheel on about half the circuits, lit after dark.* | *The whole-track camera: every car on the map, yours always labelled.* |
+
 ## Install
 - **Wallpaper Engine**: copy this folder into `…/wallpaper_engine/projects/myprojects/` (or open `project.json` with the editor) and pick
   *Pit Wall* from *Installed*.

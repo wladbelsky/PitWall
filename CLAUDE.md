@@ -64,9 +64,6 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 7. **A figure of eight with a bridge** — to be tried: kept if it comes out well, and rare (5 % of circuits or fewer: few real ones are). What it asks: the generator now never lets the outline cross (`simplePoly`, `clearance`), and the land, the barriers, the labels' occluders and the race (two parts of the lap at one place) would all have to know of it. — **done** (below, "A figure of eight"; the labels' occluders left out: the bridge hides no label).
 8. **A review again**, its fixes, optimisation where it is needed; on the UHD 770, an hour or two into a long race, `perfFlags({ gputime: true })` against `({ gputime: true, marks: false })`, `perfReport(60)` each (item 5's marks); and what grew on the RTX 5080 (the user, 2026-12-10: Task Manager 14 % → 20 %; perfReport, high, 2560 × 1440, a night race, 28 cars: the card's time 1.16 ms a frame, p95 1.52, drawing 6.3 ms against 5.4, draw calls 231 against 205, triangles 3.96 M against 2.2 M on 2026-12-05) — count the triangles by what draws them. **Then a lighter low preset** (the user, 2026-12-10: is a mode with the optional things off worth it?): `perfFlags` switches by group — the small things' shadows (towers, cranes, marshals, boards, nets, gates, the campsites: only the cars, the stands and the buildings casting), the things by the track themselves, the crowd, the marks — `perfReport` with each on the UHD 770 in one sitting; what costs and is least seen goes into `CFG.low` (shadows first: they were a fifth of its frame; the bloom and the blur cost nothing there, a smaller picture little); a preset lower still only if 30 fps is not held after that. Not worth it (measured 2026-12-10, this PC): baking the generated textures into files — the noise and the leaves are ~0.1 s of a load whose track alone is 2.3 s, the boards' atlas decodes from a PNG as slowly as it is drawn, the liveries are a seed's; and a picture loaded from a file taints WebGPU on a page opened from `file://` in a browser.
 
-### To come out before the release (the release: when the user gives the Steam Workshop's address)
-- `?perf=` (the user, 2026-12-11: a telephone's browser has no console): `PERFUI` in js/main.js (`WARM` s after the page is up `perfReport` runs and its numbers stand on the screen, a tap closes them; `&gputime=1` the card's own time where WebGPU is), `#perfui` in style.css, its test in tests/boot.spec.js.
-
 ### Ideas for later (not now)
 - **Records and history** (the user, 2026-12-07: write it down, do not make it yet): each circuit's lap record, the career's numbers (wins, podiums, poles, laps led), favourite circuits — and racing a liked seed again.
 
@@ -439,7 +436,7 @@ Commits and pushes only when asked (the first commit was part of the approved pl
 
 ## Rules / conventions
 - **After changing any JS/CSS file, bump the cache-buster** `?v=N` on all `<script>`/`<link>` tags in `index.html`, `models.html` and `tracks.html`
-  (WE's CEF caches aggressively). Current: `v=225`.
+  (WE's CEF caches aggressively). Current: `v=226`.
 - Personal git identity in this repo (`wladbelsky`, set locally). Remote: `origin` (github.com/wladbelsky/PitWall); push only when asked. Commits go straight to `main`, no branches (the user's word).
 - Match the sibling projects' style: dense one-liners, short comments, `const` scratch vectors at module level.
 - **Generation uses its own `mulberry32`, never `Math.random`.** A new thing drawn from a stream goes into a stream of its own.

@@ -60,7 +60,7 @@ There is no keyboard and no scrolling: everything is a click (a panel too tall f
   often. **Engineers** — one for both cars, or one each. **The manager** — one, replaced by a better one from the market.
 - **Training** — pick the skill to raise. Everybody also learns a little in every race. The white mark on a skill's bar is how far that
   person can ever go.
-- **Cars** — seven models of our own, each with a character (pace, tyres, fuel, toughness), upgraded in engine, aero and chassis as far
+- **Cars** — eight models of our own, each with a character (pace, tyres, fuel, toughness), upgraded in engine, aero and chassis as far
   as the workshop and the wind tunnel allow. **Paint** — fifteen schemes, eight variants of each, three colours, gloss or matt; the
   sponsors' logos go on the car by themselves, the one that pays most on the doors.
 - **The series** — eighteen rival teams with names, colours, cars and a character that shows in how they race; a season of ten rounds

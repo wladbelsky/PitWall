@@ -708,7 +708,6 @@ const BOATS = {
         b.i = i;
       });
       im.frustumCulled = false;
-      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     }
     this.put = put;
     this.wakes(scene);

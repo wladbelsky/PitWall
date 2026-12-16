@@ -801,8 +801,6 @@ const TERRAIN = {
     const n = p.im ? p.im.instanceMatrix.count * 2 : 1500,
       im = new THREE.InstancedMesh(p.g, p.m, n);
     im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
-    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    im.instanceColor.setUsage(THREE.DynamicDrawUsage);
     if (p.im) {
       im.instanceMatrix.array.set(p.im.instanceMatrix.array);
       im.instanceColor.array.set(p.im.instanceColor.array);

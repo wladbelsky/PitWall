@@ -129,12 +129,9 @@ const CREW = {
       g.setAttribute('limb', new THREE.Float32BufferAttribute(lb, 2));
       const H = new THREE.InstancedBufferAttribute(new Float32Array(this.N * 3), 3),
         Wk = new THREE.InstancedBufferAttribute(new Float32Array(this.N * 4), 4);
-      H.setUsage(THREE.DynamicDrawUsage);
-      Wk.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('hue', H);
       g.setAttribute('walk', Wk);
       const im = new THREE.InstancedMesh(g, m, this.N);
-      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.castShadow = im.receiveShadow = true;
       im.frustumCulled = false;
       im.count = 0;

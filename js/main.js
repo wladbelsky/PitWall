@@ -152,6 +152,15 @@ function init() {
   sun.shadow.camera.far = 9000;
   sun.shadow.bias = SHADOW_BIAS;
   scene.add(sun, sun.target);
+  /* a shadow map's colour is never read here (only its depth; `shadowMap.transmitted` is off), yet three.js makes it four bytes a pixel, as much
+     again as the depth: one byte, a quarter (WebGPU has no pass without it here). 64 MB → 16 on the high preset */
+  const SN = THREE.ShadowNode.prototype,
+    target = SN.setupRenderTarget;
+  SN.setupRenderTarget = function (shadow, builder) {
+    const r = target.call(this, shadow, builder);
+    r.shadowMap.texture.format = THREE.RedFormat;
+    return r;
+  };
   csm = new THREE.CSMShadowNode(sun, { cascades: 3, maxFar: 4000, mode: 'practical', lightMargin: 900 });
   csm.fade = true;
   sun.shadow.shadowNode = CARSH.init(csm);
@@ -225,6 +234,7 @@ function init() {
     .then(settle)
     .catch(e => console.warn('shader warm-up', e))
     .then(() => {
+      TOWN.free();
       shadersReady = true;
       renderer.setAnimationLoop(frame);
     });
@@ -773,7 +783,11 @@ function paint() {
 /* The picture's resolution follows the frame rate. A frame is spent on pixels (measured: half the resolution halves it; the blur of
    the lens costs nothing to speak of), and the long lens beside the track fills them with layer on layer of trees and stands — on a
    telephone those shots ran slow (the user). So when frames run long the picture is drawn smaller and stretched, and grows back when
-   there is time to spare; a step back up that does not hold makes the next one wait longer. ?res=0.7 fixes it. */
+   there is time to spare; a step back up that does not hold makes the next one wait longer. ?res=0.7 fixes it.
+   Only when it is the card that is late (2026-12-16: an RTX 5080 at 1.5 ms a frame was drawn at 0.7 of its pixels, the frames late for the
+   screen's own uneven pace): how long the card takes to be done with a frame is looked at (`probe`), and while that is under `IDLE` of the
+   frame's time fewer pixels would win nothing — the picture stays whole, and one drawn smaller grows back. Where it cannot be told (WebGL) the
+   frames alone decide, as before. */
 const RES = {
   k: 1,
   base: 1,
@@ -787,6 +801,40 @@ const RES = {
   up: -1e9,
   hz: 60,
   auto: !QS.has('res'),
+  IDLE: 0.6,
+  SOON: 3,
+  EVERY: 4,
+  g: [],
+  w: [],
+  spare: false,
+  n: 0,
+  asked: false,
+  /* after a frame is handed over: every EVERY-th one, when the card has done it (its own time, its queue and the browser's part) */
+  probe() {
+    const d = this.auto && renderer.backend.device;
+    if (!d || this.asked || ++this.n % this.EVERY) return;
+    const t = performance.now(),
+      done = () => (this.asked = false);
+    this.asked = true;
+    d.queue.onSubmittedWorkDone().then(() => {
+      this.g.push(performance.now() - t);
+      done();
+    }, done);
+  },
+  /* what the card takes, against a frame `step` ms long: `idle` — most of the frame is left, fewer pixels would win nothing; `room` — it would be
+     even a step up. By the quick ones of the last second's looks: a busy processor only ever adds to a look, the card's own time is under them
+     all. `spare`: the page's own work (`w`, ms a frame) leaves as much — a late frame is then neither's fault (AUTOQ) */
+  look(step) {
+    const at = (a, q) => a.sort((x, y) => x - y)[Math.floor(a.length * q)],
+      most = step * this.IDLE,
+      t = this.g.length ? at(this.g, 0.2) : Infinity,
+      up = Math.min(1, this.k + 0.1) / this.k,
+      r = { idle: t < most, room: t * up * up < most };
+    this.spare = r.idle && this.w.length > 2 && at(this.w, 0.5) < most;
+    this.g = [];
+    this.w = [];
+    return r;
+  },
   init() {
     this.base = renderer.getPixelRatio();
     if (!this.auto) this.set(clamp(parseFloat(QS.get('res')) || 1, 0.3, 1));
@@ -816,13 +864,14 @@ const RES = {
     if (this.k === 1 && best > 40 && best < 58) this.hz = lerp(this.hz, best, 0.3);
     else if (best >= 58) this.hz = 60;
     const want = Math.min(this.hz, fpsLimit > 0 ? fpsLimit : 60),
-      fps = 1 / med;
-    if (fps < want * 0.8 && this.k > this.min) {
+      fps = 1 / med,
+      { idle, room } = this.look(1000 / want);
+    if (fps < want * 0.8 && this.k > this.min && !idle) {
       if (this.age - this.up < 5) this.wait = Math.min(120, this.wait * 2);
       this.set(Math.max(this.min, this.k - (fps < want * 0.55 ? 0.2 : 0.1)));
       this.calm = 0;
-    } else if (fps > want * 0.93 && this.k < 1) {
-      if (++this.calm >= this.wait) {
+    } else if ((fps > want * 0.93 || room) && this.k < 1) {
+      if (++this.calm >= (room ? this.SOON : this.wait)) {
         this.set(Math.min(1, this.k + 0.1));
         this.up = this.age;
         this.calm = 0;
@@ -835,10 +884,12 @@ const RES = {
    looked at, `WARM` s on — the page hidden, paused or a frame over `STALL` s (the raw time, before the loop clamps it) start them again. Slow: over
    `LATE` of the frames longer than 1.5 of the frame limit's step (not the display's: vsync makes 2 and 3 of a 144 Hz screen's at a limit of
    60, and a median sat on them; nor RES's rate, which follows a slow card down), or RES at 0.8 or less all that time → the low preset, kept for
-   that card in pw.autoq, and the page starts again. On time: the full picture kept for it, not measured again. Not under the tests but ?autoq. */
+   that card in pw.autoq, and the page starts again — unless for most of that time both the card and the page had time to spare (RES.spare,
+   2026-12-16: the screen's own uneven pace is not a slow card). On time: the full picture kept for it, not measured again. Not under the tests but ?autoq. */
 const AUTOQ = {
   d: [],
   k: [],
+  s: [],
   age: 0,
   WARM: 5,
   WIN: 20,
@@ -861,7 +912,7 @@ const AUTOQ = {
   },
   reset() {
     this.age = 0;
-    this.d.length = this.k.length = 0;
+    this.d.length = this.k.length = this.s.length = 0;
   },
   tick(dt) {
     if (this.done || !this.on()) return;
@@ -873,10 +924,12 @@ const AUTOQ = {
     if (this.age < this.WARM) return;
     this.d.push(dt);
     this.k.push(RES.k);
+    this.s.push(RES.spare);
     if (this.age < this.WARM + this.WIN) return;
     const step = 1 / (fpsLimit > 0 ? fpsLimit : 60),
       late = this.d.filter(x => x > step * 1.5).length / this.d.length,
-      slow = late > this.LATE || (RES.auto && Math.max(...this.k) <= 0.8);
+      spare = this.s.filter(x => x).length > this.s.length / 2,
+      slow = !spare && (late > this.LATE || (RES.auto && Math.max(...this.k) <= 0.8));
     this.done = true;
     const rec = { gpu: CFG.gpu, q: slow ? 'low' : 'high', late: +late.toFixed(3), res: RES.k };
     console.log('auto quality: ' + JSON.stringify(rec));
@@ -1023,6 +1076,8 @@ function frame(ms) {
   AUTOQ.tick(raw);
   placeCamera(el);
   paint();
+  RES.probe();
+  if (RES.auto) RES.w.push(performance.now() - t0);
   if (PERF.recs.length) PERF.sample(ms, t1 - t0, performance.now() - t1);
   GPU.read(ms);
 }

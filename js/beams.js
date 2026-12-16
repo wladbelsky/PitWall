@@ -49,9 +49,7 @@ const BEAMS = {
       ['beam', 4],
       ['high', 1],
     ]) {
-      const a = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s);
-      a.setUsage(THREE.DynamicDrawUsage);
-      g.setAttribute(k, a);
+      g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(n * s), s));
     }
     g.instanceCount = n;
     const B = attribute('beam', 'vec4'),

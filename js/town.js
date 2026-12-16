@@ -2,7 +2,10 @@
 /* ===== Water and houses =====
    WATER: the lakes and the sea of js/places.js — depth per vertex, ripples, the sky mirrored at a slant.
    TOWN: every house and tower (MAP.houses, blocks), merged by 600 m squares; walls and roofs know their own metres, so the shader
-   puts in windows, doors, shops, tiles, by the kind of face (FACE). Houses by the track also get balconies, awnings, thicker eaves. */
+   puts in windows, doors, shops, tiles, by the kind of face (FACE). Houses by the track also get balconies, awnings, thicker eaves.
+   What a city weighs (2026-12-16: 724 MB of houses on the card and as much again in memory, 624 of them balconies and awnings): a face is
+   its corners once and indices, its normal in bytes, its colour in 16 bits, all in one set of buffers (`solid`); a balcony and an awning are one model each, drawn as
+   instances of 44 bytes (`TRIM`, `trim`); and once the card has them all the page lets its own copy go (`free`). */
 const WATER = {
   build(scene) {
     const list = MAP.lakes.map(L => this.lake(L));
@@ -165,9 +168,11 @@ const TOWN = {
       fine = this.material(true),
       mat = this.material(false);
     this.tops = [];
+    this.cells = [];
+    this.own = [];
     const open = (x, z, S = 600, e = '') => {
       const k = Math.floor(x / S) + ',' + Math.floor(z / S) + e;
-      if (!cells.has(k)) cells.set(k, { e, pos: [], nor: [], col: [], win: [] });
+      if (!cells.has(k)) cells.set(k, { e, pos: [], nor: [], col: [], win: [], idx: [], bal: [], awn: [] });
       return cells.get(k);
     };
     const each = (H, f) => {
@@ -288,25 +293,87 @@ const TOWN = {
     };
     each(MAP.blocks, tower(false));
     each(MAP.farBlocks, tower(true));
-    for (const b of cells.values()) {
-      const g = new THREE.BufferGeometry();
-      for (const [n, v, m] of [
-        ['position', b.pos, 3],
-        ['normal', b.nor, 3],
-        ['color', b.col, 3],
-        ['win', b.win, 4],
-      ])
-        g.setAttribute(n, new THREE.Float32BufferAttribute(v, m));
-      g.computeBoundingSphere();
+    const add = (g, near, far) => {
       const mk = t => {
-          const m = new THREE.Mesh(g, t);
-          m.castShadow = m.receiveShadow = true;
-          scene.add(m);
-          return m;
-        },
-        s = g.boundingSphere;
-      this.cells.push({ c: s.center, r: s.radius, near: mk(fine), far: b.e ? null : mk(mat) });
+        const m = new THREE.Mesh(g, t);
+        m.castShadow = m.receiveShadow = true;
+        scene.add(m);
+        return m;
+      };
+      this.own.push(g);
+      this.cells.push({
+        c: g.boundingSphere.center,
+        r: g.boundingSphere.radius,
+        near: mk(near),
+        far: far ? mk(far) : null,
+      });
+    };
+    const all = [...cells.values()],
+      S = all.filter(b => b.idx.length);
+    this.solid(S).forEach((g, i) => add(g, fine, S[i].e ? null : mat));
+    for (const b of all) for (const k of ['bal', 'awn']) if (b[k].length) add(this.trim(k, b[k]), this.trimMat());
+  },
+  /* the squares' faces as the card takes them: one set of buffers for all, each square a run of its indices — a buffer costs the card 64 KB
+     however small it is (measured: 4000 of 256 bytes, 245 MB), and a set a square were two thousand of them */
+  solid(list) {
+    let n = 0,
+      m = 0;
+    for (const b of list) {
+      n += b.pos.length / 3;
+      m += b.idx.length;
     }
+    const pos = new Float32Array(n * 3),
+      win = new Float32Array(n * 4),
+      nor = new Int8Array(n * 4),
+      col = new Uint16Array(n * 4),
+      idx = new Uint32Array(m),
+      A = {
+        position: new THREE.BufferAttribute(pos, 3),
+        normal: new THREE.BufferAttribute(nor, 4, true),
+        color: new THREE.BufferAttribute(col, 4, true),
+        win: new THREE.BufferAttribute(win, 4),
+      },
+      index = new THREE.BufferAttribute(idx, 1),
+      p = new V3();
+    let v = 0,
+      f = 0;
+    return list.map(b => {
+      const k = b.pos.length / 3,
+        g = new THREE.BufferGeometry(),
+        box = new THREE.Box3();
+      pos.set(b.pos, v * 3);
+      win.set(b.win, v * 4);
+      for (let i = 0; i < k; i++)
+        for (let j = 0; j < 3; j++) {
+          nor[(v + i) * 4 + j] = Math.round(b.nor[i * 3 + j] * 127);
+          col[(v + i) * 4 + j] = Math.round(clamp(b.col[i * 3 + j], 0, 1) * 65535);
+        }
+      for (let i = 0; i < b.idx.length; i++) idx[f + i] = v + b.idx[i];
+      for (const n in A) g.setAttribute(n, A[n]);
+      g.setIndex(index);
+      g.setDrawRange(f, b.idx.length);
+      for (let i = 0; i < k; i++) box.expandByPoint(p.fromArray(b.pos, i * 3));
+      const c = box.getCenter(new V3());
+      let r = 0;
+      for (let i = 0; i < k; i++) r = Math.max(r, p.fromArray(b.pos, i * 3).distanceToSquared(c));
+      g.boundingSphere = new THREE.Sphere(c, Math.sqrt(r));
+      v += k;
+      f += b.idx.length;
+      return g;
+    });
+  },
+  own: [],
+  /* the page's copy of the houses let go once the card has it (they never change): as large as the card's. Called after the warm-up has drawn
+     everything; what it has not drawn (a shader that failed) keeps its own */
+  free() {
+    const K = renderer.backend;
+    for (const g of this.own)
+      for (const q of [...Object.values(g.attributes), g.index]) {
+        const a = q.isInterleavedBufferAttribute ? q.data : q,
+          d = K.has(a) && K.get(a);
+        if (d && (d.buffer || d.bufferGPU)) a.array = new a.array.constructor(0);
+      }
+    this.own = [];
   },
   cells: [],
   /* k: pixels a metre takes 1 m away. Far squares have the plain shader and no balconies */
@@ -378,102 +445,197 @@ const TOWN = {
     const vx = ny * uz - nz * uy,
       vy = nz * ux - nx * uz,
       vz = nx * uy - ny * ux;
-    for (let i = 1; i < N - 1; i++)
-      for (let t = 0; t < 3; t++) {
-        const j = t ? i + t - 1 : 0,
-          e = j * 3,
-          x = Q[e] - Q[0],
-          y = Q[e + 1] - Q[1],
-          z = Q[e + 2] - Q[2];
-        b.pos.push(Q[e], Q[e + 1], Q[e + 2]);
-        b.nor.push(nx, ny, nz);
-        b.col.push(col[0], col[1], col[2]);
-        b.win.push(
-          (x * ux + y * uy + z * uz) * k + o,
-          wall ? P[j][1] : tile ? -50 - Math.abs(x * vx + y * vy + z * vz) : -50,
-          O.k,
-          kind
-        );
-      }
+    const v0 = b.pos.length / 3;
+    for (let j = 0; j < N; j++) {
+      const e = j * 3,
+        x = Q[e] - Q[0],
+        y = Q[e + 1] - Q[1],
+        z = Q[e + 2] - Q[2];
+      b.pos.push(Q[e], Q[e + 1], Q[e + 2]);
+      b.nor.push(nx, ny, nz);
+      b.col.push(col[0], col[1], col[2]);
+      b.win.push(
+        (x * ux + y * uy + z * uz) * k + o,
+        wall ? P[j][1] : tile ? -50 - Math.abs(x * vx + y * vy + z * vz) : -50,
+        O.k,
+        kind
+      );
+    }
+    for (let i = 1; i < N - 1; i++) b.idx.push(v0, v0 + i, v0 + i + 1);
   },
   q: new Float64Array(96),
-  /* what a front by the track has more: balconies, awnings over the shops */
+  /* what a front by the track has more: balconies, awnings over the shops — each a place for a model of TRIM */
   front(O, w, d, h) {
     const c = this.bay(O),
       G = 3.9,
       own2 = ((Math.floor(O.k * 997 + 0.5) / 997) * 91.3) % 1,
       fl = Math.max(1, Math.round((h - 0.35 - G) / (own2 * 0.55 + 2.68))),
       H = (h - 0.35 - G) / fl,
-      kind = O.kind,
       r = (O.k * 57.3) % 1,
-      C = new THREE.Color(),
-      cloth = C.setHex(AWN[Math.floor((O.k * 211) % AWN.length)]).toArray(),
-      iron = r < 0.5 ? [0.05, 0.055, 0.06] : [0.62, 0.6, 0.55];
+      cloth = new THREE.Color().setHex(AWN[Math.floor((O.k * 211) % AWN.length)]).toArray(),
+      wall = O.wall.map(x => x * 0.92);
     if (H < 1.9) return;
-    const own = O.b;
-    O.b = O.more();
-    for (const [L, D, f] of [
-      [w, d, (u, v) => [u, v]],
-      [w, d, (u, v) => [-u, -v]],
-      [d, w, (u, v) => [v, -u]],
-      [d, w, (u, v) => [-v, u]],
+    const b = O.more();
+    for (const [L, D, p, q] of [
+      [w, d, 1, 0],
+      [w, d, -1, 0],
+      [d, w, 0, -1],
+      [d, w, 0, 1],
     ]) {
-      // the four walls; v goes outwards
+      // the four walls: (p, q) the way along each in the house's frame, (-q, p) outwards
       const n = Math.max(1, Math.round(L / c)),
         B = L / n,
-        q = (u, y, v) => {
-          const a = f(u, D / 2 + v);
-          return [a[0], y, a[1]];
-        };
+        a = Math.atan2(O.s * p + O.c * q, O.c * p - O.s * q);
       for (let i = 0; i < n; i++) {
         const u = -L / 2 + (i + 0.5) * B,
-          e = B * 0.44;
-        if (r < 0.75 && (i * 7 + Math.floor(O.k * 90)) % 3 < 2) {
-          O.kind = FACE.cloth;
-          this.face(
-            O,
-            [q(u - e, 2.75, 1.3), q(u + e, 2.75, 1.3), q(u + e, 3.35, 0.02), q(u - e, 3.35, 0.02)],
-            cloth,
-            true
-          );
-          this.face(O, [q(u - e, 2.5, 1.3), q(u + e, 2.5, 1.3), q(u + e, 2.75, 1.3), q(u - e, 2.75, 1.3)], cloth, true);
-        }
+          at = O.at(u * p - (D / 2) * q, u * q + (D / 2) * p),
+          put = (list, y, col, iron) => list.push(at[0], O.y + y, at[1], a, O.k, B * 0.44, y, iron, ...col);
+        if (r < 0.75 && (i * 7 + Math.floor(O.k * 90)) % 3 < 2) put(b.awn, 0, cloth, 0);
         if (r > 0.22)
           for (let j = 0; j < fl; j++) {
             if (r < 0.6 ? (i + j) % 2 : i % 2 === 0 && n > 2) continue;
-            const y = G + j * H + 0.12,
-              t = 0.95,
-              m = O.wall.map(x => x * 0.92);
-            O.kind = kind;
-            this.face(O, [q(u - e, y, t), q(u + e, y, t), q(u + e, y, 0), q(u - e, y, 0)], m);
-            this.face(
-              O,
-              [q(u + e, y - 0.16, t), q(u - e, y - 0.16, t), q(u - e, y - 0.16, 0), q(u + e, y - 0.16, 0)],
-              m.map(x => x * 0.7)
-            );
-            this.face(O, [q(u - e, y - 0.16, t), q(u + e, y - 0.16, t), q(u + e, y, t), q(u - e, y, t)], m);
-            for (const s of [-1, 1])
-              this.face(
-                O,
-                [q(u + s * e, y - 0.16, t), q(u + s * e, y - 0.16, 0), q(u + s * e, y, 0), q(u + s * e, y, t)],
-                m
-              );
-            O.kind = FACE.rail;
-            const g = y + 0.95;
-            this.face(O, [q(u - e, y, t), q(u + e, y, t), q(u + e, g, t), q(u - e, g, t)], iron, true);
-            for (const s of [-1, 1])
-              this.face(
-                O,
-                [q(u + s * e, y, 0), q(u + s * e, y, t), q(u + s * e, g, t), q(u + s * e, g, 0)],
-                iron,
-                true
-              );
+            put(b.bal, G + j * H + 0.12, wall, r < 0.5 ? 0 : 1);
           }
       }
     }
-    O.kind = kind;
-    O.b = own;
   },
+  /* ---- the models: corners (u half-widths along the wall, y, v outwards), what is drawn on them (`bit`: the metres along as u's share and v's,
+     the height, the part: 0 the slab, 1 its underside, 2 a railing, 3 cloth) ---- */
+  TRIM: (() => {
+    const A = [-1, 1],
+      t = 0.95,
+      rail = (P, u, v) => [P, 2, u, v];
+    return {
+      bal: [
+        [
+          [
+            [-1, 0, t],
+            [1, 0, t],
+            [1, 0, 0],
+            [-1, 0, 0],
+          ],
+          0,
+        ],
+        [
+          [
+            [1, -0.16, t],
+            [-1, -0.16, t],
+            [-1, -0.16, 0],
+            [1, -0.16, 0],
+          ],
+          1,
+        ],
+        [
+          [
+            [-1, -0.16, t],
+            [1, -0.16, t],
+            [1, 0, t],
+            [-1, 0, t],
+          ],
+          0,
+        ],
+        ...A.map(s => [
+          [
+            [s, -0.16, t],
+            [s, -0.16, 0],
+            [s, 0, 0],
+            [s, 0, t],
+          ],
+          0,
+        ]),
+        rail(
+          [
+            [-1, 0, t],
+            [1, 0, t],
+            [1, 0.95, t],
+            [-1, 0.95, t],
+          ],
+          1,
+          0
+        ),
+        ...A.map(s =>
+          rail(
+            [
+              [s, 0, 0],
+              [s, 0, t],
+              [s, 0.95, t],
+              [s, 0.95, 0],
+            ],
+            0,
+            1
+          )
+        ),
+      ],
+      awn: [
+        [
+          [
+            [-1, 2.75, 1.3],
+            [1, 2.75, 1.3],
+            [1, 3.35, 0.02],
+            [-1, 3.35, 0.02],
+          ],
+          3,
+          1,
+          0,
+        ],
+        [
+          [
+            [-1, 2.5, 1.3],
+            [1, 2.5, 1.3],
+            [1, 2.75, 1.3],
+            [-1, 2.75, 1.3],
+          ],
+          3,
+          1,
+          0,
+        ],
+      ],
+    };
+  })(),
+  trimGeo(k) {
+    const pos = [],
+      nor = [],
+      bit = [],
+      idx = [],
+      a = new V3(),
+      b = new V3();
+    for (const [P, part, u, v] of this.TRIM[k]) {
+      const i = pos.length / 3;
+      a.set(...P[1]).sub(b.set(...P[0]));
+      a.cross(b.set(...P[2]).sub(new V3(...P[0]))).normalize();
+      for (const p of P) {
+        pos.push(...p);
+        nor.push(a.x, a.y, a.z);
+        bit.push(u ? p[0] + 1 : 0, v ? p[2] : 0, p[1], part);
+      }
+      idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    }
+    return {
+      position: new THREE.Float32BufferAttribute(pos, 3),
+      normal: new THREE.Float32BufferAttribute(nor, 3),
+      bit: new THREE.Float32BufferAttribute(bit, 4),
+      index: new THREE.BufferAttribute(new Uint16Array(idx), 1),
+    };
+  },
+  /* a square's balconies or awnings: eleven numbers each (`front`) → the model with three instanced attributes out of one buffer */
+  trim(k, L) {
+    const M = this.made[k] || (this.made[k] = this.trimGeo(k)),
+      g = new THREE.InstancedBufferGeometry(),
+      D = new THREE.InstancedInterleavedBuffer(new Float32Array(L), 11),
+      box = new THREE.Box3(),
+      p = new V3();
+    for (let i = 0; i < L.length; i += 11) box.expandByPoint(p.fromArray(L, i));
+    for (const a of ['position', 'normal', 'bit']) g.setAttribute(a, M[a]);
+    g.setIndex(M.index);
+    g.setAttribute('at', new THREE.InterleavedBufferAttribute(D, 4, 0));
+    g.setAttribute('how', new THREE.InterleavedBufferAttribute(D, 4, 4));
+    g.setAttribute('tone', new THREE.InterleavedBufferAttribute(D, 3, 8));
+    g.instanceCount = D.count;
+    g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    g.boundingSphere.radius += 4;
+    return g;
+  },
+  made: {},
   /* the edge of a roof that hangs over: a board along the eaves */
   board(O, a, b, e, f, y, all) {
     if (!O.rich) return;
@@ -967,6 +1129,83 @@ const TOWN = {
       ],
     ])
       this.face(O, P, col);
+  },
+  /* the balconies' and awnings' material: the model turned to its wall and drawn out to its width, then the houses' colours for these parts
+     (`material`: the slab, the railing's bars, the striped cloth) and nothing of their windows */
+  trimMat() {
+    if (this.tm) return this.tm;
+    const {
+        attribute,
+        Fn,
+        vec2,
+        vec3,
+        float,
+        mix,
+        floor,
+        fract,
+        abs,
+        step,
+        smoothstep: ss,
+        fwidth,
+        clamp: cl,
+        texture,
+        positionWorld,
+        positionGeometry,
+        normalGeometry,
+        normalLocal,
+      } = THREE.TSL,
+      E = (d, f) => cl(d.div(f).add(0.5), 0, 1),
+      m = (this.tm = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide })),
+      P = attribute('at', 'vec4'),
+      Q = attribute('how', 'vec4'),
+      tone = attribute('tone', 'vec3'),
+      bit = attribute('bit', 'vec4');
+    m.positionNode = Fn(() => {
+      const c = P.w.cos(),
+        s = P.w.sin(),
+        turn = v => vec3(c.mul(v.x).sub(s.mul(v.z)), v.y, s.mul(v.x).add(c.mul(v.z)));
+      normalLocal.assign(turn(normalGeometry));
+      return P.xyz.add(turn(positionGeometry.mul(vec3(Q.y, 1, 1))));
+    })();
+    const X = bit.x.mul(Q.y).add(bit.y),
+      Y = Q.z.add(bit.z),
+      k = floor(Q.x.mul(997).add(0.5)).div(997),
+      part = floor(bit.w.add(0.5)),
+      under = step(0.5, part).mul(step(part, 1.5)),
+      rail = step(1.5, part).mul(step(part, 2.5)),
+      cloth = step(2.5, part),
+      own2 = MAP.city ? fract(k.mul(91.3)) : float(0.4),
+      iron = mix(vec3(0.05, 0.055, 0.06), vec3(0.62, 0.6, 0.55), step(0.5, Q.w));
+    m.colorNode = Fn(() => {
+      const fx = fwidth(X).max(1e-4),
+        fy = fwidth(Y).max(1e-4),
+        slab = texture(TEX.noise, positionWorld.xz.div(7)).r,
+        weave = texture(TEX.noise, vec2(X, Y).div(8).add(k.mul(7))).r,
+        c = tone
+          .mul(mix(float(1), float(0.7), under))
+          .mul(mix(slab, weave, cloth).mul(0.22).add(0.88))
+          .toVar(),
+        bar = mix(
+          E(
+            abs(fract(X.div(0.14)).sub(0.5))
+              .mul(0.14)
+              .sub(0.035),
+            fx
+          ),
+          float(0.5),
+          ss(0.03, 0.1, fx)
+        ).mul(E(float(0.95 - 0.08).sub(bit.z), fy));
+      c.assign(mix(c, mix(iron, vec3(0.13, 0.12, 0.11), bar.mul(0.8)), rail));
+      c.assign(
+        mix(
+          c,
+          vec3(0.7, 0.68, 0.62),
+          cloth.mul(mix(step(0.5, fract(X.div(0.62))), float(0.5), ss(0.2, 0.6, fx))).mul(step(0.35, own2))
+        )
+      );
+      return c.mul(mix(float(1), float(0.78), U.wet));
+    })();
+    return m;
   },
   material(fine) {
     const {

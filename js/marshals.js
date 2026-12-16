@@ -295,7 +295,6 @@ const MARSH = {
       Wv = A('wave'),
       Hd = A('head'),
       Sk = A('skin');
-    Wv.setUsage(THREE.DynamicDrawUsage);
     const im = new THREE.InstancedMesh(g, this.mat(), n),
       M = new THREE.Matrix4(),
       q = new THREE.Quaternion(),
@@ -326,7 +325,6 @@ const MARSH = {
       n = Math.max(1, posts.length),
       g = new THREE.PlaneGeometry(0.84, 0.84),
       L = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
-    L.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('lit', L);
     const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }),
       lit = attribute('lit', 'vec4'),

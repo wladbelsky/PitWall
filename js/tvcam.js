@@ -53,7 +53,6 @@ const TVCAM = {
       im.castShadow = !CFG.low;
       im.receiveShadow = true;
       im.frustumCulled = false;
-      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       g.add(im);
       return im;
     };

@@ -59,6 +59,10 @@ const LIVERY = {
   css: LOGO.css,
   lum: h => ((h >> 16) * 0.3 + ((h >> 8) & 255) * 0.59 + (h & 255) * 0.11) / 255,
   ctx: null,
+  /* the picture's side on the card: LIV.S, half of it for a field on the low preset (2026-12-16: 5 MB a car, 144 MB for 26 — more than half of
+     all its textures); the team's own two at the base, seen close while they are painted, keep the whole */
+  S: LIV.S,
+  size: n => (CFG.low && n > 4 ? LIV.S / 2 : LIV.S),
   draw(L) {
     const at = Object.assign(
       { hood: 1.45, nose: 0.5, tail: 0.62, side: [-0.64, 0.66, 0.13] },
@@ -688,7 +692,12 @@ const LIVERY = {
       g.fillStyle = c;
       g.fillRect(i * 256, 816 - 12, 256, 12);
     });
-    return g.getImageData(0, 0, LIV.S, LIV.S).data;
+    if (this.S === LIV.S) return g.getImageData(0, 0, LIV.S, LIV.S).data;
+    const h =
+      this.half || (this.half = document.createElement('canvas').getContext('2d', { willReadFrequently: true }));
+    h.canvas.width = h.canvas.height = this.S;
+    h.drawImage(g.canvas, 0, 0, this.S, this.S);
+    return h.getImageData(0, 0, this.S, this.S).data;
   },
   /* the number plate, the same for the whole series: its name above, its partners below; the numbers are drawn in lines of our own, so they look the same everywhere */
   /* the 1 a slanted flag and a foot (the user, 2026-12-13: a flag across the top, it read as a 7) */
@@ -828,7 +837,7 @@ const LIVERY = {
   },
   /* the same field painted again (the player changed the team's paint): the picture's pixels replaced, the texture kept */
   remake(list) {
-    const S = LIV.S,
+    const S = this.S,
       d = new Uint8Array(S * S * 4 * list.length),
       t = this.tex;
     list.forEach((L, i) => {
@@ -845,6 +854,7 @@ const LIVERY = {
   },
   /* the liveries of a field: their paint, their number plates */
   make(list) {
+    this.S = this.size(list.length);
     this.nums = this.array(
       256,
       list,
@@ -856,7 +866,7 @@ const LIVERY = {
       this.nums
     );
     return (this.tex = this.array(
-      LIV.S,
+      this.S,
       list,
       L => {
         const q = this.draw(L);

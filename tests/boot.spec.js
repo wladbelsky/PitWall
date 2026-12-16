@@ -196,6 +196,78 @@ test('slow frames bring the resolution down, fast ones bring it back', async ({ 
   expect(r.w2).toBe(r.w0);
 });
 
+/* but only when it is the card that is late (2026-12-16: an RTX 5080 with nothing to do was given 0.7 of its pixels, for the screen's uneven pace);
+   nor is such a card given the low preset for it */
+test('late frames with the card idle leave the picture whole, and bring a smaller one back', async ({ wp }) => {
+  await wp.boot({ query: '?seed=5&len=3&hour=14&cam=tv&q=low' });
+  const r = await wp.run(() => {
+    fpsLimit = 60;
+    let n = 0;
+    const run = (dt, s, card, page) => {
+      for (let t = 0; t < s; t += dt) {
+        RES.g.push(card + (++n % 3 ? 14 : 0)); // the processor busy: most looks come late, the quick ones tell
+        RES.w.push(page);
+        RES.tick(dt);
+      }
+      return RES.k;
+    };
+    const idle = run(1 / 40, 15, 4, 5),
+      spare = RES.spare,
+      busy = run(1 / 40, 15, 24, 5),
+      none = RES.spare,
+      back = run(1 / 40, 40, 4.8, 5), // the way to the card and back, 4–5 ms, does not shrink with the picture
+      slowPage = run(1 / 40, 5, 2, 22);
+    return { idle, spare, busy, none, back, slowPage, page: RES.spare };
+  });
+  expect(r).toMatchObject({ idle: 1, spare: true, none: false, back: 1, slowPage: 1, page: false });
+  expect(r.busy).toBeLessThan(0.8);
+});
+
+/* what is sent to the card (2026-12-16): three.js sends a buffer marked DynamicDrawUsage again in every pass whether it changed or not — 6.8 MB
+   and 3.6 ms of every frame —, so nothing is marked so; the marks of two steps of one frame both get there; the houses' own copy is let go once
+   the card has them, and they are still drawn */
+test('only what changed is sent to the card, and the houses are kept once', async ({ wp }) => {
+  await wp.boot({ query: '?seed=4&biome=city&len=3&hour=14&cam=tv&q=low' });
+  const r = await wp.run(() => {
+    const A = new Set(),
+      H = new Set();
+    scene.traverse(o => {
+      if (!o.geometry) return;
+      for (const k in o.geometry.attributes) A.add(o.geometry.attributes[k]);
+      if (o.instanceMatrix) A.add(o.instanceMatrix);
+      if (o.instanceColor) A.add(o.instanceColor);
+    });
+    for (const q of TOWN.cells) H.add(q.near.geometry);
+    __t.render();
+    const left = MARKS.pa.updateRanges.length,
+      P = { x: 0, y: 0, z: 0 },
+      Q = { x: 3, y: 0, z: 0 },
+      lay = () => {
+        for (const G of MARKS.ring) {
+          G.lo = 1e9;
+          G.hi = -1;
+        }
+        MARKS.quad(1, P, Q, 1, 0, 0);
+        MARKS.flush();
+      };
+    lay();
+    lay();
+    const kept = [...H].reduce((a, g) => a + Object.values(g.attributes).reduce((b, t) => b + t.array.length, 0), 0);
+    return {
+      dynamic: [...A].filter(a => a.usage === THREE.DynamicDrawUsage).length,
+      ranges: MARKS.pa.updateRanges.length - left,
+      trims: [...H].filter(g => g.isInstancedBufferGeometry && g.instanceCount > 0).length,
+      houses: [...H].reduce((a, g) => a + (g.isInstancedBufferGeometry ? 0 : g.drawRange.count), 0),
+      kept,
+    };
+  });
+  expect(r.dynamic).toBe(0);
+  expect(r.ranges).toBe(2);
+  expect(r.trims).toBeGreaterThan(5);
+  expect(r.houses).toBeGreaterThan(100000);
+  expect(r.kept).toBeLessThan(10000); // the two models of TRIM, shared
+});
+
 /* every instanced mesh draws a whole number of its instances (2026-12-11: the low preset's thinning set count undefined on what else sits in
    TERRAIN.veg — the campsites, the boats, the stands — and WebGPU drew nothing at all; WebGL 2 let it pass) */
 for (const q of ['?seed=11&len=4.4&biome=woods&mins=360&cam=fly&s=900', '?seed=61&len=3.4&biome=riviera&cam=at&s=744'])

@@ -1100,10 +1100,8 @@ const CARS = {
         for (const k in g.attributes) o.setAttribute(k, g.attributes[k]);
         o.setIndex(g.index);
         const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
-        a.setUsage(THREE.DynamicDrawUsage);
         o.setAttribute('car', a);
         const im = new THREE.InstancedMesh(o, mat, n);
-        im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         im.castShadow = im.receiveShadow = true;
         im.layers.set(this.LAYER);
         im.frustumCulled = false;
@@ -1157,7 +1155,6 @@ const CARS = {
       m,
       this.list.length
     ));
-    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     im.frustumCulled = false;
     im.count = 0;
     im.renderOrder = -1;

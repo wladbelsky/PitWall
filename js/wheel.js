@@ -46,7 +46,6 @@ const WHEEL = {
     im.castShadow = !CFG.low;
     im.receiveShadow = true;
     im.frustumCulled = false;
-    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     g.add(im);
     this.a = (W.x * 0.37 + W.z * 0.11) % TAU;
     this.update(0);

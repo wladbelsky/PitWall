@@ -19,6 +19,7 @@ const MARKS = {
   last: new Map(),
   seen: 0,
   all: true,
+  WAIT: 64,
   gc: { k: 0, o: 0, ss: 0, x: 0, z: 0 },
   out: [0, 0],
   build(scene) {
@@ -28,8 +29,8 @@ const MARKS = {
       g = new THREE.BufferGeometry(),
       I = new Uint32Array(N * 6);
     for (let q = 0; q < N; q++) I.set([q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3], q * 6);
-    this.pa = new THREE.BufferAttribute(new Float32Array(N * 12), 3).setUsage(THREE.DynamicDrawUsage);
-    this.ma = new THREE.BufferAttribute(new Float32Array(N * 16), 4).setUsage(THREE.DynamicDrawUsage);
+    this.pa = new THREE.BufferAttribute(new Float32Array(N * 12), 3);
+    this.ma = new THREE.BufferAttribute(new Float32Array(N * 16), 4);
     g.setAttribute('position', this.pa);
     g.setAttribute('mark', this.ma);
     g.setAttribute(
@@ -81,11 +82,16 @@ const MARKS = {
     for (const r of this.ring) r.k = r.n = 0;
     this.pa.array.fill(0);
     this.ma.array.fill(0);
+    this.whole();
+    this.mesh.geometry.setDrawRange(0, 0);
+  },
+  /* both buffers sent whole: as one range, so that what is laid before the next frame is drawn adds to it and does not take its place */
+  whole() {
     for (const a of [this.pa, this.ma]) {
       a.clearUpdateRanges();
+      a.addUpdateRange(0, a.array.length);
       a.needsUpdate = true;
     }
-    this.mesh.geometry.setDrawRange(0, 0);
   },
   /* the ground under a point of the track: 0 asphalt (kerbs, the asphalt run-off, the pit lane, escape roads), 1 grass, 2 gravel — as RACE.ground */
   ground(T, s, o, x, z) {
@@ -236,10 +242,11 @@ const MARKS = {
     G.k = (G.k + 1) % G.N;
     G.n++;
   },
+  /* a range a ring, sent as the next frame is drawn: three.js lets the ranges go once they are sent. Not cleared here — a slow frame takes several
+     steps, and a step's marks would never get to the card; never drawn for long (WAIT ranges), the whole once */
   flush() {
     if (this.ring.every(G => G.hi < 0)) return;
-    this.pa.clearUpdateRanges();
-    this.ma.clearUpdateRanges();
+    if (this.pa.updateRanges.length > this.WAIT) this.whole();
     for (const G of this.ring)
       if (G.hi >= 0) {
         this.pa.addUpdateRange(G.lo * 12, (G.hi - G.lo + 1) * 12);

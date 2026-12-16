@@ -446,7 +446,6 @@ const RECOV = {
       im.visible = false;
       im.frustumCulled = false;
       im.castShadow = true;
-      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       scene.add(im);
       return im;
     });
@@ -455,7 +454,6 @@ const RECOV = {
       g = MARSH.geo(),
       A = (name, k) => {
         const a = new THREE.InstancedBufferAttribute(new Float32Array(n * k), k);
-        a.setUsage(THREE.DynamicDrawUsage);
         g.setAttribute(name, a);
         return a;
       };
@@ -467,7 +465,6 @@ const RECOV = {
     im.visible = false;
     im.frustumCulled = false;
     im.castShadow = im.receiveShadow = true;
-    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(im);
     // the gates' panels, shut
     this.leaves = null;
@@ -477,7 +474,6 @@ const RECOV = {
       this.leaves = [G.leafA, G.leafB].map(g => {
         const m = new THREE.InstancedMesh(g, K.mat(), this.gates.length);
         m.castShadow = m.receiveShadow = true;
-        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         scene.add(m);
         return m;
       });

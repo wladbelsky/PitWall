@@ -724,7 +724,10 @@ let envT = 0,
    times the work for nothing), ?fps= to measure (0: none). On a clock of its own: a step of n of the screen's frames when that is within
    5 % over the limit and 25 % under it — the frames stay even (60 out of 165 Hz would come 2 and 3 apart and judder; it gives 55; 120 and 240
    give 60), else the limit's own step, never over it. A frame that comes late is drawn at once: a card that is slow loses nothing waiting.
-   In Wallpaper Engine its limit exactly, the step its own (the user: 60 there, as every other wallpaper, not 55 on a 165 Hz screen) */
+   In Wallpaper Engine its limit exactly, the step its own (the user: 60 there, as every other wallpaper, not 55 on a 165 Hz screen).
+   A step of whole screen frames is counted from the frame just shown, and the screen's rate is the mean of the intervals near their median
+   (2026-12-16): a browser gives the time in tenths of a millisecond, so at 60 Hz the median is 16.7, and the error added up step after step
+   until a frame was left out — one every 8 s at 60 Hz, one a second at 165 */
 const VSYNC = {
   last: 0,
   d: [],
@@ -737,7 +740,9 @@ const VSYNC = {
       this.d.push(d);
       if (this.d.length >= 90) {
         const s = this.d.sort((a, b) => a - b);
-        this.hz = 1000 / s[s.length >> 1];
+        const m = s[s.length >> 1],
+          near = s.filter(x => Math.abs(x - m) < m * 0.25);
+        this.hz = (1000 * near.length) / near.reduce((a, b) => a + b, 0);
         this.d = [];
       }
     }
@@ -747,10 +752,14 @@ const VSYNC = {
     const vs = 1000 / this.hz,
       want = 1000 / fpsLimit,
       snap = Math.max(1, Math.round(want / vs)) * vs,
-      step = !CFG.we && snap >= want * 0.95 && snap <= want * 1.25 ? snap : want;
+      whole = !CFG.we && snap >= want * 0.95 && snap <= want * 1.25;
     if (ms < this.due - vs * 0.5) return true;
-    this.due += step;
-    if (this.due <= ms) this.due = ms + step;
+    if (whole) {
+      this.due = ms + snap;
+      return false;
+    }
+    this.due += want;
+    if (this.due <= ms) this.due = ms + want;
     return false;
   },
 };

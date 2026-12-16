@@ -586,6 +586,32 @@ test('the frame limit: never over it, even where it can be, nothing lost on a sl
   expect(r.none.fps).toBeGreaterThan(164.8);
 });
 
+/* a browser gives a frame's time in tenths of a millisecond (2026-12-16): the limiter's error added up and a frame was left out every 8 s */
+test('the frame limit: ten minutes of a browser’s rounded times, and no frame left out', async ({ wp }) => {
+  await wp.boot({ query: '?cam=over&hour=12' });
+  const r = await wp.run(() => {
+    const run = hz => {
+      fpsLimit = 60;
+      CFG.we = false;
+      Object.assign(VSYNC, { hz: 60, due: 0, last: 0, d: [] });
+      const R = mulberry32(5),
+        gaps = {};
+      let last = 0;
+      for (let i = 1; i < hz * 600; i++) {
+        const ms = Math.round(((i * 1000) / hz + (R() - 0.5) * 0.2) * 10) / 10;
+        VSYNC.tick(ms);
+        if (VSYNC.skip(ms)) continue;
+        const g = Math.round(((ms - last) * hz) / 1000);
+        if (i > hz * 5) gaps[g] = (gaps[g] || 0) + 1;
+        last = ms;
+      }
+      return Object.keys(gaps).join();
+    };
+    return Object.fromEntries([60, 59.94, 120, 164, 165, 240].map(hz => [hz, run(hz)]));
+  });
+  expect(r).toEqual({ 60: '1', 59.94: '1', 120: '2', 164: '3', 165: '3', 240: '4' });
+});
+
 /* the floodlights (the user): masts only on the stretches the track has lit — on a long twisty one not all of them — and the race's card says how lit */
 test('floodlights stand only where the track is lit; the race card says how much', async ({ wp }) => {
   test.setTimeout(300000);

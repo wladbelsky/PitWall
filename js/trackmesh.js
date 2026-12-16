@@ -307,15 +307,15 @@ const TRACKMESH = {
         const position = [],
           normal = [],
           kerb = [],
-          n = q.n,
           sg = q.side,
           from = j0;
         j0 = j1 + 1;
         for (let j = from; j <= j1; j++) {
-          // rising outwards, tapering at both ends; a green strip behind the ones cars run over
+          // rising outwards, tapering at both ends (of the piece: one cut at the pit lane's slab tapers there too, not an open end);
+          // a green strip behind the ones cars run over
           const i = (q.i0 + j) % T.N,
             h = T.w[i] / 2,
-            e = Math.min(j, n - j) * T.ds,
+            e = Math.min(j - from, j1 - j) * T.ds,
             t = smoothstep(0, 7, e),
             W = lerp(0.25, q.wide, t),
             green = (q.inner ? 0 : 1.5) * smoothstep(3, 12, e);

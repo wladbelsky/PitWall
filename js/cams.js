@@ -131,8 +131,8 @@ const CAMS = {
     const c = v.c,
       R = ACTION.R;
     if (v.gone || c.mode === 'gone' || (c.sc && !this.scSeen(R, c)) || (this.only && !c.mine)) return -9;
-    if (c.mode === 'out') return RECOV.worth(v, R, this.rng());
-    /* a car out: its recovery's scene, once each (RECOV) */ const T = this.story,
+    if (c.mode === 'out') return RECOV.worth(v, R, this.rng()); // a car out: its recovery's scene, once each (RECOV)
+    const T = this.story,
       heli = CFG.cam === 'heli',
       on = T && R.t < T.until && !heli;
     let q =
@@ -292,9 +292,8 @@ const CAMS = {
             this.fan(p, cr, 34) > 1 ||
             this.leafy(p, cr, 34)
           )
-            continue;
-          /* its tip, the road under it, where the picture aims, its column's top; the frame across (a tree by the camera filled half of it) */ const sc =
-            this.rng() * 0.3 - Math.abs(d - 80) / 80;
+            continue; // its tip, the road under it, where the picture aims, its column's top; the frame across (a tree by the camera filled half of it)
+          const sc = this.rng() * 0.3 - Math.abs(d - 80) / 80;
           if (sc > bq) {
             bq = sc;
             pv = p;

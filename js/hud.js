@@ -1066,7 +1066,7 @@ const HUD = {
       W = C.clientWidth,
       H = C.clientHeight;
     if (!W) return;
-    if (!this.lap || this.lap.T !== T || C.width !== Math.round(W * px)) {
+    if (!this.lap || this.lap.T !== T || C.width !== Math.round(W * px) || C.height !== Math.round(H * px)) {
       C.width = Math.round(W * px);
       C.height = Math.round(H * px);
       let x0 = 1e9,

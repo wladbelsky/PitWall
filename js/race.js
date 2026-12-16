@@ -473,11 +473,8 @@ const RACE = {
     // a rolling start's formation: each in its row behind the pole, who leaves room under the corners' speed — one on the outside of a corner catches up
     if (R.flag === 'end' && c.done) vt *= 0.62;
     if (yellow && !c.sc)
-      vt = R.flag === 'fcy' ? Math.min(vt * 0.8, 23) : Math.min(vt * (front && fg < 25 ? 0.74 : 0.97), 66);
-    /* under the safety car slow in the queue, else on to it (the user, 2026-12-08: all went slow, nobody closed up — slow within 60 m of the car ahead, and a field 40–60 m apart all was); a full-course yellow: everybody slow where he is */ if (
-      c.sc
-    )
-      vt = this.lead(R, c, vt);
+      vt = R.flag === 'fcy' ? Math.min(vt * 0.8, 23) : Math.min(vt * (front && fg < 25 ? 0.74 : 0.97), 66); // under the safety car slow in the queue, else on to it (the user, 2026-12-08: all went slow, nobody closed up — slow within 60 m of the car ahead, and a field 40–60 m apart all was); a full-course yellow: everybody slow where he is
+    if (c.sc) vt = this.lead(R, c, vt);
     else if (R.flag === 'grid') {
       const h = R.cars[0],
         to = h.mode === 'race' ? h.p - (c.i >> 1) * this.ROW : c.p;
@@ -520,8 +517,8 @@ const RACE = {
       if (w2 + kr < hi) {
         hi = w2 + kr;
         hiU = 0;
-      }
-      /* the road's edge holding it tighter than a car beside: it does not move across */ if (lo >= hi) {
+      } // the road's edge holding it tighter than a car beside: it does not move across
+      if (lo >= hi) {
         want = (lo + hi) / 2;
         tie = 0;
       } else {
@@ -826,8 +823,8 @@ const RACE = {
     const M = R.mk || (R.mk = []),
       q = (x, k) => Math.round(x * k) / k + 0;
     R.mkN = (R.mkN || 0) + 1;
-    M.push([R.mkN, q(s, 10), q(o, 10), q(v, 10), q(h, 100), q(w, 100), off, away, Math.round(R.t)]);
-    /* + 0: no -0, which a save's JSON turns to 0 */ if (M.length > this.MK) M.shift();
+    M.push([R.mkN, q(s, 10), q(o, 10), q(v, 10), q(h, 100), q(w, 100), off, away, Math.round(R.t)]); // + 0: no -0, which a save's JSON turns to 0
+    if (M.length > this.MK) M.shift();
   },
   loose(R, c, w, k) {
     this.pose(R, c);
@@ -901,8 +898,8 @@ const RACE = {
       c.w += clamp(c.ws - c.w, -9 * dt, 9 * dt);
     } else c.w *= Math.exp(-dt * (G === 2 ? 1.5 : 0.3));
     if (n < 8) c.w *= Math.exp(-dt * (8 - n) * 0.5);
-    if (G && n > 2) SIM.soil(R, c, 0, dt, n * dt);
-    /* grass and gravel thrown over it */ c.x += c.vx * dt;
+    if (G && n > 2) SIM.soil(R, c, 0, dt, n * dt); // grass and gravel thrown over it
+    c.x += c.vx * dt;
     c.z += c.vz * dt;
     c.a += c.w * dt;
     c.v = n;
@@ -1449,8 +1446,8 @@ const RACE = {
             (e.pit === 2 || this.box(R, e) > ss + 2)
         )
       )
-        return;
-      /* it gives way to a car that will go by, not to one that stops before it */ c.pit = 2;
+        return; // it gives way to a car that will go by, not to one that stops before it
+      c.pit = 2;
       if (!c.sc) SIM.serve(R, c);
     }
     // a car ahead is in the way if this one will be level with it when it gets there (its own way, `lane`): out of a garage it stood level with
@@ -1509,20 +1506,15 @@ const RACE = {
   alarm(R, c, k) {
     if (R.flag !== 'green' && R.flag !== 'fcy') {
       if (R.flag === 'sc') R.clearT = Math.max(R.clearT, R.t + 35);
-      else if (R.flag === 'grid' || R.flag === 'in') R.sweep = Math.max(R.sweep || 0, R.t + 40);
+      else if (R.flag === 'grid' || R.flag === 'in' || R.flag === 'end') R.sweep = Math.max(R.sweep || 0, R.t + 40);
       return;
     }
     const T = R.T;
     if (c && Math.abs(c.o) > T.w[c.k] / 2 + 13) {
       R.sweep = Math.max(R.sweep || 0, R.t + 80);
       return;
-    }
-    /* stopped well off the road, hurt or not: fetched under the local yellow (with heavy blows ending more races, the yellows and safety cars were half as many again) */ if (
-      c &&
-      Math.abs(c.o) > T.w[c.k] / 2 + 1.5 &&
-      this.rnd(R) < 0.75 &&
-      R.flag === 'green'
-    ) {
+    } // stopped well off the road, hurt or not: fetched under the local yellow (with heavy blows ending more races, the yellows and safety cars were half as many again)
+    if (c && Math.abs(c.o) > T.w[c.k] / 2 + 1.5 && this.rnd(R) < 0.75 && R.flag === 'green') {
       R.flag = 'fcy';
       R.clearT = R.t + 45 + this.rnd(R) * 25;
       this.say(R, 'fcy', c);
@@ -1532,8 +1524,8 @@ const RACE = {
       R.flag = 'fcy';
       R.clearT = R.t + 60;
       return;
-    }
-    /* the base's test laps have no safety car (the user: a third car there was strange) */ R.flag = 'sc';
+    } // the base's test laps have no safety car (the user: a third car there was strange)
+    R.flag = 'sc';
     R.scT = R.t;
     R.clearT = R.t + 60 + this.rnd(R) * 30;
     R.sc.out = false;

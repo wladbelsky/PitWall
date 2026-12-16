@@ -70,8 +70,8 @@ const MARKS = {
     this.ring = [
       { at: this.NC, N: this.NB, k: 0, n: 0, lo: 1e9, hi: -1 },
       { at: 0, N: this.NC, k: 0, n: 0, lo: 1e9, hi: -1 },
-    ];
-    /* the small ones first: drawn alone (the common case) only their ring is (the review, 2026-12-11: every note's 30 000 quads, most of them empty, were drawn with them) */ this.clear();
+    ]; // the small ones first: drawn alone (the common case) only their ring is (the review, 2026-12-11: every note's 30 000 quads, most of them empty, were drawn with them)
+    this.clear();
   },
   clear() {
     this.last.clear();

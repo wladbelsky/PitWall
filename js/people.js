@@ -427,7 +427,8 @@ const PEOPLE = {
       if ((more || better) && t.money > p.wage * 20) {
         if (!more && A.length >= ROLE[p.role].max && ROLE[p.role].max > 1) this.fire(t, worst.id);
         if (this.hire(t, i)) {
-          /* (a role of one: the hire replaces) */ i--;
+          // (a role of one: the hire replaces)
+          i--;
           if (!more && worst && t.staff.includes(worst) && (p.role !== 'driver' || this.of(t, 'driver').length > need))
             this.fire(t, worst.id);
         }

@@ -109,8 +109,8 @@ function weakGPU(n) {
     (!navigator.webdriver && /SwiftShader|llvmpipe|softpipe|Basic Render/i.test(n))
   );
 }
-CFG.gpu = CFG.quality === 'auto' ? gpuName() : '';
-/* probed only for auto: a context made and lost on every load for nothing (the review) */ CFG.autoq = (() => {
+CFG.gpu = CFG.quality === 'auto' ? gpuName() : ''; // probed only for auto: a context made and lost on every load for nothing (the review)
+CFG.autoq = (() => {
   try {
     const a = JSON.parse(localStorage.getItem('pw.autoq') || 'null');
     return a && a.gpu === CFG.gpu ? a : null;

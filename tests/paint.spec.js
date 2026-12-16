@@ -292,8 +292,8 @@ test('every company has a logo, on the boards too', async ({ wp }) => {
   expect(r.n).toBe(72);
   expect(r.names).toBe(r.n);
   expect(r.blank).toEqual([]);
-  expect(r.top).toBeGreaterThanOrEqual(r.cells - 1e-9);
-  /* the boards above the small cells */ expect(r.url).toBeGreaterThan(1000);
+  expect(r.top).toBeGreaterThanOrEqual(r.cells - 1e-9); // the boards above the small cells
+  expect(r.url).toBeGreaterThan(1000);
 });
 
 /* the player's garage worked out, and the two beside it (the user: more in the boxes, only for the paint — the races untouched): built at the base

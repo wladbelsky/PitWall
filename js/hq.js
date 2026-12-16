@@ -249,13 +249,8 @@ const HQV = {
       this.slab(A + s * 3.5, 6, A + s * 5.4, s < 0 ? st + 5.6 : top, C.pave, 0.17);
       this.slab(A + s * 3.5, 6, A + s * 3.72, top, C.kerb, 0.2);
     }
-    for (let u = A + 6; u < hw - 28; u += 7) this.slab(u, st - 0.08, u + 3, st + 0.08, C.line, 0.106);
-    /* from past the avenue: the street's line began where the street did before, and a dash was left in the junction and on the lawn (the user) */ for (
-      let v = 8;
-      v < st - 8;
-      v += 7
-    )
-      this.slab(A - 0.08, v, A + 0.08, v + 3, C.line, 0.106);
+    for (let u = A + 6; u < hw - 28; u += 7) this.slab(u, st - 0.08, u + 3, st + 0.08, C.line, 0.106); // from past the avenue: the street's line began where the street did before, and a dash was left in the junction and on the lawn (the user)
+    for (let v = 8; v < st - 8; v += 7) this.slab(A - 0.08, v, A + 0.08, v + 3, C.line, 0.106);
     this.slab(A - 3.3, st - 4.6, A - 0.1, st - 4.2, C.line, 0.106);
     // the car park, off the avenue: its way in, bays on both sides of an aisle, a hedge round it
     const u0 = K.u - K.L / 2,

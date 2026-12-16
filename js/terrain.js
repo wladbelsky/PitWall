@@ -641,8 +641,8 @@ const TERRAIN = {
       const list = CFG.low ? this.shuffle(B[b], t) : B[b],
         K = kinds[b % N],
         tint = this.tint(K, b % N);
-      if (!list.length) continue;
-      /* in no order of place: the low preset draws the first part of a square far off (`lod`) */ let lo = 1e9,
+      if (!list.length) continue; // in no order of place: the low preset draws the first part of a square far off (`lod`)
+      let lo = 1e9,
         hi = -1e9;
       const cb = Math.floor(b / N),
         cx = -MAP.half + ((cb % nC) + 0.5) * CHUNK_M,
@@ -845,9 +845,8 @@ const TERRAIN = {
       if (v.n && CFG.low) {
         const f = clamp(0.25 + px * 0.35, 0.45, 1);
         if (v.kf === undefined || Math.abs(f - v.kf) > 0.16) v.kf = Math.max(0.45, Math.round(f * 8) / 8);
-      }
-      /* in eighths, changed only past one and a half (the review: a count by the pixels changed every frame the lens zoomed, trees blinking) */ const keep =
-        v.n && (CFG.low ? Math.ceil(v.n * Math.min(1, v.kf)) : v.n);
+      } // in eighths, changed only past one and a half (the review: a count by the pixels changed every frame the lens zoomed, trees blinking)
+      const keep = v.n && (CFG.low ? Math.ceil(v.n * Math.min(1, v.kf)) : v.n);
       v.lod.forEach((m, i) => {
         if (m) {
           m.visible = !open && i === L && !(v.small && px < 0.45);

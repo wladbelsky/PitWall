@@ -493,8 +493,8 @@ const SIM = {
       c.wear = 0;
       if (c.dirt) c.dirt[4] = [0, 0, 0];
     }
-    if (c.dirt) for (let k = 0; k < 4; k++) if ((c.off >> k) & 1) c.dirt[k] = [0, 0, 0];
-    /* a new part, new wheels: clean */ c.fuel = Math.min(FUEL.tank, c.fuel + q.fuel);
+    if (c.dirt) for (let k = 0; k < 4; k++) if ((c.off >> k) & 1) c.dirt[k] = [0, 0, 0]; // a new part, new wheels: clean
+    c.fuel = Math.min(FUEL.tank, c.fuel + q.fuel);
     if (q.swap) {
       c.dr = (c.dr + 1) % c.crew.length;
       c.rating = c.crew[c.dr];
@@ -607,8 +607,8 @@ const SIM = {
             c.mode = 'out';
             c.v = 0;
             c.o = (Math.sign(c.o) || 1) * (RACE.at(T, T.w, c.s) / 2 + 5);
-            RACE.say(R, 'out', c);
-            /* off the road, where a car that went off stands */ if (rnd() < 0.5 && !R.test) {
+            RACE.say(R, 'out', c); // off the road, where a car that went off stands
+            if (rnd() < 0.5 && !R.test) {
               R.flag = 'sc';
               R.clearT = R.t + T.lap * 1.6;
             } else {
@@ -826,10 +826,8 @@ const SIM = {
     R.mk = Array.isArray(D.mk)
       ? D.mk.filter(q => Array.isArray(q) && q.length >= 9 && q.every(Number.isFinite)).slice(-RACE.MK)
       : [];
-    R.mkN = Number.isFinite(D.mkN) ? D.mkN : R.mk.length;
-    /* the marks' notes checked as they come in: a code from outside with mk not a list of lists threw every frame (the review, 2026-12-11) */ D.cars.forEach(
-      (d, i) => Object.assign(R.cars[i], d)
-    );
+    R.mkN = Number.isFinite(D.mkN) ? D.mkN : R.mk.length; // the marks' notes checked as they come in: a code from outside with mk not a list of lists threw every frame (the review, 2026-12-11)
+    D.cars.forEach((d, i) => Object.assign(R.cars[i], d));
     Object.assign(R.sc, D.sc);
     if (R.flag === 'grid' && R.t > R.go && !R.rolling) R.flag = 'green';
     for (const c of R.cars) {

@@ -120,8 +120,8 @@ const CARSHOW =
           }
           return L;
         })
-      );
-    /* ?gloss=0.6 pearl, 0.15 matt; ?scheme=flames&cut=3 a scheme and its variant */ const t = CARS.type(k),
+      ); // ?gloss=0.6 pearl, 0.15 matt; ?scheme=flames&cut=3 a scheme and its variant
+    const t = CARS.type(k),
       m = CARS.mat(),
       y = +(QS.get('lamps') || 0),
       add = (geo, M, y, w = SSEED % 4) => {

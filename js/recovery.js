@@ -19,8 +19,8 @@ const RECOV = {
   WAIT: [15, 20],
   LATE: 30,
   SHOW: [1.5, 12],
-  SHOT: [2, 5],
-  /* SHOW: a scene shown s into it at the earliest, s after the last one shown */ TH: 0.205,
+  SHOT: [2, 5], // SHOW: a scene shown s into it at the earliest, s after the last one shown
+  TH: 0.205,
   BED: 6.6,
   OPEN: 1.75, // sets at once; s a scene is kept; s before the first; the bed's tilt (rad) and length; a gate's panels open (rad)
   sets: [],

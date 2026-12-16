@@ -901,8 +901,8 @@ const CARS = {
           vec3(0.08, 0.32, 0.85),
           step(3.5, tk)
         );
-      c.assign(mix(c, mix(vec3(0.022), tc, ring.mul(0.9)), rubber));
-      /* the stripe the compound's colour: S red, M yellow, H white, W blue (the HUD's) */ c.assign(
+      c.assign(mix(c, mix(vec3(0.022), tc, ring.mul(0.9)), rubber)); // the stripe the compound's colour: S red, M yellow, H white, W blue (the HUD's)
+      c.assign(
         mix(
           c,
           mix(
@@ -922,10 +922,8 @@ const CARS = {
           .add(cross(axis, g).mul(sin(turn)))
           .add(axis.mul(dot(axis, g)).mul(one(cos(turn))))
           .max(0),
-        pc = pg.mul(pg).mul(edge.mul(0.22).add(1)).add(edge.mul(edge).mul(0.035));
-      /* turned as the eye sees it (in linear light a red's blue of 0.02 doubled read pink) */ c.assign(
-        mix(c, pc, pearl)
-      );
+        pc = pg.mul(pg).mul(edge.mul(0.22).add(1)).add(edge.mul(edge).mul(0.035)); // turned as the eye sees it (in linear light a red's blue of 0.02 doubled read pink)
+      c.assign(mix(c, pc, pearl));
       c.assign(mix(c, this.dustU, dustC));
       c.assign(mix(c, vec3(0.045, 0.04, 0.034), grimeC));
       c.assign(mix(c, mix(this.dustU, vec3(0.05, 0.044, 0.036), 0.45), dotsC));

@@ -1266,7 +1266,7 @@ test('eight map', async ({ wp }) => {
   fs.writeFileSync(`review/eight-map-${process.env.DO || 'x'}.png`, Buffer.from(sheet.split(',')[1], 'base64'));
 });
 
-/* the README's screenshots (… -g readme; DO='race|night' takes some): docs/screens/, 1600 × 900, the HUD over the picture as a player sees it */
+/* the README's screenshots (… -g readme; DO='race|night' takes some): docs/screens/, 1920 × 1080 on the high preset at full resolution (q=high&res=1), the HUD over the picture as a player sees it */
 test('readme', async ({ wp }) => {
   test.setTimeout(1800000);
   fs.mkdirSync('docs/screens', { recursive: true });
@@ -1280,8 +1280,7 @@ test('readme', async ({ wp }) => {
   const chase = (eye, aim, fov) =>
     wp.run(
       ([eye, aim, fov]) => {
-        const R = ACTION.R,
-          P = RACE.order ? R.cars : R.cars;
+        const R = ACTION.R;
         let c = null;
         for (const a of R.cars)
           if (

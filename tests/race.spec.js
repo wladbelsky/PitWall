@@ -539,18 +539,26 @@ test('a part lying by the road is swept in its own minute, on it or just past it
   expect(far.clr).toBeUndefined();
   for (let t = 0; t < 30; t += RACE.dt) RACE.step(R);
   expect(R.deb.includes(edge) && R.deb.includes(road)).toBe(true);
-  if (R.flag === 'green') {
-    RACE.alarm(R, { o: T.w[k] / 2 + 40, k });
-    expect(R.sweep).toBeGreaterThan(R.t + 79);
-  }
-  for (let t = 0; t < 31; t += RACE.dt) RACE.step(R);
-  expect(R.deb.includes(edge) || R.deb.includes(road)).toBe(false);
-  const fl = R.flag,
-    sw = R.sweep;
-  R.flag = 'in';
+  // under green, whatever the race did meanwhile (the review, 2026-12-16: under a yellow this was skipped); no general clean-up nor a new
+  // flag in the next 31 s, so the two parts can only go by their own sweep
+  R.flag = 'green';
   R.sweep = 0;
-  RACE.alarm(R, { o: 0, k });
-  expect(R.sweep).toBeGreaterThan(R.t + 39);
-  R.flag = fl;
-  R.sweep = sw;
+  RACE.alarm(R, { o: T.w[k] / 2 + 40, k });
+  expect(R.sweep).toBeGreaterThan(R.t + 79);
+  const { clean, alarm } = RACE;
+  RACE.clean = () => {};
+  RACE.alarm = () => {};
+  try {
+    for (let t = 0; t < 31; t += RACE.dt) RACE.step(R);
+  } finally {
+    Object.assign(RACE, { clean, alarm });
+  }
+  expect(R.deb.includes(edge) || R.deb.includes(road)).toBe(false);
+  // on the safety car's last lap and after the leader's flag a car stopped is fetched as in a formation
+  for (const f of ['in', 'end']) {
+    R.flag = f;
+    R.sweep = 0;
+    RACE.alarm(R, { o: 0, k });
+    expect(R.sweep, f).toBeGreaterThan(R.t + 39);
+  }
 });

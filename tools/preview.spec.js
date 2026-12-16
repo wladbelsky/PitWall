@@ -1414,7 +1414,7 @@ test('readme', async ({ wp }) => {
     await jpg('10-wheel');
   }
   if (want('11-over')) {
-    await wp.boot({ query: '?seed=61&mins=20&t=400&cam=over&hud=1&labels=1&hour=12&weather=fair&fresh&q=high&res=1' });
+    await wp.boot({ query: '?seed=61&mins=20&t=400&cam=over&hud=1&labels=1&hour=19.2&weather=fair&fresh&q=high&res=1' });
     await wp.sim(2);
     await jpg('11-over');
   }

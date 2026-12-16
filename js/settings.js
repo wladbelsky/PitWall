@@ -91,10 +91,11 @@
       return () => true;
     }
   };
+  /* by name, not by `order`: Wallpaper Engine numbers the properties anew each time the wallpaper is published. One in no group goes to the last */
   const GROUPS = [
-    [1, 9, 'The race'],
-    [10, 19, 'The team'],
-    [20, 29, 'Picture and time'],
+    ['The race', ['camera', 'follow', 'labels', 'hud', 'start']],
+    ['The team', ['manager', 'wait']],
+    ['Picture and time', ['quality', 'timemode', 'fixedhour']],
   ];
 
   /* ---- the drawer ---- */
@@ -121,8 +122,9 @@
     entries = Object.entries(WE_PROPERTIES)
       .filter(([k]) => !SKIP.includes(k))
       .sort((a, b) => a[1].order - b[1].order);
-  for (const [g0, g1, gname] of GROUPS) {
-    const items = entries.filter(([, p]) => p.order >= g0 && p.order <= g1);
+  const named = GROUPS.flatMap(([, keys]) => keys);
+  for (const [i, [gname, keys]] of GROUPS.entries()) {
+    const items = entries.filter(([k]) => keys.includes(k) || (i === GROUPS.length - 1 && !named.includes(k)));
     if (!items.length) continue;
     body.append(el('div', 'cfg-sec', gname));
     for (const [k, p] of items) {

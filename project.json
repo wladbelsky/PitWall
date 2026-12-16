@@ -1,137 +1,222 @@
 {
-	"title": "Pit Wall",
-	"description": "An idle manager of a GT racing team, as a live wallpaper. Glance at it now and then: the team keeps racing.\n\nPlay it in a browser too: https://wladbelsky.github.io/PitWall/\n\nTHE RACES\n• Every race on a circuit of its own, built by a track generator: fast sweepers, tight hairpins, hills and chicanes, from easy to hard. Ten settings around it, from autumn woods and alpine valleys to red desert, a seaside harbour and city streets. Now and then a figure of eight with a bridge.\n• Weather that comes and goes: rain, spray and puddles, a track that dries along the racing line first. Day and night follow your clock; night races run under floodlights.\n• Pit stops, overtakes, spins and crashes, a safety car, marshals waving their flags. A crane or a recovery truck fetches a car stopped off the track.\n• A TV-style broadcast that finds the action by itself, the camera behind your car, or the whole track from above.\n• From short sprints to 24-hour races, all in real time. Whatever happened while the wallpaper was off is worked out when you come back.\n\nTHE TEAM\n• A base with seven buildings, each built up to three levels in real hours.\n• Drivers, pit crews, engineers and a manager: hire them, train them, let them rest.\n• Eight car models of our own, upgraded in engine, aero and chassis. Your own paint: fifteen schemes, with the sponsors' logos on the car.\n• Sponsors, licences from D to ELITE, eighteen rival teams with characters of their own, a season of ten rounds.\n\nAS MUCH OR AS LITTLE AS YOU LIKE\n• By default the team waits for you to pick the next race.\n• Or let the team manager pick the races, sign sponsors, hire and build.\n\nSETTINGS\n• Camera, driver labels, race graphics, the start, the team manager, picture quality (a low preset for integrated graphics), time of day, room for the taskbar.\n• The career is saved; a save code moves it between computers and the browser version.\n\nPERFORMANCE\n• Optimised as far as I could, and tested on integrated graphics (Intel UHD 770) and a discrete card (RTX 5080). Picture “Auto” takes the lighter preset by itself on integrated graphics.\n• FPS limit (Wallpaper Engine settings → Performance → FPS): 30 on integrated graphics, 60 on a discrete card.\n• So that the wallpaper takes nothing from your games and other programs, set in the same tab: Other application fullscreen — Pause all (or Pause per monitor), Other application maximized — Pause per monitor, Display asleep — Stop (free memory). A race paused is worked out when the wallpaper runs again.",
-	"file": "index.html",
-	"preview": "preview.gif",
-	"ratingsex": "none",
-	"ratingviolence": "none",
-	"type": "web",
-	"version": 1,
-	"visibility": "private",
-	"tags": [
-		"Game"
-	],
-	"general": {
-		"properties": {
-			"schemecolor": {
-				"order": 0,
-				"text": "ui_browse_properties_scheme_color",
-				"type": "color",
-				"value": "0.88 0.2 0.16"
-			},
-			"camera": {
-				"order": 1,
-				"text": "Camera in a race",
-				"type": "combo",
-				"value": "tv",
-				"options": [
-					{ "label": "Broadcast", "value": "tv" },
-					{ "label": "Helicopter", "value": "heli" },
-					{ "label": "Behind your car", "value": "car" },
-					{ "label": "Whole track", "value": "over" }
-				]
-			},
-			"follow": {
-				"order": 2,
-				"text": "Cameras follow",
-				"type": "combo",
-				"value": "all",
-				"options": [
-					{ "label": "All the action", "value": "all" },
-					{ "label": "Your cars only", "value": "mine" }
+	"contentrating" : "Everyone",
+	"description" : "An idle manager of a GT racing team, as a live wallpaper. Glance at it now and then: the team keeps racing.\n\nPlay it in a browser too: https://wladbelsky.github.io/PitWall/\n\nTHE RACES\n• Every race on a circuit of its own, built by a track generator: fast sweepers, tight hairpins, hills and chicanes, from easy to hard. Ten settings around it, from autumn woods and alpine valleys to red desert, a seaside harbour and city streets. Now and then a figure of eight with a bridge.\n• Weather that comes and goes: rain, spray and puddles, a track that dries along the racing line first. Day and night follow your clock; night races run under floodlights.\n• Pit stops, overtakes, spins and crashes, a safety car, marshals waving their flags. A crane or a recovery truck fetches a car stopped off the track.\n• A TV-style broadcast that finds the action by itself, the camera behind your car, or the whole track from above.\n• From short sprints to 24-hour races, all in real time. Whatever happened while the wallpaper was off is worked out when you come back.\n\nTHE TEAM\n• A base with seven buildings, each built up to three levels in real hours.\n• Drivers, pit crews, engineers and a manager: hire them, train them, let them rest.\n• Eight car models of our own, upgraded in engine, aero and chassis. Your own paint: fifteen schemes, with the sponsors' logos on the car.\n• Sponsors, licences from D to ELITE, eighteen rival teams with characters of their own, a season of ten rounds.\n\nAS MUCH OR AS LITTLE AS YOU LIKE\n• By default the team waits for you to pick the next race.\n• Or let the team manager pick the races, sign sponsors, hire and build.\n\nSETTINGS\n• Camera, driver labels, race graphics, the start, the team manager, picture quality (a low preset for integrated graphics), time of day, room for the taskbar.\n• The career is saved; a save code moves it between computers and the browser version.\n\nPERFORMANCE\n• Optimized as far as I could, and tested on integrated graphics and a discrete card. Picture “Auto” takes the lighter preset by itself on integrated graphics.\n• FPS limit (Wallpaper Engine settings → Performance → FPS): 30 on integrated graphics, 60 on a discrete card.\n• So that the wallpaper takes nothing from your games and other programs, set in the same tab: Other application fullscreen — Pause all (or Pause per monitor), Other application maximized — Pause per monitor, Display asleep — Stop (free memory). A race paused is worked out when the wallpaper runs again.",
+	"file" : "index.html",
+	"general" : 
+	{
+		"properties" : 
+		{
+			"camera" : 
+			{
+				"index" : 0,
+				"options" : 
+				[
+					{
+						"label" : "Broadcast",
+						"value" : "tv"
+					},
+					{
+						"label" : "Helicopter",
+						"value" : "heli"
+					},
+					{
+						"label" : "Behind your car",
+						"value" : "car"
+					},
+					{
+						"label" : "Whole track",
+						"value" : "over"
+					}
 				],
-				"condition": "camera.value == 'tv' || camera.value == 'heli'"
+				"order" : 100,
+				"text" : "Camera in a race",
+				"type" : "combo",
+				"value" : "tv"
 			},
-			"labels": {
-				"order": 3,
-				"text": "Driver labels",
-				"type": "bool",
-				"value": true,
-				"condition": "camera.value != 'over'"
+			"fixedhour" : 
+			{
+				"condition" : "timemode.value == 'fixed'",
+				"fraction" : true,
+				"index" : 9,
+				"max" : 23.5,
+				"min" : 0,
+				"order" : 109,
+				"precision" : 1,
+				"text" : "Hour",
+				"type" : "slider",
+				"value" : 15
 			},
-			"hud": {
-				"order": 4,
-				"text": "Race graphics",
-				"type": "bool",
-				"value": true
+			"follow" : 
+			{
+				"condition" : "camera.value == 'tv' || camera.value == 'heli'",
+				"index" : 1,
+				"options" : 
+				[
+					{
+						"label" : "All the action",
+						"value" : "all"
+					},
+					{
+						"label" : "Your cars only",
+						"value" : "mine"
+					}
+				],
+				"order" : 101,
+				"text" : "Cameras follow",
+				"type" : "combo",
+				"value" : "all"
 			},
-			"start": {
-				"order": 5,
-				"text": "Race start",
-				"type": "combo",
-				"value": "random",
-				"options": [
-					{ "label": "Per event", "value": "random" },
-					{ "label": "Standing", "value": "standing" },
-					{ "label": "Rolling", "value": "rolling" }
-				]
+			"hud" : 
+			{
+				"index" : 3,
+				"order" : 103,
+				"text" : "Race graphics",
+				"type" : "bool",
+				"value" : true
 			},
-			"manager": {
-				"order": 10,
-				"text": "Team manager",
-				"type": "combo",
-				"value": "off",
-				"options": [
-					{ "label": "Runs everything", "value": "all" },
-					{ "label": "Races & sponsors", "value": "race" },
-					{ "label": "Off (team waits)", "value": "off" }
-				]
+			"labels" : 
+			{
+				"condition" : "camera.value != 'over'",
+				"index" : 2,
+				"order" : 102,
+				"text" : "Driver labels",
+				"type" : "bool",
+				"value" : true
 			},
-			"wait": {
-				"order": 11,
-				"text": "Manager waits, s",
-				"type": "slider",
-				"min": 15,
-				"max": 600,
-				"value": 90,
-				"condition": "manager.value != 'off'"
+			"manager" : 
+			{
+				"index" : 5,
+				"options" : 
+				[
+					{
+						"label" : "Runs everything",
+						"value" : "all"
+					},
+					{
+						"label" : "Races & sponsors",
+						"value" : "race"
+					},
+					{
+						"label" : "Off (team waits)",
+						"value" : "off"
+					}
+				],
+				"order" : 105,
+				"text" : "Team manager",
+				"type" : "combo",
+				"value" : "off"
 			},
-			"quality": {
-				"order": 20,
-				"text": "Picture (reloads)",
-				"type": "combo",
-				"value": "auto",
-				"options": [
-					{ "label": "Auto", "value": "auto" },
-					{ "label": "High", "value": "high" },
-					{ "label": "Low", "value": "low" }
-				]
+			"quality" : 
+			{
+				"index" : 7,
+				"options" : 
+				[
+					{
+						"label" : "Auto",
+						"value" : "auto"
+					},
+					{
+						"label" : "High",
+						"value" : "high"
+					},
+					{
+						"label" : "Low",
+						"value" : "low"
+					}
+				],
+				"order" : 107,
+				"text" : "Picture (reloads)",
+				"type" : "combo",
+				"value" : "auto"
 			},
-			"timemode": {
-				"order": 21,
-				"text": "Time of day",
-				"type": "combo",
-				"value": "real",
-				"options": [
-					{ "label": "Your clock", "value": "real" },
-					{ "label": "Fixed", "value": "fixed" }
-				]
+			"savecode" : 
+			{
+				"index" : 11,
+				"order" : 111,
+				"text" : "Import save code",
+				"type" : "textinput",
+				"value" : ""
 			},
-			"fixedhour": {
-				"order": 22,
-				"text": "Hour",
-				"type": "slider",
-				"min": 0,
-				"max": 23.5,
-				"value": 15,
-				"fraction": true,
-				"precision": 1,
-				"condition": "timemode.value == 'fixed'"
+			"schemecolor" : 
+			{
+				"order" : 0,
+				"text" : "ui_browse_properties_scheme_color",
+				"type" : "color",
+				"value" : "0.88 0.2 0.16"
 			},
-			"taskbar": {
-				"order": 31,
-				"text": "Taskbar space, px",
-				"type": "slider",
-				"min": 0,
-				"max": 120,
-				"value": 48
+			"start" : 
+			{
+				"index" : 4,
+				"options" : 
+				[
+					{
+						"label" : "Per event",
+						"value" : "random"
+					},
+					{
+						"label" : "Standing",
+						"value" : "standing"
+					},
+					{
+						"label" : "Rolling",
+						"value" : "rolling"
+					}
+				],
+				"order" : 104,
+				"text" : "Race start",
+				"type" : "combo",
+				"value" : "random"
 			},
-			"savecode": {
-				"order": 91,
-				"text": "Import save code",
-				"type": "textinput",
-				"value": ""
+			"taskbar" : 
+			{
+				"index" : 10,
+				"max" : 120,
+				"min" : 0,
+				"order" : 110,
+				"text" : "Taskbar space, px",
+				"type" : "slider",
+				"value" : 48
+			},
+			"timemode" : 
+			{
+				"index" : 8,
+				"options" : 
+				[
+					{
+						"label" : "Your clock",
+						"value" : "real"
+					},
+					{
+						"label" : "Fixed",
+						"value" : "fixed"
+					}
+				],
+				"order" : 108,
+				"text" : "Time of day",
+				"type" : "combo",
+				"value" : "real"
+			},
+			"wait" : 
+			{
+				"condition" : "manager.value != 'off'",
+				"index" : 6,
+				"max" : 600,
+				"min" : 15,
+				"order" : 106,
+				"text" : "Manager waits, s",
+				"type" : "slider",
+				"value" : 90
 			}
 		}
-	}
+	},
+	"preview" : "preview.gif",
+	"ratingsex" : "none",
+	"ratingviolence" : "none",
+	"tags" : [ "Game" ],
+	"title" : "Pit Wall",
+	"type" : "web",
+	"version" : 2,
+	"visibility" : "public",
+	"workshopid" : "3857165625",
+	"workshopurl" : "steam://url/CommunityFilePage/3857165625"
 }

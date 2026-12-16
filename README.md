@@ -2,7 +2,8 @@
 
 [![tests](https://github.com/wladbelsky/PitWall/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/wladbelsky/PitWall/actions/workflows/tests.yml)
 
-An idle manager of a GT racing team, as a live wallpaper for [Wallpaper Engine](https://www.wallpaperengine.io/) — and a page any
+An idle manager of a GT racing team, as a live wallpaper for [Wallpaper Engine](https://www.wallpaperengine.io/) —
+**[get it on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3857165625)** — and a page any
 modern browser can open: **[play it in the browser](https://wladbelsky.github.io/PitWall/)**.
 
 ![A race: the broadcast, the order, the map and your two cars](docs/screens/1-race.jpg)
@@ -30,8 +31,9 @@ Everything in it is made up: no real marques, circuits, teams, drivers or logos.
 | *A car stopped off the track is fetched: a crane over the barrier or a truck through a gate.* | *A fan zone with a big wheel on about half the circuits, lit after dark.* | *The whole-track camera: every car on the map, yours always labelled.* |
 
 ## Install
-- **Wallpaper Engine**: copy this folder into `…/wallpaper_engine/projects/myprojects/` (or open `project.json` with the editor) and pick
-  *Pit Wall* from *Installed*.
+- **Wallpaper Engine**: subscribe to it [on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3857165625) and pick
+  *Pit Wall* from *Installed*. From this repository: copy the folder into `…/wallpaper_engine/projects/myprojects/` (or open `project.json`
+  with the editor).
 - **A browser**: open [the hosted page](https://wladbelsky.github.io/PitWall/), or serve the folder yourself (`python -m http.server 8771`)
   and open `http://localhost:8771/`. Over http(s) it can be installed as an app (the browser's menu, or INSTALL APP at the base): its
   own icon, full screen, and it opens without a connection once it has run. A telephone gets a layout of its own, upright or sideways.
